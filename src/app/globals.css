@@ -1,0 +1,55 @@
+@import "tailwindcss";
+
+@theme {
+  --font-sans: var(--font-inter), ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, monospace;
+  --color-ink: #14201a;
+  --color-ink-soft: #4b5a52;
+  --color-paper: #faf8f2;
+  --color-paper-2: #f1ede2;
+  --color-line: #e3ddcd;
+  --color-leaf-50: #eef7ee;
+  --color-leaf-100: #d5ecd6;
+  --color-leaf-500: #2f8f4e;
+  --color-leaf-600: #1f7a3f;
+  --color-leaf-700: #176233;
+  --color-leaf-900: #0e3d20;
+  --color-citrus-100: #fff1c7;
+  --color-citrus-400: #f6b73c;
+  --color-citrus-600: #d98c00;
+  --color-tomato-100: #fde2dc;
+  --color-tomato-600: #c8402a;
+  --radius-xl: 1rem;
+  --shadow-card: 0 1px 2px rgb(20 32 26 / 0.06), 0 8px 24px -12px rgb(20 32 26 / 0.18);
+}
+
+html { color-scheme: light; }
+body { @apply bg-paper text-ink antialiased; }
+* { @apply border-line; }
+
+/* Base utilities (Tailwind v4: only @utility definitions can be used inside @apply) */
+@utility btn { @apply inline-flex items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-sm font-semibold transition disabled:cursor-not-allowed disabled:opacity-50; }
+@utility badge { @apply inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-semibold; }
+
+@layer components {
+  .card { @apply rounded-2xl border border-line bg-white shadow-[var(--shadow-card)]; }
+  .btn-primary { @apply btn bg-leaf-600 text-white hover:bg-leaf-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-leaf-600; }
+  .btn-secondary { @apply btn border border-line bg-white text-ink hover:bg-paper-2; }
+  .btn-ghost { @apply btn text-ink-soft hover:bg-paper-2 hover:text-ink; }
+  .btn-danger { @apply btn bg-tomato-600 text-white hover:brightness-95; }
+  .btn-sm { @apply px-3 py-1.5 text-xs; }
+  .btn-lg { @apply px-5 py-3 text-base; }
+  .input { @apply w-full rounded-xl border border-line bg-white px-3.5 py-2.5 text-sm text-ink placeholder:text-ink-soft/60 focus:border-leaf-500 focus:outline-none focus:ring-2 focus:ring-leaf-100; }
+  .label { @apply mb-1.5 block text-xs font-semibold uppercase tracking-wide text-ink-soft; }
+  .badge-green { @apply badge bg-leaf-100 text-leaf-900; }
+  .badge-amber { @apply badge bg-citrus-100 text-citrus-600; }
+  .badge-red { @apply badge bg-tomato-100 text-tomato-600; }
+  .badge-gray { @apply badge bg-paper-2 text-ink-soft; }
+  .chip { @apply inline-flex cursor-pointer items-center rounded-full border border-line bg-white px-3 py-1.5 text-xs font-medium text-ink-soft transition hover:border-leaf-500 hover:text-ink; }
+  .chip-on { @apply border-leaf-600 bg-leaf-50 text-leaf-900; }
+  .receipt { font-family: var(--font-mono); background: repeating-linear-gradient(0deg, #fff, #fff 28px, #fbfbf7 28px, #fbfbf7 29px); }
+  .receipt-edge { -webkit-mask: radial-gradient(circle at 10px -4px, transparent 9px, #000 10px) -10px 0 / 20px 100%; mask: radial-gradient(circle at 10px -4px, transparent 9px, #000 10px) -10px 0 / 20px 100%; }
+}
+
+@keyframes fade-up { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+.fade-up { animation: fade-up 0.35s ease-out both; }

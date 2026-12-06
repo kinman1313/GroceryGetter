@@ -1,0 +1,74 @@
+import type { DealConditions, DealType, MacroTargets, Nutrition, PlanConstraints } from "@/db/schema";
+
+export type PlanCatalogItem = {
+  id: string; name: string; category: string; aisle: string; baseUnit: "oz" | "floz" | "ct"; typicalPackageQty: number;
+  baselinePricePerUnitMicros: number; nutritionPer100g: Nutrition; gramsPerBaseUnit: number; tags: string[]; pantryStaple: boolean;
+};
+export type PlanCatalog = Record<string, PlanCatalogItem>;
+
+export type PlanDeal = {
+  id: string; source: string; chainSlug: string; chainName: string; canonicalId: string; rawName: string; dealType: DealType;
+  priceCents: number | null; packageQty: number | null; packageUnit: string | null; pricePerUnitMicros: number; discountPct: number;
+  qtyRequired: number; conditions: DealConditions; matchConfidence: number; imageUrl: string | null; status: "active" | "suspect" | "dead";
+};
+
+export type PlanStore = { id: string; chainSlug: string; chainName: string; name: string; distanceMiles: number; loyaltyProgram: string | null; locationPrecision: "exact" | "zip_centroid"; source: string };
+
+export type PlanRecipe = {
+  id: string; name: string; emoji: string; description: string; cuisine: string; mealType: "breakfast" | "lunch" | "dinner" | "snack";
+  servings: number; prepMinutes: number; cookMinutes: number; dietTags: string[]; instructions: string[];
+  ingredients: { canonicalId: string; qty: number; optional: boolean; note: string | null }[];
+};
+
+export type PantryStock = Record<string, number>; // canonicalId -> qty in base units (Infinity = plenty)
+
+export type PlanSponsorship = { id: string; brand: string; sponsorName: string; canonicalId: string; boostWeight: number; maxPricePremiumPct: number };
+
+export type PlanInput = {
+  constraints: PlanConstraints;
+  catalog: PlanCatalog;
+  recipes: PlanRecipe[];
+  deals: PlanDeal[];
+  stores: PlanStore[];
+  pantry: PantryStock;
+  sponsorships: PlanSponsorship[];
+  /** Recipe ids the user rejected in this session ("swap"), excluded from the plan. */
+  excludeRecipeIds?: string[];
+  /** Pin specific slots (day/meal -> recipe) so regenerate keeps what the user liked. */
+  pinned?: { dayIndex: number; mealType: string; recipeId: string }[];
+  seed?: number;
+};
+
+export type Offer = { pricePerUnitMicros: number; deal: PlanDeal | null; store: PlanStore | null; isDeal: boolean; sponsored: PlanSponsorship | null };
+export type PriceIndex = Record<string, Offer>;
+
+export type PlannedSlot = {
+  dayIndex: number; mealType: string; recipe: PlanRecipe; servings: number; costCents: number; retailCents: number; dealCoveragePct: number;
+  macrosPerServing: MacroTargets; why: string;
+};
+
+export type ListLine = {
+  canonicalId: string; label: string; detail: string; qty: number; unitLabel: string; estPriceCents: number; retailPriceCents: number;
+  category: string; aisle: string; storeId: string | null; storeName: string; dealId: string | null; sortOrder: number; fromPantry: boolean;
+  /** Long-lived pantry staple (oil, spices, rice): bought this week but used over many weeks. */
+  isStaple: boolean;
+  /** Share of the purchased quantity this plan actually consumes (0..1). */
+  usedFraction: number;
+  /** Sponsorship that won this line at price parity, if any. */
+  sponsorshipId: string | null;
+};
+
+export type PlanResult = {
+  slots: PlannedSlot[];
+  list: ListLine[];
+  stores: PlanStore[];
+  totalCents: number; retailCents: number; savingsCents: number; savingsPct: number; dealCoveragePct: number;
+  /** Part of totalCents spent on multi-week staples (shown separately so the weekly budget stays honest). */
+  staplesCents: number;
+  /** Budget-relevant cost: perishables in full plus the share of staples this week consumes. */
+  weeklyCents: number;
+  macrosPerPersonPerDay: MacroTargets; travelMiles: number; budgetCents: number; overBudget: boolean;
+  explanation: string; tips: string[]; aiModel: string | null;
+  candidatesBySlot: Record<string, string[]>; // "day:meal" -> alternative recipe ids
+  objective: number;
+};

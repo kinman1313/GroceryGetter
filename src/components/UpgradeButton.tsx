@@ -1,0 +1,40 @@
+"use client";
+import { useState } from "react";
+import { useRouter } from "next/navigation";
+import { Sparkles } from "lucide-react";
+import { api, ApiError } from "@/lib/client";
+import { Spinner, cn } from "./ui";
+
+export function UpgradeButton({ className, label = "Upgrade to Pro · $5/mo", signedIn = true }: { className?: string; label?: string; signedIn?: boolean }) {
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+  const router = useRouter();
+  async function go() {
+    if (!signedIn) { router.push("/signup?next=/pricing"); return; }
+    setBusy(true); setErr(null);
+    try {
+      const r = await api<{ url: string; sandbox?: boolean }>("/api/billing/checkout", { method: "POST" });
+      if (r.url.startsWith("http")) window.location.href = r.url; else { router.push(r.url); router.refresh(); }
+    } catch (e) { setErr(e instanceof ApiError ? e.message : "Checkout failed"); setBusy(false); }
+  }
+  return (
+    <div>
+      <button onClick={go} disabled={busy} className={cn("btn-primary", className)}>{busy ? <Spinner /> : <Sparkles className="h-4 w-4" />}{label}</button>
+      {err && <p className="mt-2 text-xs text-tomato-600">{err}</p>}
+    </div>
+  );
+}
+
+export function UpgradeGate({ feature, children }: { feature: string; children?: React.ReactNode }) {
+  return (
+    <div className="card overflow-hidden">
+      <div className="bg-gradient-to-br from-leaf-900 to-leaf-700 p-8 text-white">
+        <div className="inline-flex items-center gap-2 rounded-full bg-white/15 px-3 py-1 text-xs font-semibold"><Sparkles className="h-3.5 w-3.5" />Pro feature</div>
+        <h2 className="mt-4 text-2xl font-bold">{feature}</h2>
+        <p className="mt-2 max-w-xl text-sm text-white/80">Pro turns this week&apos;s circulars into a 7-day menu that hits your macros and budget, then hands you an aisle-by-aisle list for each store. Most households save far more than $5 on the first trip.</p>
+        <div className="mt-6"><UpgradeButton className="bg-white text-leaf-900 hover:bg-leaf-50" /></div>
+      </div>
+      {children && <div className="p-6">{children}</div>}
+    </div>
+  );
+}

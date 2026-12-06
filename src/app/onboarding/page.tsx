@@ -1,0 +1,19 @@
+import { redirect } from "next/navigation";
+import { getViewer } from "@/lib/auth";
+import { Brand } from "@/components/Brand";
+import { OnboardingWizard } from "@/components/OnboardingWizard";
+import { PANTRY_QUICK_PICKS } from "@/lib/services/pantry";
+
+export const metadata = { title: "Set up your household" };
+export const dynamic = "force-dynamic";
+
+export default async function OnboardingPage() {
+  const v = await getViewer();
+  if (!v) redirect("/login?next=/onboarding");
+  return (
+    <main className="mx-auto max-w-2xl px-4 py-10 sm:px-6">
+      <div className="mb-8 flex items-center justify-between"><Brand /><span className="text-xs text-ink-soft">Signed in as {v.user.email}</span></div>
+      <OnboardingWizard profile={v.profile} quickPicks={PANTRY_QUICK_PICKS} />
+    </main>
+  );
+}

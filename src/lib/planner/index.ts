@@ -1,0 +1,175 @@
+import { and, eq, gte, inArray } from "drizzle-orm";
+import { getDb, schema } from "@/db";
+import { recordImpressions } from "@/lib/services/sponsorships";
+import type { PlanConstraints, PlanSummary } from "@/db/schema";
+import { newId } from "@/lib/ids";
+import { storesNear } from "@/lib/ingest/stores";
+import { geocodeZip } from "@/lib/ingest/geocode";
+import { ensureFreshDeals } from "@/lib/ingest/pipeline";
+import { solvePlan, describePlan, evaluateRecipe } from "./solver";
+import { buildPriceIndex, bestDealsByChain } from "./pricing";
+import { buildShoppingList, listTotals } from "./list";
+import { enrichWithClaude, applyAiSwaps } from "./ai";
+import type { PantryStock, PlanCatalog, PlanDeal, PlanInput, PlanRecipe, PlanResult, PlanStore, PlanSponsorship } from "./types";
+
+export * from "./types";
+export { solvePlan, describePlan, mealTypesFor } from "./solver";
+export { buildShoppingList, aggregateNeeds, listTotals } from "./list";
+
+/* ------------------------------ context loading ------------------------------ */
+export async function loadCatalog(): Promise<PlanCatalog> {
+  const db = await getDb();
+  const rows = await db.select().from(schema.canonicalProducts);
+  return Object.fromEntries(rows.map((r) => [r.id, { id: r.id, name: r.name, category: r.category, aisle: r.aisle, baseUnit: r.baseUnit, typicalPackageQty: r.typicalPackageQty, baselinePricePerUnitMicros: r.baselinePricePerUnitMicros, nutritionPer100g: r.nutritionPer100g, gramsPerBaseUnit: r.gramsPerBaseUnit, tags: r.tags, pantryStaple: r.pantryStaple }]));
+}
+
+export async function loadRecipes(): Promise<PlanRecipe[]> {
+  const db = await getDb();
+  const rows = await db.select().from(schema.recipes);
+  const ings = await db.select().from(schema.recipeIngredients);
+  const byRecipe = new Map<string, PlanRecipe["ingredients"]>();
+  for (const i of ings) {
+    let l = byRecipe.get(i.recipeId);
+    if (!l) byRecipe.set(i.recipeId, (l = []));
+    l.push({ canonicalId: i.canonicalId, qty: i.qty, optional: i.optional, note: i.note });
+  }
+  return rows.map((r) => ({ id: r.id, name: r.name, emoji: r.emoji, description: r.description, cuisine: r.cuisine, mealType: r.mealType, servings: r.servings, prepMinutes: r.prepMinutes, cookMinutes: r.cookMinutes, dietTags: r.dietTags, instructions: r.instructions, ingredients: byRecipe.get(r.id) ?? [] }));
+}
+
+export async function loadActiveDeals(zip: string, chainSlugs?: string[]): Promise<PlanDeal[]> {
+  const db = await getDb();
+  const now = Date.now();
+  const where = [eq(schema.deals.zip, zip), gte(schema.deals.validTo, now - 86400000), eq(schema.deals.isFood, true)];
+  if (chainSlugs?.length) where.push(inArray(schema.deals.chainSlug, chainSlugs));
+  const rows = await db.select().from(schema.deals).where(and(...where));
+  return rows.filter((d) => d.canonicalId && d.pricePerUnitMicros != null && d.status !== "dead").map((d) => ({
+    id: d.id, source: d.source, chainSlug: d.chainSlug, chainName: d.chainName, canonicalId: d.canonicalId!, rawName: d.rawName, dealType: d.dealType, priceCents: d.priceCents,
+    packageQty: d.packageQty, packageUnit: d.packageUnit, pricePerUnitMicros: d.pricePerUnitMicros!, discountPct: d.discountPct ?? 0, qtyRequired: d.qtyRequired,
+    conditions: d.conditions, matchConfidence: d.matchConfidence, imageUrl: d.imageUrl, status: d.status,
+  }));
+}
+
+export async function loadPantry(householdId: string, catalog: PlanCatalog): Promise<PantryStock> {
+  const db = await getDb();
+  const rows = await db.select().from(schema.pantryItems).where(eq(schema.pantryItems.householdId, householdId));
+  const stock: PantryStock = {};
+  for (const r of rows) {
+    if (!r.canonicalId || !catalog[r.canonicalId]) continue;
+    // Unknown quantity means "I have some": cover a typical package worth.
+    const qty = r.qty && r.qty > 0 ? r.qty : catalog[r.canonicalId].typicalPackageQty;
+    stock[r.canonicalId] = (stock[r.canonicalId] ?? 0) + qty;
+  }
+  return stock;
+}
+
+export async function loadSponsorships(): Promise<PlanSponsorship[]> {
+  const db = await getDb();
+  const now = Date.now();
+  const rows = await db.select().from(schema.sponsorships).where(eq(schema.sponsorships.active, true));
+  return rows.filter((s) => s.startsAt <= now && s.endsAt >= now).map((s) => ({ id: s.id, brand: s.brand, sponsorName: s.sponsorName, canonicalId: s.canonicalId, boostWeight: s.boostWeight, maxPricePremiumPct: s.maxPricePremiumPct }));
+}
+
+export async function loadStoresForZip(zip: string, radiusMiles: number, excludedStoreIds: string[] = []): Promise<PlanStore[]> {
+  const center = await geocodeZip(zip);
+  const near = await storesNear(center, radiusMiles);
+  return near.filter((s) => !excludedStoreIds.includes(s.id)).map((s) => ({ id: s.id, chainSlug: s.chainSlug, chainName: s.chainName, name: s.name, distanceMiles: Math.round(s.distanceMiles * 10) / 10, loyaltyProgram: s.loyaltyProgram, locationPrecision: s.locationPrecision, source: s.source }));
+}
+
+/* --------------------------------- generate --------------------------------- */
+export type GenerateOptions = {
+  householdId: string;
+  userId: string;
+  constraints: PlanConstraints;
+  excludedStoreIds?: string[];
+  excludeRecipeIds?: string[];
+  pinned?: { dayIndex: number; mealType: string; recipeId: string }[];
+  useAi?: boolean;
+  seed?: number;
+};
+
+export async function generateMealPlan(opts: GenerateOptions): Promise<{ planId: string; listId: string; result: PlanResult }> {
+  const c = opts.constraints;
+  await ensureFreshDeals(c.zip, c.radiusMiles);
+  const [catalog, recipes, sponsorships, stores] = await Promise.all([loadCatalog(), loadRecipes(), loadSponsorships(), loadStoresForZip(c.zip, c.radiusMiles, opts.excludedStoreIds)]);
+  let deals = await loadActiveDeals(c.zip, stores.map((s) => s.chainSlug));
+  // Demo circulars only back-fill ZIPs with no live data; never mix them with real stores.
+  const liveChains = new Set(deals.filter((d) => d.source !== "demo").map((d) => d.chainSlug));
+  const liveStores = liveChains.size ? stores.filter((s) => liveChains.has(s.chainSlug) || s.source !== "demo") : stores;
+  if (liveChains.size) deals = deals.filter((d) => d.source !== "demo");
+  const planStores = liveChains.size ? liveStores.filter((s) => s.source !== "demo") : stores;
+  const pantry = await loadPantry(opts.householdId, catalog);
+  const input: PlanInput = { constraints: c, catalog, recipes, deals, stores: planStores, pantry, sponsorships, excludeRecipeIds: opts.excludeRecipeIds, pinned: opts.pinned, seed: opts.seed ?? Date.now() % 100000 };
+
+  let result = solvePlan(input);
+  let aiModel: string | null = null;
+  let narrative = describePlan(result, c);
+  if (opts.useAi !== false) {
+    const ai = await enrichWithClaude(input, result);
+    if (ai) {
+      const recipesById = new Map(recipes.map((r) => [r.id, r]));
+      const { slots, applied } = applyAiSwaps(result, ai.output, recipesById);
+      if (applied > 0) {
+        // Re-cost the swapped plan with the same stores; only keep it if still within budget + 3 %.
+        const byChain = bestDealsByChain(deals);
+        const prices = buildPriceIndex(catalog, result.stores, byChain, sponsorships);
+        const recosted = slots.map((s) => {
+          const e = evaluateRecipe(s.recipe, catalog, prices, pantry);
+          return e ? { ...s, costCents: Math.round(e.costCentsPerServing * s.servings), retailCents: Math.round(e.retailCentsPerServing * s.servings), dealCoveragePct: e.dealShare, macrosPerServing: e.macrosPerServing } : s;
+        });
+        const list = buildShoppingList(recosted, catalog, prices, pantry, result.stores);
+        const t = listTotals(list);
+        if (t.totalCents - t.staplesCents <= Math.max(c.budgetCents * 1.03, result.totalCents - result.staplesCents)) {
+          const people = Math.max(1, c.householdSize);
+          let cal = 0, p = 0, cb = 0, f = 0;
+          for (const s of recosted) { cal += s.macrosPerServing.calories * s.servings; p += s.macrosPerServing.proteinG * s.servings; cb += s.macrosPerServing.carbsG * s.servings; f += s.macrosPerServing.fatG * s.servings; }
+          const d = c.days * people;
+          const weeklyCents = Math.round(list.reduce((s, l) => s + (l.isStaple ? l.estPriceCents * Math.max(0.25, l.usedFraction) : l.estPriceCents), 0));
+          result = { ...result, slots: recosted, list, ...t, weeklyCents, savingsPct: t.retailCents ? t.savingsCents / t.retailCents : 0, overBudget: weeklyCents > c.budgetCents, macrosPerPersonPerDay: { calories: Math.round(cal / d), proteinG: Math.round(p / d), carbsG: Math.round(cb / d), fatG: Math.round(f / d) }, dealCoveragePct: list.filter((l) => l.dealId).reduce((s, l) => s + l.estPriceCents, 0) / Math.max(1, t.totalCents) };
+        } else {
+          // swaps rejected: keep notes only
+          result = { ...result, slots: result.slots.map((s) => ({ ...s, why: slots.find((x) => x.dayIndex === s.dayIndex && x.mealType === s.mealType && x.recipe.id === s.recipe.id)?.why ?? s.why })) };
+        }
+      } else {
+        result = { ...result, slots };
+      }
+      narrative = { explanation: ai.output.explanation, tips: ai.output.tips };
+      aiModel = ai.model;
+    }
+  }
+  result = { ...result, explanation: narrative.explanation, tips: narrative.tips, aiModel };
+  const ids = await persistPlan(opts, result);
+  return { ...ids, result };
+}
+
+async function persistPlan(opts: GenerateOptions, result: PlanResult): Promise<{ planId: string; listId: string }> {
+  const db = await getDb();
+  const planId = newId();
+  const listId = newId();
+  const now = Date.now();
+  const summary: PlanSummary = {
+    totalCents: result.totalCents, retailCents: result.retailCents, savingsCents: result.savingsCents, savingsPct: result.savingsPct, dealCoveragePct: result.dealCoveragePct, staplesCents: result.staplesCents, weeklyCents: result.weeklyCents,
+    macrosPerPersonPerDay: result.macrosPerPersonPerDay, storeIds: result.stores.map((s) => s.id), storeNames: result.stores.map((s) => s.name), travelMiles: result.travelMiles,
+    explanation: result.explanation, tips: result.tips, aiModel: result.aiModel,
+  };
+  await db.transaction(async (tx) => {
+    await tx.update(schema.mealPlans).set({ status: "archived" }).where(and(eq(schema.mealPlans.householdId, opts.householdId), eq(schema.mealPlans.status, "active")));
+    await tx.update(schema.shoppingLists).set({ status: "archived", updatedAt: now }).where(and(eq(schema.shoppingLists.householdId, opts.householdId), eq(schema.shoppingLists.status, "active")));
+    await tx.insert(schema.mealPlans).values({ id: planId, householdId: opts.householdId, createdBy: opts.userId, weekStart: startOfWeek(now), status: "active", constraints: opts.constraints, summary, listId });
+    for (const s of result.slots) {
+      await tx.insert(schema.mealPlanSlots).values({ id: newId(), planId, dayIndex: s.dayIndex, mealType: s.mealType, recipeId: s.recipe.id, servings: s.servings, costCents: s.costCents, retailCents: s.retailCents, dealCoveragePct: s.dealCoveragePct, macros: s.macrosPerServing, why: s.why });
+    }
+    await tx.insert(schema.shoppingLists).values({ id: listId, householdId: opts.householdId, planId, name: `Week of ${new Date(now).toLocaleDateString("en-US", { month: "short", day: "numeric" })}`, status: "active", version: 1, createdBy: opts.userId, updatedAt: now });
+    for (const l of result.list) {
+      await tx.insert(schema.shoppingListItems).values({ id: newId(), listId, canonicalId: l.canonicalId, dealId: l.dealId, storeId: l.storeId, storeName: l.storeName, label: l.label, detail: l.detail, qty: l.qty, unitLabel: l.unitLabel, estPriceCents: l.estPriceCents, retailPriceCents: l.retailPriceCents, category: l.category, aisle: l.aisle, checked: l.fromPantry, checkedBy: null, addedBy: opts.userId, sortOrder: l.sortOrder, updatedAt: now });
+    }
+  });
+  await recordImpressions(result.list.map((l) => l.sponsorshipId).filter((x): x is string => Boolean(x)));
+  return { planId, listId };
+}
+
+function startOfWeek(t: number) {
+  const d = new Date(t);
+  d.setHours(0, 0, 0, 0);
+  d.setDate(d.getDate() - d.getDay());
+  return d.getTime();
+}
