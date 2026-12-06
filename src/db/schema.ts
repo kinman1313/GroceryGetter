@@ -1,0 +1,504 @@
+import { sqliteTable, text, integer, real, index, uniqueIndex, primaryKey } from "drizzle-orm/sqlite-core";
+import { sql } from "drizzle-orm";
+
+/* ---------------------------------- helpers --------------------------------- */
+const now = () => integer("created_at").notNull().default(sql`(unixepoch() * 1000)`);
+const json = <T>(name: string) => text(name, { mode: "json" }).$type<T>();
+
+/* ----------------------------------- users ---------------------------------- */
+export const users = sqliteTable(
+  "users",
+  {
+    id: text("id").primaryKey(),
+    email: text("email").notNull(),
+    passwordHash: text("password_hash").notNull(),
+    name: text("name").notNull(),
+    role: text("role", { enum: ["user", "admin"] }).notNull().default("user"),
+    plan: text("plan", { enum: ["free", "pro"] }).notNull().default("free"),
+    planSource: text("plan_source", { enum: ["none", "stripe", "sandbox", "admin"] }).notNull().default("none"),
+    planRenewsAt: integer("plan_renews_at"),
+    planCancelAt: integer("plan_cancel_at"),
+    stripeCustomerId: text("stripe_customer_id"),
+    stripeSubscriptionId: text("stripe_subscription_id"),
+    householdId: text("household_id"),
+    createdAt: now(),
+    lastSeenAt: integer("last_seen_at"),
+  },
+  (t) => [uniqueIndex("users_email_idx").on(t.email), index("users_household_idx").on(t.householdId)],
+);
+
+export type MacroTargets = { calories: number; proteinG: number; carbsG: number; fatG: number };
+
+export const profiles = sqliteTable("profiles", {
+  userId: text("user_id").primaryKey().references(() => users.id, { onDelete: "cascade" }),
+  zip: text("zip"),
+  lat: real("lat"),
+  lng: real("lng"),
+  city: text("city"),
+  state: text("state"),
+  radiusMiles: real("radius_miles").notNull().default(5),
+  householdSize: integer("household_size").notNull().default(2),
+  weeklyBudgetCents: integer("weekly_budget_cents").notNull().default(12000),
+  dietTags: json<string[]>("diet_tags").notNull().default(sql`'[]'`),
+  allergens: json<string[]>("allergens").notNull().default(sql`'[]'`),
+  dislikes: json<string[]>("dislikes").notNull().default(sql`'[]'`),
+  macroTargets: json<MacroTargets>("macro_targets"),
+  mealsPerDay: integer("meals_per_day").notNull().default(3),
+  maxStores: integer("max_stores").notNull().default(2),
+  maxPrepMinutes: integer("max_prep_minutes").notNull().default(45),
+  excludedStoreIds: json<string[]>("excluded_store_ids").notNull().default(sql`'[]'`),
+  onboarded: integer("onboarded", { mode: "boolean" }).notNull().default(false),
+  updatedAt: integer("updated_at").notNull().default(sql`(unixepoch() * 1000)`),
+});
+
+/* -------------------------------- households -------------------------------- */
+export const households = sqliteTable("households", {
+  id: text("id").primaryKey(),
+  name: text("name").notNull(),
+  inviteCode: text("invite_code").notNull().unique(),
+  ownerId: text("owner_id").notNull(),
+  createdAt: now(),
+});
+
+export const householdMembers = sqliteTable(
+  "household_members",
+  {
+    householdId: text("household_id").notNull().references(() => households.id, { onDelete: "cascade" }),
+    userId: text("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+    role: text("role", { enum: ["owner", "member"] }).notNull().default("member"),
+    joinedAt: integer("joined_at").notNull().default(sql`(unixepoch() * 1000)`),
+  },
+  (t) => [primaryKey({ columns: [t.householdId, t.userId] })],
+);
+
+/* --------------------------------- geography -------------------------------- */
+export const zipCache = sqliteTable("zip_cache", {
+  zip: text("zip").primaryKey(),
+  lat: real("lat").notNull(),
+  lng: real("lng").notNull(),
+  city: text("city"),
+  state: text("state"),
+  fetchedAt: integer("fetched_at").notNull(),
+});
+
+export const stores = sqliteTable(
+  "stores",
+  {
+    id: text("id").primaryKey(),
+    chainSlug: text("chain_slug").notNull(),
+    chainName: text("chain_name").notNull(),
+    name: text("name").notNull(),
+    address: text("address"),
+    city: text("city"),
+    state: text("state"),
+    zip: text("zip"),
+    lat: real("lat").notNull(),
+    lng: real("lng").notNull(),
+    locationPrecision: text("location_precision", { enum: ["exact", "zip_centroid"] }).notNull().default("exact"),
+    source: text("source").notNull(), // osm | flipp | kroger | demo | manual
+    externalId: text("external_id"),
+    flippMerchantId: integer("flipp_merchant_id"),
+    krogerLocationId: text("kroger_location_id"),
+    loyaltyProgram: text("loyalty_program"),
+    logoUrl: text("logo_url"),
+    active: integer("active", { mode: "boolean" }).notNull().default(true),
+    createdAt: now(),
+    updatedAt: integer("updated_at").notNull().default(sql`(unixepoch() * 1000)`),
+  },
+  (t) => [index("stores_chain_idx").on(t.chainSlug), index("stores_geo_idx").on(t.lat, t.lng), uniqueIndex("stores_ext_idx").on(t.source, t.externalId)],
+);
+
+/* ----------------------------- canonical catalog ---------------------------- */
+export type Nutrition = { kcal: number; proteinG: number; carbsG: number; fatG: number; fiberG?: number };
+
+export const canonicalProducts = sqliteTable(
+  "canonical_products",
+  {
+    id: text("id").primaryKey(), // slug e.g. chicken_breast
+    name: text("name").notNull(),
+    category: text("category").notNull(), // Produce, Meat & Seafood, Dairy & Eggs, Pantry, Frozen, Bakery, Beverages, Deli
+    aisle: text("aisle").notNull(),
+    baseUnit: text("base_unit", { enum: ["oz", "floz", "ct"] }).notNull(),
+    typicalPackageQty: real("typical_package_qty").notNull(), // in base units
+    baselinePricePerUnitMicros: integer("baseline_price_per_unit_micros").notNull(), // $ per base unit * 1e6
+    nutritionPer100g: json<Nutrition>("nutrition_per_100g").notNull(),
+    gramsPerBaseUnit: real("grams_per_base_unit").notNull(), // oz->28.35, ct varies, floz ~ density
+    synonyms: json<string[]>("synonyms").notNull().default(sql`'[]'`),
+    excludeTerms: json<string[]>("exclude_terms").notNull().default(sql`'[]'`),
+    tags: json<string[]>("tags").notNull().default(sql`'[]'`), // protein, vegetarian, vegan, gluten_free, dairy, nut, etc
+    pantryStaple: integer("pantry_staple", { mode: "boolean" }).notNull().default(false),
+    shelfLifeDays: integer("shelf_life_days").notNull().default(7),
+  },
+  (t) => [index("canon_category_idx").on(t.category)],
+);
+
+/* ---------------------------------- deals ----------------------------------- */
+export const circulars = sqliteTable(
+  "circulars",
+  {
+    id: text("id").primaryKey(),
+    source: text("source").notNull(), // flipp | kroger | pdf | demo
+    externalId: text("external_id").notNull(),
+    chainSlug: text("chain_slug").notNull(),
+    chainName: text("chain_name").notNull(),
+    title: text("title"),
+    zip: text("zip").notNull(),
+    validFrom: integer("valid_from").notNull(),
+    validTo: integer("valid_to").notNull(),
+    itemCount: integer("item_count").notNull().default(0),
+    fetchedAt: integer("fetched_at").notNull(),
+  },
+  (t) => [uniqueIndex("circulars_ext_idx").on(t.source, t.externalId, t.zip), index("circulars_zip_idx").on(t.zip, t.validTo)],
+);
+
+export type DealType = "regular" | "multi" | "bogo" | "buy_x_get_y" | "per_lb" | "percent_off" | "save_amount";
+export type DealConditions = {
+  loyaltyRequired: boolean;
+  digitalCouponRequired: boolean;
+  limit: number | null;
+  minQty: number | null;
+  memberOnly: boolean;
+  notes: string[];
+};
+
+export const deals = sqliteTable(
+  "deals",
+  {
+    id: text("id").primaryKey(),
+    circularId: text("circular_id").notNull().references(() => circulars.id, { onDelete: "cascade" }),
+    source: text("source").notNull(),
+    externalId: text("external_id").notNull(),
+    chainSlug: text("chain_slug").notNull(),
+    chainName: text("chain_name").notNull(),
+    zip: text("zip").notNull(),
+    rawName: text("raw_name").notNull(),
+    rawPriceText: text("raw_price_text"),
+    prePriceText: text("pre_price_text"),
+    postPriceText: text("post_price_text"),
+    saleStory: text("sale_story"),
+    imageUrl: text("image_url"),
+    flippCategory: text("flipp_category"),
+    canonicalId: text("canonical_id").references(() => canonicalProducts.id),
+    matchConfidence: real("match_confidence").notNull().default(0),
+    category: text("category").notNull().default("Other"),
+    dealType: text("deal_type").$type<DealType>().notNull().default("regular"),
+    priceCents: integer("price_cents"), // effective price per package (or per lb when per_lb)
+    originalPriceCents: integer("original_price_cents"),
+    qtyRequired: integer("qty_required").notNull().default(1),
+    packageQty: real("package_qty"), // size in base unit per package
+    packageUnit: text("package_unit"), // oz | floz | ct | lb(converted to oz)
+    pricePerUnitMicros: integer("price_per_unit_micros"), // effective $ per base unit * 1e6
+    discountPct: real("discount_pct"), // vs canonical baseline, 0..1
+    dealScore: real("deal_score").notNull().default(0),
+    conditions: json<DealConditions>("conditions").notNull(),
+    validFrom: integer("valid_from").notNull(),
+    validTo: integer("valid_to").notNull(),
+    isFood: integer("is_food", { mode: "boolean" }).notNull().default(true),
+    deadVotes: integer("dead_votes").notNull().default(0),
+    soldOutVotes: integer("sold_out_votes").notNull().default(0),
+    verifiedVotes: integer("verified_votes").notNull().default(0),
+    status: text("status", { enum: ["active", "suspect", "dead"] }).notNull().default("active"),
+    createdAt: now(),
+  },
+  (t) => [
+    uniqueIndex("deals_ext_idx").on(t.source, t.externalId, t.zip),
+    index("deals_zip_valid_idx").on(t.zip, t.validTo),
+    index("deals_canon_idx").on(t.canonicalId),
+    index("deals_chain_idx").on(t.chainSlug),
+  ],
+);
+
+export const dealVotes = sqliteTable(
+  "deal_votes",
+  {
+    id: text("id").primaryKey(),
+    dealId: text("deal_id").notNull().references(() => deals.id, { onDelete: "cascade" }),
+    userId: text("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+    vote: text("vote", { enum: ["dead", "sold_out", "verified"] }).notNull(),
+    createdAt: now(),
+  },
+  (t) => [uniqueIndex("deal_votes_unique_idx").on(t.dealId, t.userId)],
+);
+
+/* --------------------------------- recipes ---------------------------------- */
+export const recipes = sqliteTable(
+  "recipes",
+  {
+    id: text("id").primaryKey(),
+    name: text("name").notNull(),
+    description: text("description").notNull(),
+    cuisine: text("cuisine").notNull(),
+    mealType: text("meal_type", { enum: ["breakfast", "lunch", "dinner", "snack"] }).notNull(),
+    servings: integer("servings").notNull().default(4),
+    prepMinutes: integer("prep_minutes").notNull(),
+    cookMinutes: integer("cook_minutes").notNull(),
+    instructions: json<string[]>("instructions").notNull(),
+    dietTags: json<string[]>("diet_tags").notNull().default(sql`'[]'`),
+    emoji: text("emoji").notNull().default("🍽️"),
+    source: text("source", { enum: ["library", "ai", "user"] }).notNull().default("library"),
+    createdBy: text("created_by"),
+  },
+  (t) => [index("recipes_meal_idx").on(t.mealType)],
+);
+
+export const recipeIngredients = sqliteTable(
+  "recipe_ingredients",
+  {
+    id: text("id").primaryKey(),
+    recipeId: text("recipe_id").notNull().references(() => recipes.id, { onDelete: "cascade" }),
+    canonicalId: text("canonical_id").notNull().references(() => canonicalProducts.id),
+    qty: real("qty").notNull(), // in canonical base units for the full recipe (servings)
+    optional: integer("optional", { mode: "boolean" }).notNull().default(false),
+    note: text("note"),
+  },
+  (t) => [index("ri_recipe_idx").on(t.recipeId)],
+);
+
+/* ---------------------------------- pantry ---------------------------------- */
+export const pantryItems = sqliteTable(
+  "pantry_items",
+  {
+    id: text("id").primaryKey(),
+    householdId: text("household_id").notNull().references(() => households.id, { onDelete: "cascade" }),
+    canonicalId: text("canonical_id").references(() => canonicalProducts.id),
+    label: text("label").notNull(),
+    qty: real("qty"),
+    unit: text("unit"),
+    addedBy: text("added_by"),
+    updatedAt: integer("updated_at").notNull().default(sql`(unixepoch() * 1000)`),
+  },
+  (t) => [index("pantry_household_idx").on(t.householdId)],
+);
+
+/* --------------------------------- meal plans -------------------------------- */
+export type PlanConstraints = {
+  days: number;
+  mealsPerDay: number;
+  householdSize: number;
+  budgetCents: number;
+  dietTags: string[];
+  allergens: string[];
+  dislikes: string[];
+  macroTargets: MacroTargets | null;
+  maxStores: number;
+  maxPrepMinutes: number;
+  radiusMiles: number;
+  zip: string;
+};
+export type PlanSummary = {
+  totalCents: number;
+  retailCents: number;
+  savingsCents: number;
+  savingsPct: number;
+  dealCoveragePct: number;
+  staplesCents: number;
+  weeklyCents: number;
+  macrosPerPersonPerDay: MacroTargets;
+  storeIds: string[];
+  storeNames: string[];
+  travelMiles: number;
+  explanation: string;
+  tips: string[];
+  aiModel: string | null;
+};
+
+export const mealPlans = sqliteTable(
+  "meal_plans",
+  {
+    id: text("id").primaryKey(),
+    householdId: text("household_id").notNull().references(() => households.id, { onDelete: "cascade" }),
+    createdBy: text("created_by").notNull(),
+    weekStart: integer("week_start").notNull(),
+    status: text("status", { enum: ["draft", "active", "completed", "archived"] }).notNull().default("active"),
+    constraints: json<PlanConstraints>("constraints").notNull(),
+    summary: json<PlanSummary>("summary").notNull(),
+    listId: text("list_id"),
+    createdAt: now(),
+  },
+  (t) => [index("plans_household_idx").on(t.householdId, t.createdAt)],
+);
+
+export const mealPlanSlots = sqliteTable(
+  "meal_plan_slots",
+  {
+    id: text("id").primaryKey(),
+    planId: text("plan_id").notNull().references(() => mealPlans.id, { onDelete: "cascade" }),
+    dayIndex: integer("day_index").notNull(),
+    mealType: text("meal_type").notNull(),
+    recipeId: text("recipe_id").notNull().references(() => recipes.id),
+    servings: integer("servings").notNull(),
+    costCents: integer("cost_cents").notNull().default(0),
+    retailCents: integer("retail_cents").notNull().default(0),
+    dealCoveragePct: real("deal_coverage_pct").notNull().default(0),
+    macros: json<MacroTargets>("macros"),
+    why: text("why"),
+  },
+  (t) => [index("slots_plan_idx").on(t.planId, t.dayIndex)],
+);
+
+/* ------------------------------- shopping lists ----------------------------- */
+export const shoppingLists = sqliteTable(
+  "shopping_lists",
+  {
+    id: text("id").primaryKey(),
+    householdId: text("household_id").notNull().references(() => households.id, { onDelete: "cascade" }),
+    planId: text("plan_id"),
+    name: text("name").notNull(),
+    status: text("status", { enum: ["active", "completed", "archived"] }).notNull().default("active"),
+    version: integer("version").notNull().default(1),
+    createdBy: text("created_by").notNull(),
+    createdAt: now(),
+    updatedAt: integer("updated_at").notNull().default(sql`(unixepoch() * 1000)`),
+  },
+  (t) => [index("lists_household_idx").on(t.householdId, t.status)],
+);
+
+export const shoppingListItems = sqliteTable(
+  "shopping_list_items",
+  {
+    id: text("id").primaryKey(),
+    listId: text("list_id").notNull().references(() => shoppingLists.id, { onDelete: "cascade" }),
+    canonicalId: text("canonical_id"),
+    dealId: text("deal_id"),
+    storeId: text("store_id"),
+    storeName: text("store_name"),
+    label: text("label").notNull(),
+    detail: text("detail"), // e.g. "2 × 16 oz pkg · BOGO · with card"
+    qty: real("qty").notNull().default(1), // packages to buy
+    unitLabel: text("unit_label"), // "16 oz pkg"
+    estPriceCents: integer("est_price_cents").notNull().default(0),
+    retailPriceCents: integer("retail_price_cents").notNull().default(0),
+    category: text("category").notNull().default("Other"),
+    aisle: text("aisle").notNull().default("Other"),
+    checked: integer("checked", { mode: "boolean" }).notNull().default(false),
+    checkedBy: text("checked_by"),
+    addedBy: text("added_by"),
+    sortOrder: integer("sort_order").notNull().default(0),
+    updatedAt: integer("updated_at").notNull().default(sql`(unixepoch() * 1000)`),
+  },
+  (t) => [index("list_items_list_idx").on(t.listId)],
+);
+
+/* ----------------------------------- trips ---------------------------------- */
+export const trips = sqliteTable(
+  "trips",
+  {
+    id: text("id").primaryKey(),
+    householdId: text("household_id").notNull().references(() => households.id, { onDelete: "cascade" }),
+    listId: text("list_id").notNull(),
+    planId: text("plan_id"),
+    completedBy: text("completed_by").notNull(),
+    totalCents: integer("total_cents").notNull(),
+    retailCents: integer("retail_cents").notNull(),
+    savingsCents: integer("savings_cents").notNull(),
+    itemCount: integer("item_count").notNull(),
+    mealCount: integer("meal_count").notNull().default(0),
+    householdSize: integer("household_size").notNull().default(1),
+    storeNames: json<string[]>("store_names").notNull().default(sql`'[]'`),
+    shareSlug: text("share_slug").notNull().unique(),
+    shareEnabled: integer("share_enabled", { mode: "boolean" }).notNull().default(true),
+    completedAt: integer("completed_at").notNull().default(sql`(unixepoch() * 1000)`),
+  },
+  (t) => [index("trips_household_idx").on(t.householdId, t.completedAt)],
+);
+
+/* -------------------------------- monetization ------------------------------ */
+export const sponsorships = sqliteTable("sponsorships", {
+  id: text("id").primaryKey(),
+  sponsorName: text("sponsor_name").notNull(),
+  brand: text("brand").notNull(),
+  canonicalId: text("canonical_id").notNull().references(() => canonicalProducts.id),
+  boostWeight: real("boost_weight").notNull().default(0.15), // added to recipe score when product within price parity
+  maxPricePremiumPct: real("max_price_premium_pct").notNull().default(0.05),
+  cpmCents: integer("cpm_cents").notNull().default(0),
+  startsAt: integer("starts_at").notNull(),
+  endsAt: integer("ends_at").notNull(),
+  active: integer("active", { mode: "boolean" }).notNull().default(true),
+  impressions: integer("impressions").notNull().default(0),
+  createdAt: now(),
+});
+
+export const affiliateClicks = sqliteTable(
+  "affiliate_clicks",
+  {
+    id: text("id").primaryKey(),
+    userId: text("user_id").notNull(),
+    listId: text("list_id"),
+    provider: text("provider").notNull(), // instacart | walmart | kroger
+    estimatedBasketCents: integer("estimated_basket_cents").notNull().default(0),
+    estimatedCommissionCents: integer("estimated_commission_cents").notNull().default(0),
+    createdAt: now(),
+  },
+  (t) => [index("aff_user_idx").on(t.userId)],
+);
+
+export const integrationTokens = sqliteTable(
+  "integration_tokens",
+  {
+    id: text("id").primaryKey(),
+    userId: text("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+    provider: text("provider").notNull(), // kroger
+    accessToken: text("access_token").notNull(),
+    refreshToken: text("refresh_token"),
+    expiresAt: integer("expires_at").notNull(),
+    scope: text("scope"),
+    createdAt: now(),
+  },
+  (t) => [uniqueIndex("integration_user_provider_idx").on(t.userId, t.provider)],
+);
+
+/* --------------------------------- operations ------------------------------- */
+export const ingestionRuns = sqliteTable(
+  "ingestion_runs",
+  {
+    id: text("id").primaryKey(),
+    source: text("source").notNull(),
+    zip: text("zip").notNull(),
+    trigger: text("trigger").notNull(), // cron | manual | lazy | cli
+    status: text("status", { enum: ["running", "success", "partial", "failed"] }).notNull(),
+    startedAt: integer("started_at").notNull(),
+    finishedAt: integer("finished_at"),
+    circularsSeen: integer("circulars_seen").notNull().default(0),
+    itemsSeen: integer("items_seen").notNull().default(0),
+    dealsUpserted: integer("deals_upserted").notNull().default(0),
+    matched: integer("matched").notNull().default(0),
+    error: text("error"),
+    log: json<string[]>("log").notNull().default(sql`'[]'`),
+  },
+  (t) => [index("runs_zip_idx").on(t.zip, t.startedAt)],
+);
+
+export const events = sqliteTable(
+  "events",
+  {
+    id: text("id").primaryKey(),
+    userId: text("user_id"),
+    name: text("name").notNull(),
+    props: json<Record<string, unknown>>("props").notNull().default(sql`'{}'`),
+    createdAt: now(),
+  },
+  (t) => [index("events_name_idx").on(t.name, t.createdAt)],
+);
+
+export const webhookEvents = sqliteTable("webhook_events", {
+  id: text("id").primaryKey(), // provider event id (idempotency)
+  provider: text("provider").notNull(),
+  type: text("type").notNull(),
+  processedAt: integer("processed_at").notNull(),
+});
+
+export type User = typeof users.$inferSelect;
+export type Profile = typeof profiles.$inferSelect;
+export type Store = typeof stores.$inferSelect;
+export type Deal = typeof deals.$inferSelect;
+export type CanonicalProduct = typeof canonicalProducts.$inferSelect;
+export type Recipe = typeof recipes.$inferSelect;
+export type RecipeIngredient = typeof recipeIngredients.$inferSelect;
+export type MealPlan = typeof mealPlans.$inferSelect;
+export type MealPlanSlot = typeof mealPlanSlots.$inferSelect;
+export type ShoppingList = typeof shoppingLists.$inferSelect;
+export type ShoppingListItem = typeof shoppingListItems.$inferSelect;
+export type Trip = typeof trips.$inferSelect;
+export type PantryItem = typeof pantryItems.$inferSelect;
+export type Household = typeof households.$inferSelect;
+export type Sponsorship = typeof sponsorships.$inferSelect;

@@ -1,0 +1,111 @@
+import Stripe from "stripe";
+import { eq } from "drizzle-orm";
+import { getDb, schema } from "@/db";
+import type { User } from "@/db/schema";
+import { env } from "@/lib/env";
+import { track } from "./events";
+import { UserError } from "./users";
+
+export const PRO_PRICE_CENTS = 500;
+export const PRO_FEATURES = ["AI 7-day meal plan built from this week's discounts", "Macro tracking against your targets", "Aisle-by-aisle list, grouped per store", "Pantry memory and smart regeneration", "One-tap cart handoff to Instacart, Walmart and Kroger"];
+
+let stripeClient: Stripe | null = null;
+export function stripe(): Stripe {
+  if (!env.stripe.enabled) throw new UserError(503, "Stripe is not configured");
+  if (!stripeClient) stripeClient = new Stripe(env.stripe.secretKey, { appInfo: { name: "GroceryGetter", version: "1.0.0" } });
+  return stripeClient;
+}
+
+export const billingMode = (): "stripe" | "sandbox" => (env.stripe.enabled ? "stripe" : "sandbox");
+
+export async function createCheckout(user: User): Promise<{ url: string }> {
+  const s = stripe();
+  let customerId = user.stripeCustomerId;
+  if (!customerId) {
+    const c = await s.customers.create({ email: user.email, name: user.name, metadata: { userId: user.id } });
+    customerId = c.id;
+    const db = await getDb();
+    await db.update(schema.users).set({ stripeCustomerId: customerId }).where(eq(schema.users.id, user.id));
+  }
+  const session = await s.checkout.sessions.create({
+    mode: "subscription",
+    customer: customerId,
+    line_items: [{ price: env.stripe.priceId, quantity: 1 }],
+    success_url: `${env.appUrl}/app?upgraded=1`,
+    cancel_url: `${env.appUrl}/pricing?canceled=1`,
+    allow_promotion_codes: true,
+    client_reference_id: user.id,
+    subscription_data: { metadata: { userId: user.id } },
+  });
+  if (!session.url) throw new UserError(500, "Stripe did not return a checkout URL");
+  await track(user.id, "billing.checkout_started", { mode: "stripe" });
+  return { url: session.url };
+}
+
+export async function createPortal(user: User): Promise<{ url: string }> {
+  if (!user.stripeCustomerId) throw new UserError(400, "No billing account yet");
+  const session = await stripe().billingPortal.sessions.create({ customer: user.stripeCustomerId, return_url: `${env.appUrl}/app/settings` });
+  return { url: session.url };
+}
+
+/** Idempotent webhook processing: subscription lifecycle → users.plan. */
+export async function handleStripeEvent(rawBody: string, signature: string | null): Promise<{ received: true; type: string; duplicate?: boolean }> {
+  const s = stripe();
+  if (!signature || !env.stripe.webhookSecret) throw new UserError(400, "Missing Stripe signature");
+  const event = await s.webhooks.constructEventAsync(rawBody, signature, env.stripe.webhookSecret);
+  const db = await getDb();
+  const [dup] = await db.select().from(schema.webhookEvents).where(eq(schema.webhookEvents.id, event.id));
+  if (dup) return { received: true, type: event.type, duplicate: true };
+  await db.insert(schema.webhookEvents).values({ id: event.id, provider: "stripe", type: event.type, processedAt: Date.now() });
+
+  const applySubscription = async (sub: Stripe.Subscription) => {
+    const userId = sub.metadata?.userId;
+    const customerId = typeof sub.customer === "string" ? sub.customer : sub.customer.id;
+    const [user] = userId ? await db.select().from(schema.users).where(eq(schema.users.id, userId)) : await db.select().from(schema.users).where(eq(schema.users.stripeCustomerId, customerId));
+    if (!user) return;
+    const active = ["active", "trialing", "past_due"].includes(sub.status);
+    const item = sub.items.data[0];
+    const periodEnd = item?.current_period_end ? item.current_period_end * 1000 : null;
+    await db.update(schema.users).set({
+      plan: active ? "pro" : "free",
+      planSource: active ? "stripe" : "none",
+      stripeSubscriptionId: sub.id,
+      stripeCustomerId: customerId,
+      planRenewsAt: periodEnd,
+      planCancelAt: sub.cancel_at ? sub.cancel_at * 1000 : sub.cancel_at_period_end && periodEnd ? periodEnd : null,
+    }).where(eq(schema.users.id, user.id));
+    await track(user.id, active ? "billing.subscribed" : "billing.ended", { status: sub.status });
+  };
+
+  switch (event.type) {
+    case "checkout.session.completed": {
+      const session = event.data.object;
+      if (session.mode === "subscription" && session.subscription) {
+        const sub = await s.subscriptions.retrieve(typeof session.subscription === "string" ? session.subscription : session.subscription.id);
+        if (!sub.metadata?.userId && session.client_reference_id) sub.metadata = { ...sub.metadata, userId: session.client_reference_id };
+        await applySubscription(sub);
+      }
+      break;
+    }
+    case "customer.subscription.created":
+    case "customer.subscription.updated":
+    case "customer.subscription.deleted":
+      await applySubscription(event.data.object);
+      break;
+    default:
+      break;
+  }
+  return { received: true, type: event.type };
+}
+
+/** Sandbox billing when Stripe keys are absent: instant upgrade/cancel so the product is fully usable. */
+export async function sandboxSetPlan(user: User, action: "subscribe" | "cancel") {
+  const db = await getDb();
+  if (action === "subscribe") {
+    await db.update(schema.users).set({ plan: "pro", planSource: "sandbox", planRenewsAt: Date.now() + 30 * 86400000, planCancelAt: null }).where(eq(schema.users.id, user.id));
+    await track(user.id, "billing.subscribed", { mode: "sandbox" });
+  } else {
+    await db.update(schema.users).set({ plan: "free", planSource: "none", planRenewsAt: null, planCancelAt: null }).where(eq(schema.users.id, user.id));
+    await track(user.id, "billing.ended", { mode: "sandbox" });
+  }
+}

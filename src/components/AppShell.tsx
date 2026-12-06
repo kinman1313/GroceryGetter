@@ -1,0 +1,57 @@
+"use client";
+import Link from "next/link";
+import { usePathname, useRouter } from "next/navigation";
+import { LayoutDashboard, Tag, CalendarDays, ListChecks, Package, Users, Settings, Shield, LogOut, Sparkles } from "lucide-react";
+import { Brand } from "./Brand";
+import { cn } from "./ui";
+import { api } from "@/lib/client";
+
+const NAV = [
+  { href: "/app", label: "Overview", icon: LayoutDashboard },
+  { href: "/app/deals", label: "Deals", icon: Tag },
+  { href: "/app/plan", label: "Meal plan", icon: CalendarDays, pro: true },
+  { href: "/app/list", label: "Shopping list", icon: ListChecks },
+  { href: "/app/pantry", label: "Pantry", icon: Package },
+  { href: "/app/household", label: "Household", icon: Users },
+  { href: "/app/settings", label: "Settings", icon: Settings },
+];
+
+export function AppShell({ children, user }: { children: React.ReactNode; user: { name: string; email: string; isPro: boolean; isAdmin: boolean; city: string | null; zip: string | null } }) {
+  const path = usePathname();
+  const router = useRouter();
+  async function logout() { await api("/api/auth/logout", { method: "POST" }); router.push("/"); router.refresh(); }
+  const items = user.isAdmin ? [...NAV, { href: "/admin", label: "Admin", icon: Shield }] : NAV;
+  return (
+    <div className="min-h-dvh lg:grid lg:grid-cols-[240px_1fr]">
+      <aside className="hidden border-r border-line bg-white lg:flex lg:flex-col">
+        <div className="px-5 py-5"><Brand href="/app" /></div>
+        <nav className="flex-1 space-y-0.5 px-3">
+          {items.map((n) => { const active = n.href === "/app" ? path === "/app" : path.startsWith(n.href); return (
+            <Link key={n.href} href={n.href} className={cn("flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium transition", active ? "bg-leaf-50 text-leaf-900" : "text-ink-soft hover:bg-paper-2 hover:text-ink")}>
+              <n.icon className="h-4 w-4" />{n.label}{"pro" in n && n.pro && !user.isPro && <Sparkles className="ml-auto h-3.5 w-3.5 text-citrus-600" />}
+            </Link>); })}
+        </nav>
+        <div className="border-t border-line p-4">
+          {!user.isPro && <Link href="/pricing" className="btn-primary mb-3 w-full"><Sparkles className="h-4 w-4" />Upgrade to Pro · $5/mo</Link>}
+          <div className="truncate text-sm font-semibold">{user.name}</div>
+          <div className="truncate text-xs text-ink-soft">{user.city ? `${user.city} · ` : ""}{user.zip ?? "no ZIP yet"}</div>
+          <button onClick={logout} className="btn-ghost mt-2 -ml-2 px-2 py-1 text-xs"><LogOut className="h-3.5 w-3.5" />Sign out</button>
+        </div>
+      </aside>
+      <div className="flex min-h-dvh flex-col">
+        <header className="sticky top-0 z-30 flex items-center justify-between border-b border-line bg-white/90 px-4 py-3 backdrop-blur lg:hidden">
+          <Brand href="/app" />
+          <div className="flex items-center gap-2">
+            {!user.isPro && <Link href="/pricing" className="btn-primary btn-sm"><Sparkles className="h-3.5 w-3.5" />Pro</Link>}
+            <button onClick={logout} className="btn-ghost btn-sm" aria-label="Sign out"><LogOut className="h-4 w-4" /></button>
+          </div>
+        </header>
+        <main className="flex-1 px-4 py-6 pb-24 sm:px-6 lg:px-10 lg:pb-10">{children}</main>
+        <nav className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-5 border-t border-line bg-white/95 backdrop-blur lg:hidden">
+          {NAV.slice(0, 5).map((n) => { const active = n.href === "/app" ? path === "/app" : path.startsWith(n.href); return (
+            <Link key={n.href} href={n.href} className={cn("flex flex-col items-center gap-0.5 py-2 text-[10px] font-semibold", active ? "text-leaf-700" : "text-ink-soft")}><n.icon className="h-5 w-5" />{n.label.split(" ")[0]}</Link>); })}
+        </nav>
+      </div>
+    </div>
+  );
+}

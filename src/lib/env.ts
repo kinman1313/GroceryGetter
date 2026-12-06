@@ -1,0 +1,56 @@
+/** Centralized, typed access to environment configuration with safe defaults. */
+const bool = (v: string | undefined, d = false) => (v == null || v === "" ? d : ["1", "true", "yes", "on"].includes(v.toLowerCase()));
+
+export const env = {
+  get databaseUrl() {
+    return process.env.DATABASE_URL || "file:./data/grocerygetter.db";
+  },
+  get tursoAuthToken() {
+    return process.env.TURSO_AUTH_TOKEN || undefined;
+  },
+  get authSecret() {
+    const s = process.env.AUTH_SECRET || "";
+    if (s.length >= 32) return s;
+    if (process.env.NODE_ENV === "production" && process.env.VERCEL) {
+      throw new Error("AUTH_SECRET must be set to a random string of at least 32 characters in production");
+    }
+    return "dev-insecure-secret-dev-insecure-secret-0000";
+  },
+  get appUrl() {
+    return (process.env.NEXT_PUBLIC_APP_URL || (process.env.VERCEL_URL ? `https://${process.env.VERCEL_URL}` : "http://localhost:3000")).replace(/\/$/, "");
+  },
+  get cronSecret() {
+    return process.env.CRON_SECRET || "";
+  },
+  get adminEmails() {
+    return (process.env.ADMIN_EMAILS || "").split(",").map((s) => s.trim().toLowerCase()).filter(Boolean);
+  },
+  get dealSourceMode(): "live" | "demo" | "both" {
+    const m = (process.env.DEAL_SOURCE_MODE || "both").toLowerCase();
+    return m === "live" || m === "demo" ? m : "both";
+  },
+  kroger: {
+    get clientId() { return process.env.KROGER_CLIENT_ID || ""; },
+    get clientSecret() { return process.env.KROGER_CLIENT_SECRET || ""; },
+    get enabled() { return Boolean(process.env.KROGER_CLIENT_ID && process.env.KROGER_CLIENT_SECRET); },
+  },
+  anthropic: {
+    get apiKey() { return process.env.ANTHROPIC_API_KEY || ""; },
+    get model() { return process.env.ANTHROPIC_MODEL || "claude-opus-5-5"; },
+    get enabled() { return Boolean(process.env.ANTHROPIC_API_KEY) && !bool(process.env.DISABLE_AI); },
+  },
+  stripe: {
+    get secretKey() { return process.env.STRIPE_SECRET_KEY || ""; },
+    get webhookSecret() { return process.env.STRIPE_WEBHOOK_SECRET || ""; },
+    get priceId() { return process.env.STRIPE_PRICE_ID_PRO_MONTHLY || ""; },
+    get enabled() { return Boolean(process.env.STRIPE_SECRET_KEY && process.env.STRIPE_PRICE_ID_PRO_MONTHLY); },
+  },
+  instacart: {
+    get apiKey() { return process.env.INSTACART_API_KEY || ""; },
+    get affiliateId() { return process.env.INSTACART_AFFILIATE_ID || ""; },
+  },
+  walmart: {
+    get affiliateId() { return process.env.WALMART_AFFILIATE_ID || ""; },
+  },
+  get isProd() { return process.env.NODE_ENV === "production"; },
+};

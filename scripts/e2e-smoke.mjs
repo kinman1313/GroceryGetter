@@ -1,0 +1,148 @@
+// End-to-end smoke test against a production build, offline (demo circulars).
+// Usage: npm run build && npm run test:e2e   (set E2E_BASE_URL to test a running deployment instead)
+import { spawn } from "node:child_process";
+import { mkdirSync, rmSync } from "node:fs";
+import { createRequire } from "node:module";
+// Playwright is resolved via require so a globally pre-installed copy (CI images) works as well as a local devDependency.
+const { chromium } = createRequire(import.meta.url)("playwright");
+
+const PORT = Number(process.env.E2E_PORT || 3123);
+const external = process.env.E2E_BASE_URL;
+const base = external || `http://127.0.0.1:${PORT}`;
+const stamp = Date.now();
+const email = `smoke+${stamp}@example.com`;
+const adminEmail = `admin+${stamp}@example.com`;
+const password = "smoke-pass-123";
+let server = null;
+
+async function waitFor(url, ms = 90000) {
+  const t0 = Date.now();
+  while (Date.now() - t0 < ms) {
+    try { const r = await fetch(url); if (r.ok || r.status === 307 || r.status === 308) return; } catch { /* not up yet */ }
+    await new Promise((r) => setTimeout(r, 500));
+  }
+  throw new Error(`Server did not start at ${url}`);
+}
+
+function startServer() {
+  rmSync("data/e2e.db", { force: true }); rmSync("data/e2e.db-journal", { force: true });
+  mkdirSync("data", { recursive: true });
+  const env = { ...process.env, PORT: String(PORT), DATABASE_URL: "file:./data/e2e.db", DEAL_SOURCE_MODE: "demo", NEXT_PUBLIC_APP_URL: base, AUTH_SECRET: "e2e-secret-e2e-secret-e2e-secret-0000", ADMIN_EMAILS: adminEmail, DISABLE_AI: "1", STRIPE_SECRET_KEY: "", STRIPE_PRICE_ID_PRO_MONTHLY: "" };
+  server = spawn("npx", ["next", "start", "-p", String(PORT)], { env, stdio: ["ignore", "pipe", "pipe"], detached: true });
+  server.stdout.on("data", (d) => process.env.E2E_VERBOSE && process.stdout.write(d));
+  server.stderr.on("data", (d) => process.stderr.write(d));
+}
+
+const steps = [];
+async function step(name, fn) { const t0 = Date.now(); try { await fn(); steps.push([name, "ok", Date.now() - t0]); console.log(`  ✓ ${name} (${Date.now() - t0} ms)`); } catch (e) { steps.push([name, "FAIL", Date.now() - t0]); console.log(`  ✗ ${name}: ${e.message}`); throw e; } }
+
+async function main() {
+  if (!external) { startServer(); await waitFor(`${base}/login`); }
+  const browser = await chromium.launch();
+  const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+  const page = await ctx.newPage();
+  page.on("pageerror", (e) => console.log("  [pageerror]", e.message));
+  // Session cookies are Secure in production builds, so call the API from inside the page (same cookie jar as the browser).
+  const apiFrom = (pg) => async (path, init = {}) => pg.evaluate(async ([p, i]) => { const r = await fetch(p, { method: i.method || "GET", headers: { "content-type": "application/json" }, body: i.data ? JSON.stringify(i.data) : undefined }); let body = null; try { body = await r.json(); } catch { /* empty */ } return { status: r.status, body }; }, [path, init]);
+  const api = apiFrom(page);
+  try {
+    await step("landing renders", async () => { await page.goto(base); await page.getByRole("heading", { level: 1 }).waitFor(); });
+    await step("pricing renders", async () => { await page.goto(`${base}/pricing`); await page.getByText("Pays for itself").waitFor(); });
+    await step("signup", async () => {
+      await page.goto(`${base}/signup`);
+      await page.getByLabel(/name/i).fill("Smoke Tester");
+      await page.getByLabel(/email/i).fill(email);
+      await page.getByLabel(/password/i).fill(password);
+      const zip = page.getByLabel(/zip/i); if (await zip.count()) await zip.fill("60614");
+      await page.getByRole("button", { name: /create|sign up|start/i }).click();
+      await page.waitForURL(/\/onboarding/, { timeout: 60000 });
+    });
+    await step("onboarding wizard", async () => {
+      const zip = page.getByPlaceholder("60614"); if (!(await zip.inputValue())) await zip.fill("60614");
+      await page.getByRole("button", { name: /continue/i }).click();
+      await page.getByText("Who are we feeding").waitFor({ timeout: 90000 });
+      await page.getByRole("button", { name: /continue/i }).click();
+      await page.getByText("Weekly grocery budget").waitFor();
+      await page.getByRole("button", { name: /continue/i }).click();
+      await page.getByText("Diet and allergies").waitFor();
+      await page.getByRole("button", { name: /continue/i }).click();
+      await page.getByText("Macro targets").waitFor();
+      await page.getByRole("button", { name: /continue/i }).click();
+      await page.getByText("already in your pantry").waitFor();
+      await page.getByRole("button", { name: "Olive oil" }).click();
+      await page.getByRole("button", { name: /show me this week/i }).click();
+      await page.waitForURL(/\/app/, { timeout: 60000 });
+    });
+    await step("dashboard shows deals", async () => { await page.getByText("Best deal per product").waitFor(); const n = await page.locator("article").count(); if (n < 3) throw new Error(`only ${n} deal cards`); });
+    await step("deals page filters + vote + add to list", async () => {
+      await page.goto(`${base}/app/deals`);
+      await page.locator("article").first().waitFor({ timeout: 30000 });
+      await page.getByPlaceholder(/search/i).fill("chicken");
+      await page.waitForTimeout(800);
+      const first = page.locator("article").first();
+      await first.getByTitle("Verified in store").click();
+      await page.waitForTimeout(400);
+      await first.getByRole("button", { name: /add to list/i }).click();
+      await first.getByText("Added").waitFor();
+    });
+    await step("pantry page", async () => { await page.goto(`${base}/app/pantry`); await page.getByText("Olive oil").first().waitFor(); });
+    await step("plan is gated for free users", async () => { await page.goto(`${base}/app/plan`); await page.getByText("Pro feature").waitFor(); });
+    await step("sandbox upgrade to Pro", async () => { const r = await api("/api/billing/checkout", { method: "POST" }); if (r.status !== 200 || !r.body?.sandbox) throw new Error(JSON.stringify(r)); });
+    await step("generate meal plan", async () => {
+      await page.goto(`${base}/app/plan`);
+      await page.getByRole("button", { name: /generate my plan/i }).click();
+      await page.getByText("Why this plan").waitFor({ timeout: 120000 });
+      const cards = await page.getByRole("button", { name: /swap/i }).count();
+      if (cards !== 21) throw new Error(`expected 21 meals, got ${cards}`);
+    });
+    await step("swap a meal", async () => { const before = await page.locator("h1").textContent(); await page.getByRole("button", { name: /swap/i }).first().click(); await page.waitForTimeout(1500); if (!before) throw new Error("no heading"); });
+    await step("recipe modal", async () => { await page.locator(".card button.text-left").first().click(); await page.getByRole("dialog").getByText("Ingredients").waitFor({ timeout: 15000 }); await page.keyboard.press("Escape"); });
+    let listId;
+    await step("shopping list: grouped, check off, live version", async () => {
+      await page.goto(`${base}/app/list`);
+      await page.getByText(/left · live/).waitFor({ timeout: 30000 });
+      const r = await api("/api/list"); listId = r.body.list.id;
+      if (!r.body.items.length) throw new Error("empty list");
+      const v0 = r.body.version;
+      await page.getByLabel("Check", { exact: true }).first().click();
+      await page.waitForTimeout(800);
+      const r2 = await api("/api/list"); if (r2.body.version <= v0) throw new Error("version did not bump");
+      const since = await api(`/api/list?since=${r2.body.version}`); if (!since.body.unchanged) throw new Error("since polling broken");
+    });
+    await step("cart handoff links", async () => { for (const p of ["instacart", "walmart"]) { const r = await api(`/api/cart/${p}`, { method: "POST", data: { listId } }); if (r.status !== 200 || !r.body.url) throw new Error(`${p}: ${JSON.stringify(r)}`); } });
+    await step("household invite + rename", async () => { await page.goto(`${base}/app/household`); await page.getByText("Invite someone").waitFor(); const r = await api("/api/household/rename", { method: "POST", data: { name: "Smoke House" } }); if (r.status !== 200) throw new Error(JSON.stringify(r)); });
+    await step("settings saves", async () => { const r = await api("/api/profile", { method: "PUT", data: { weeklyBudgetCents: 9000 } }); if (r.body.profile.weeklyBudgetCents !== 9000) throw new Error("profile not saved"); await page.goto(`${base}/app/settings`); await page.getByText("Stores near you").waitFor(); });
+    let shareUrl;
+    await step("complete trip → share card", async () => {
+      await page.goto(`${base}/app/list`);
+      await page.getByRole("button", { name: /finish trip/i }).click();
+      await page.getByPlaceholder("71.58").fill("64.20");
+      await page.getByRole("button", { name: /complete trip/i }).click();
+      await page.waitForURL(/\/share\//, { timeout: 30000 });
+      shareUrl = page.url();
+      await page.getByText("RECEIPT FLEX").waitFor();
+      await page.getByText(/\$64\.20/).first().waitFor();
+    });
+    await step("share image renders PNG", async () => { const u = new URL(shareUrl); const r = await ctx.request.get(`${base}/api/share/${u.pathname.split("/")[2]}/image`); if (r.status() !== 200 || !r.headers()["content-type"].includes("image/png")) throw new Error(`status ${r.status()}`); if ((await r.body()).length < 10000) throw new Error("png too small"); });
+    await step("share page is public", async () => { const anon = await browser.newContext(); const p2 = await anon.newPage(); await p2.goto(shareUrl.split("?")[0]); await p2.getByText("Want the same list").waitFor(); await anon.close(); });
+    await step("admin console (separate admin account)", async () => {
+      await page.goto(`${base}/admin`); if (page.url().includes("/admin")) throw new Error("non-admin reached /admin");
+      const adminCtx = await browser.newContext(); const p2 = await adminCtx.newPage();
+      await p2.goto(`${base}/signup`); await p2.getByLabel(/name/i).fill("Ops Admin"); await p2.getByLabel(/email/i).fill(adminEmail); await p2.getByLabel(/password/i).fill(password); await p2.getByLabel(/zip/i).fill("60614");
+      await p2.getByRole("button", { name: /create/i }).click(); await p2.waitForURL(/\/onboarding/);
+      await p2.goto(`${base}/admin`); await p2.getByText("Operations").waitFor(); await p2.getByText("CPG sponsorships").waitFor();
+      const sp = await apiFrom(p2)("/api/admin/sponsorships", { method: "POST", data: { sponsorName: "X Foods", brand: "BrandX", canonicalId: "chicken_breast", boostWeight: 0.15, maxPricePremiumPct: 0.05, cpmCents: 800, startsAt: Date.now() - 1000, endsAt: Date.now() + 86400000, active: true } });
+      if (sp.status !== 200) throw new Error(`sponsorship create ${sp.status}`);
+      await adminCtx.close();
+    });
+    await step("cron endpoints reject without secret", async () => { const r = await ctx.request.get(`${base}/api/cron/housekeeping`); if (r.status() !== 401 && r.status() !== 403) throw new Error(`status ${r.status()}`); });
+    await step("logout + login", async () => { await api("/api/auth/logout", { method: "POST" }); await page.goto(`${base}/login`); await page.getByLabel(/email/i).fill(email); await page.getByLabel(/password/i).fill(password); await page.getByRole("button", { name: /sign in|log in/i }).click(); await page.waitForURL(/\/app/); });
+    await page.screenshot({ path: "data/e2e-dashboard.png", fullPage: true });
+    console.log(`\nAll ${steps.length} smoke steps passed.`);
+  } finally {
+    await browser.close();
+    if (server) stopServer();
+  }
+}
+function stopServer() { try { process.kill(-server.pid, "SIGTERM"); } catch { server.kill("SIGTERM"); } }
+main().catch((e) => { console.error(e); if (server) stopServer(); process.exit(1); });

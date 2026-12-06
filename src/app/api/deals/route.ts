@@ -1,0 +1,20 @@
+import { route, json, fail } from "@/lib/api";
+import { requireViewer } from "@/lib/auth";
+import { nearbyContext, queryDeals, userVotes, dealStats } from "@/lib/services/deals";
+
+export const GET = route(async (req) => {
+  const v = await requireViewer();
+  const sp = req.nextUrl.searchParams;
+  const zip = sp.get("zip") || v.profile.zip;
+  if (!zip) return fail(400, "Set your ZIP code first");
+  const ctx = await nearbyContext({ userId: v.user.id, zip, radiusMiles: v.profile.radiusMiles, excludedStoreIds: v.profile.excludedStoreIds, refresh: sp.get("refresh") === "1" });
+  const sort = (sp.get("sort") as "score" | "discount" | "unit_price" | "price" | "newest" | null) ?? "score";
+  const { deals, total } = await queryDeals(ctx, {
+    category: sp.get("category"), chainSlug: sp.get("store"), q: sp.get("q"), sort,
+    minDiscount: sp.get("min") ? Number(sp.get("min")) : null, onlyMatched: sp.get("all") !== "1",
+    limit: Math.min(200, Number(sp.get("limit") || 60)), offset: Number(sp.get("offset") || 0),
+  });
+  const votes = await userVotes(v.user.id, deals.map((d) => d.id));
+  const stats = sp.get("stats") === "1" ? await dealStats(ctx) : undefined;
+  return json({ deals: deals.map((d) => ({ ...d, myVote: votes[d.id] ?? null })), total, stores: ctx.stores.filter((s) => ctx.chainSlugs.includes(s.chainSlug)).map((s) => ({ id: s.id, chainSlug: s.chainSlug, chainName: s.chainName, name: s.name, distanceMiles: Math.round(s.distanceMiles * 10) / 10 })), live: ctx.live, stats });
+});
