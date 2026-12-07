@@ -77,3 +77,17 @@ export function Progress({ value, max, tone = "green" }: { value: number; max: n
     </div>
   );
 }
+
+const AVATAR_TONES = ["bg-leaf-100 text-leaf-900", "bg-citrus-100 text-citrus-600", "bg-tomato-100 text-tomato-600", "bg-sky-100 text-sky-800", "bg-violet-100 text-violet-800"];
+export function initialsOf(name: string) {
+  const parts = name.trim().split(/\s+/).filter(Boolean);
+  return ((parts[0]?.[0] ?? "?") + (parts.length > 1 ? parts[parts.length - 1][0] : "")).toUpperCase();
+}
+/** Profile photo, or initials on a colour picked from the name when there is no photo. */
+export function Avatar({ name, src, size = 36, className }: { name: string; src?: string | null; size?: number; className?: string }) {
+  const tone = AVATAR_TONES[[...name].reduce((s, c) => s + c.charCodeAt(0), 0) % AVATAR_TONES.length];
+  const style = { width: size, height: size, fontSize: Math.max(10, Math.round(size * 0.38)) };
+  // eslint-disable-next-line @next/next/no-img-element -- private, per-user image served by our own API
+  if (src) return <img src={src} alt={name} width={size} height={size} style={style} className={cn("shrink-0 rounded-full object-cover ring-1 ring-line", className)} />;
+  return <span aria-label={name} role="img" style={style} className={cn("inline-flex shrink-0 select-none items-center justify-center rounded-full font-bold", tone, className)}>{initialsOf(name)}</span>;
+}

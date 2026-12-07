@@ -106,6 +106,26 @@ async function main() {
       const prof = await api("/api/profile");
       if (prof.body?.profile && prof.body.profile.leftoverNight !== true) throw new Error("leftoverNight not saved to profile");
     });
+    await step("portions: bigger plates toward the calorie goal persist", async () => {
+      const gen = await api("/api/plan", { method: "POST", data: { useAi: false, overrides: { budgetCents: 20000, householdSize: 2 } } });
+      if (gen.status !== 200 || gen.body.summary.overBudget) throw new Error(`plan failed: ${JSON.stringify(gen.body)}`);
+      const r = await api("/api/plan");
+      const slots = r.body.plan?.slots ?? [];
+      if (!slots.length) throw new Error("no plan slots");
+      const portions = slots.map((x) => x.servings / 2);
+      if (portions.some((p) => p < 1 || p > 1.5 || !Number.isInteger(p * 4))) throw new Error(`bad portions ${portions}`);
+      if (!slots.some((x) => !Number.isInteger(x.servings))) throw new Error(`no fractional servings survived the database: ${slots.map((x) => x.servings)}`);
+      await page.goto(`${base}/app/plan`);
+      await page.getByText(/^\d[¼½¾]?× plate$/).first().waitFor({ timeout: 30000 });
+      await page.getByText(/kcal · \d+g protein per plate$/).first().waitFor();
+      if (process.env.E2E_SHOTS) {
+        await page.screenshot({ path: `${process.env.E2E_SHOTS}/plan-desk.png`, fullPage: false });
+        await page.setViewportSize({ width: 390, height: 844 });
+        await page.getByText(/^\d[¼½¾]?× plate$/).first().scrollIntoViewIfNeeded();
+        await page.screenshot({ path: `${process.env.E2E_SHOTS}/plan-phone.png` });
+        await page.setViewportSize({ width: 1280, height: 900 });
+      }
+    });
     let listId;
     await step("shopping list: grouped, check off, live version", async () => {
       await page.goto(`${base}/app/list`);
@@ -121,6 +141,43 @@ async function main() {
     await step("cart handoff links", async () => { for (const p of ["instacart", "walmart"]) { const r = await api(`/api/cart/${p}`, { method: "POST", data: { listId } }); if (r.status !== 200 || !r.body.url) throw new Error(`${p}: ${JSON.stringify(r)}`); } });
     await step("household invite + rename", async () => { await page.goto(`${base}/app/household`); await page.getByText("Invite someone").waitFor(); const r = await api("/api/household/rename", { method: "POST", data: { name: "Smoke House" } }); if (r.status !== 200) throw new Error(JSON.stringify(r)); });
     await step("settings saves", async () => { const r = await api("/api/profile", { method: "PUT", data: { weeklyBudgetCents: 9000 } }); if (r.body.profile.weeklyBudgetCents !== 9000) throw new Error("profile not saved"); await page.goto(`${base}/app/settings`); await page.getByText("Stores near you").waitFor(); });
+    await step("profile: rename + photo upload", async () => {
+      await page.goto(`${base}/app/settings`);
+      await page.locator("#profile-name").fill("Kevin  Tester ");
+      await page.getByRole("button", { name: /save name/i }).click();
+      await page.getByText("Name updated").waitFor({ timeout: 15000 });
+      if ((await page.locator("#profile-name").inputValue()) !== "Kevin Tester") throw new Error("name not cleaned");
+      // A real 64x48 PNG drawn in the page, so the device-side resize path is exercised end to end.
+      const png = await page.evaluate(() => { const c = document.createElement("canvas"); c.width = 64; c.height = 48; const x = c.getContext("2d"); x.fillStyle = "#2f8f4e"; x.fillRect(0, 0, 64, 48); return c.toDataURL("image/png").split(",")[1]; });
+      await page.getByTestId("avatar-input").setInputFiles({ name: "me.png", mimeType: "image/png", buffer: Buffer.from(png, "base64") });
+      await page.getByText("Photo updated").waitFor({ timeout: 15000 });
+      const src = await page.locator('img[alt="Kevin Tester"]').first().getAttribute("src");
+      if (!src || !src.startsWith("/api/avatar/")) throw new Error(`no avatar img (${src})`);
+      const img = await page.evaluate(async (u) => { const r = await fetch(u); return { status: r.status, type: r.headers.get("content-type"), bytes: (await r.arrayBuffer()).byteLength }; }, src);
+      if (img.status !== 200 || img.type !== "image/jpeg" || img.bytes < 200) throw new Error(`avatar fetch ${JSON.stringify(img)}`);
+      const anon = await browser.newContext(); const p2 = await anon.newPage(); const r = await p2.goto(`${base}${src}`); if (r?.status() === 200) throw new Error("avatar visible without signing in"); await anon.close();
+    });
+    await step("store card: add, show barcode, list prep, remove", async () => {
+      const list = await api("/api/list");
+      if (!Array.isArray(list.body.stores)) throw new Error("list has no store hints");
+      const chainSlug = list.body.stores.find((s) => s.program)?.chainSlug ?? "jewel_osco";
+      await page.goto(`${base}/app/settings`);
+      await page.getByLabel("Store", { exact: true }).selectOption(chainSlug);
+      await page.getByLabel("Card number or phone").fill("4 1234 5678-90");
+      await page.getByRole("button", { name: /add card/i }).click();
+      await page.getByText(/ending 7890/).waitFor({ timeout: 15000 });
+      await page.getByRole("button", { name: /show card/i }).first().click();
+      await page.getByRole("dialog").locator("svg rect").first().waitFor({ timeout: 15000 });
+      await page.getByRole("dialog").getByText("41234567890").first().waitFor();
+      await page.keyboard.press("Escape");
+      const cards = await api("/api/loyalty");
+      if (JSON.stringify(cards.body).includes("41234567890")) throw new Error("card list leaks the full number");
+      const after = await api("/api/list");
+      const hint = after.body.stores.find((s) => s.chainSlug === chainSlug);
+      if (hint && (!hint.card || hint.card.last4 !== "7890")) throw new Error("list does not show the saved card");
+      const del = await api(`/api/loyalty/${cards.body.cards[0].id}`, { method: "DELETE" });
+      if (del.status !== 200) throw new Error("delete failed");
+    });
     let shareUrl;
     await step("complete trip → share card", async () => {
       await page.goto(`${base}/app/list`);

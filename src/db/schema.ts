@@ -23,6 +23,8 @@ export const users = sqliteTable(
     householdId: text("household_id"),
     createdAt: now(),
     lastSeenAt: integer("last_seen_at"),
+    /** Set when the user has a profile photo (stored in user_avatars); also busts image caches. */
+    avatarUpdatedAt: integer("avatar_updated_at"),
   },
   (t) => [uniqueIndex("users_email_idx").on(t.email), index("users_household_idx").on(t.householdId)],
 );
@@ -51,6 +53,31 @@ export const profiles = sqliteTable("profiles", {
   onboarded: integer("onboarded", { mode: "boolean" }).notNull().default(false),
   updatedAt: integer("updated_at").notNull().default(sql`(unixepoch() * 1000)`),
 });
+
+/** Profile photos, kept out of the users row so the per-request viewer lookup stays small. */
+export const userAvatars = sqliteTable("user_avatars", {
+  userId: text("user_id").primaryKey().references(() => users.id, { onDelete: "cascade" }),
+  mime: text("mime").notNull(),
+  data: text("data").notNull(), // base64, already resized to 256x256 on the device
+  updatedAt: integer("updated_at").notNull(),
+});
+
+/* ------------------------------- loyalty cards ------------------------------ */
+/** Store loyalty cards, shared by the household. The number is encrypted at rest (AES-256-GCM). */
+export const loyaltyCards = sqliteTable(
+  "loyalty_cards",
+  {
+    id: text("id").primaryKey(),
+    householdId: text("household_id").notNull().references(() => households.id, { onDelete: "cascade" }),
+    chainSlug: text("chain_slug").notNull(),
+    numberEnc: text("number_enc").notNull(),
+    last4: text("last4").notNull(),
+    addedBy: text("added_by").notNull(),
+    createdAt: now(),
+    updatedAt: integer("updated_at").notNull(),
+  },
+  (t) => [uniqueIndex("loyalty_household_chain_idx").on(t.householdId, t.chainSlug)],
+);
 
 /* -------------------------------- households -------------------------------- */
 export const households = sqliteTable("households", {
@@ -492,6 +519,7 @@ export const webhookEvents = sqliteTable("webhook_events", {
 
 export type User = typeof users.$inferSelect;
 export type Profile = typeof profiles.$inferSelect;
+export type LoyaltyCard = typeof loyaltyCards.$inferSelect;
 export type Store = typeof stores.$inferSelect;
 export type Deal = typeof deals.$inferSelect;
 export type CanonicalProduct = typeof canonicalProducts.$inferSelect;

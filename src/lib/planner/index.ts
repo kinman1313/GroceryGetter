@@ -6,7 +6,8 @@ import { newId } from "@/lib/ids";
 import { storesNear } from "@/lib/ingest/stores";
 import { geocodeZip } from "@/lib/ingest/geocode";
 import { ensureFreshDeals } from "@/lib/ingest/pipeline";
-import { solvePlan, describePlan, evaluateRecipe } from "./solver";
+import { roundMacros } from "@/lib/nutrition";
+import { solvePlan, describePlan, evaluateRecipe, idealPortion, mealCalorieGoals, planMacrosPerPersonDay } from "./solver";
 import { buildPriceIndex, bestDealsByChain } from "./pricing";
 import { buildShoppingList, listTotals } from "./list";
 import { enrichWithClaude, applyAiSwaps } from "./ai";
@@ -114,19 +115,20 @@ export async function generateMealPlan(opts: GenerateOptions): Promise<{ planId:
         // Re-cost the swapped plan with the same stores; only keep it if still within budget + 3 %.
         const byChain = bestDealsByChain(deals);
         const prices = buildPriceIndex(catalog, result.stores, byChain, sponsorships);
-        const recosted = slots.map((s) => {
+        const goals = mealCalorieGoals(c.mealsPerDay, c.macroTargets);
+        const people = Math.max(1, c.householdSize);
+        const recosted = slots.map((s, i) => {
           const e = evaluateRecipe(s.recipe, catalog, prices, pantry);
-          return e ? { ...s, costCents: Math.round(e.costCentsPerServing * s.servings), retailCents: Math.round(e.retailCentsPerServing * s.servings), dealCoveragePct: e.dealShare, macrosPerServing: e.macrosPerServing } : s;
+          if (!e) return s;
+          // Keep the solver's portion for unchanged meals; size a swapped-in recipe to the meal's calorie goal.
+          const servings = s.recipe.id === result.slots[i]?.recipe.id ? s.servings : people * idealPortion(e.macrosPerServing.calories, goals[s.mealType] ?? 0);
+          return { ...s, servings, costCents: Math.round(e.costCentsPerServing * servings), retailCents: Math.round(e.retailCentsPerServing * servings), dealCoveragePct: e.dealShare, macrosPerServing: e.macrosPerServing };
         });
         const list = buildShoppingList(recosted, catalog, prices, pantry, result.stores);
         const t = listTotals(list);
         if (t.totalCents - t.staplesCents <= Math.max(c.budgetCents * 1.03, result.totalCents - result.staplesCents)) {
-          const people = Math.max(1, c.householdSize);
-          let cal = 0, p = 0, cb = 0, f = 0;
-          for (const s of recosted) { cal += s.macrosPerServing.calories * s.servings; p += s.macrosPerServing.proteinG * s.servings; cb += s.macrosPerServing.carbsG * s.servings; f += s.macrosPerServing.fatG * s.servings; }
-          const d = c.days * people;
           const weeklyCents = Math.round(list.reduce((s, l) => s + (l.isStaple ? l.estPriceCents * Math.max(0.25, l.usedFraction) : l.estPriceCents), 0));
-          result = { ...result, slots: recosted, list, ...t, weeklyCents, savingsPct: t.retailCents ? t.savingsCents / t.retailCents : 0, overBudget: weeklyCents > c.budgetCents, macrosPerPersonPerDay: { calories: Math.round(cal / d), proteinG: Math.round(p / d), carbsG: Math.round(cb / d), fatG: Math.round(f / d) }, dealCoveragePct: list.filter((l) => l.dealId).reduce((s, l) => s + l.estPriceCents, 0) / Math.max(1, t.totalCents) };
+          result = { ...result, slots: recosted, list, ...t, weeklyCents, savingsPct: t.retailCents ? t.savingsCents / t.retailCents : 0, overBudget: weeklyCents > c.budgetCents, macrosPerPersonPerDay: roundMacros(planMacrosPerPersonDay(recosted, c)), dealCoveragePct: list.filter((l) => l.dealId).reduce((s, l) => s + l.estPriceCents, 0) / Math.max(1, t.totalCents) };
         } else {
           // swaps rejected: keep notes only
           result = { ...result, slots: result.slots.map((s) => ({ ...s, why: slots.find((x) => x.dayIndex === s.dayIndex && x.mealType === s.mealType && x.recipe.id === s.recipe.id)?.why ?? s.why })) };

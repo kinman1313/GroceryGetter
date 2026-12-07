@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { RefreshCw, Shuffle, Pin, PinOff, Sparkles, ListChecks, Store, Car, Info, Refrigerator } from "lucide-react";
 import type { PlanView } from "@/lib/services/plan";
 import type { MacroTargets } from "@/db/schema";
-import { api, ApiError, fmtMoney, fmtPercent } from "@/lib/client";
+import { api, ApiError, fmtMoney, fmtPercent, fmtPortion, fmtServings } from "@/lib/client";
 import { Alert, Modal, Progress, Spinner, Stat, Toggle, cn } from "./ui";
 import { RecipeDetail } from "./RecipeDetail";
 
@@ -89,7 +89,7 @@ export function PlanBoard({ initial, profile, aiAvailable }: Props) {
         <Stat label="This week's groceries" value={fmtMoney(s.weeklyCents)} hint={over ? <span className="text-tomato-600">{fmtMoney(s.weeklyCents - c.budgetCents)} over your {fmtMoney(c.budgetCents)} budget</span> : `${fmtMoney(c.budgetCents - s.weeklyCents)} under budget`} tone={over ? "red" : "green"} />
         <Stat label="Saved vs shelf price" value={fmtMoney(s.savingsCents)} hint={`${fmtPercent(s.savingsPct)} off · ${fmtPercent(s.dealCoveragePct)} of the basket is on sale`} tone="green" />
         <Stat label="Cart total incl. staples" value={fmtMoney(s.totalCents)} hint={s.staplesCents ? `${fmtMoney(s.staplesCents)} of pantry staples that last weeks` : "no staples to buy"} />
-        <Stat label="Per plate" value={fmtMoney(Math.round(s.weeklyCents / Math.max(1, plan.slots.reduce((a, x) => a + x.servings, 0))))} hint={`${plan.slots.length} meals · ${plan.slots.reduce((a, x) => a + x.servings, 0)} servings`} />
+        <Stat label="Per plate" value={fmtMoney(Math.round(s.weeklyCents / Math.max(1, plan.slots.reduce((a, x) => a + x.servings, 0))))} hint={`${plan.slots.length} meals · ${fmtServings(plan.slots.reduce((a, x) => a + x.servings, 0))} servings`} />
       </div>
       {tgt && (
         <div className="card p-4">
@@ -112,8 +112,16 @@ export function PlanBoard({ initial, profile, aiAvailable }: Props) {
               <div key={slot.id} className={cn("card group relative p-3 transition", busy === slot.id && "opacity-50", isPinned && "border-leaf-500")}>
                 <div className="text-[10px] font-semibold uppercase tracking-wide text-ink-soft">{MEAL_LABEL[slot.mealType] ?? slot.mealType}</div>
                 <button className="mt-0.5 text-left" onClick={() => setOpenRecipe(slot.recipeId)}><span className="mr-1">{slot.recipe.emoji}</span><span className="text-sm font-semibold leading-snug hover:underline">{slot.recipe.name}</span></button>
-                <div className="mt-1 flex items-center justify-between text-xs text-ink-soft"><span>{fmtMoney(slot.costCents)} · {slot.servings} srv</span>{slot.dealCoveragePct >= 0.5 && <span className="badge-green">{fmtPercent(slot.dealCoveragePct)} on sale</span>}</div>
-                {slot.macros && <div className="mt-1 text-[11px] text-ink-soft">{slot.macros.calories} kcal · {slot.macros.proteinG}g protein /srv</div>}
+                <div className="mt-1 flex items-center justify-between text-xs text-ink-soft"><span>{fmtMoney(slot.costCents)} · {fmtServings(slot.servings)} srv</span>{slot.dealCoveragePct >= 0.5 && <span className="badge-green">{fmtPercent(slot.dealCoveragePct)} on sale</span>}</div>
+                {slot.macros && (() => {
+                  const portion = Math.max(1, slot.servings / Math.max(1, c.householdSize));
+                  return (
+                    <div className="mt-1 flex flex-wrap items-center gap-x-1 text-[11px] text-ink-soft">
+                      <span>{Math.round(slot.macros.calories * portion)} kcal · {Math.round(slot.macros.proteinG * portion)}g protein per plate</span>
+                      {portion > 1.01 && <span className="whitespace-nowrap rounded bg-leaf-50 px-1 font-semibold text-leaf-700" title="Bigger plates to reach your calorie goal">{`${fmtPortion(portion)} plate`}</span>}
+                    </div>
+                  );
+                })()}
                 {slot.why && <div className="mt-1 line-clamp-2 text-[11px] text-ink-soft" title={slot.why}>{slot.why}</div>}
                 <div className="mt-2 flex gap-1">
                   <button className="btn-ghost btn-sm flex-1" disabled={Boolean(busy)} onClick={() => swap(slot.id)} title="Swap for the next-best deal meal"><Shuffle className="h-3.5 w-3.5" />Swap</button>

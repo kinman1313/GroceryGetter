@@ -7,7 +7,7 @@ export async function householdOverview(householdId: string) {
   const db = await getDb();
   const [household] = await db.select().from(schema.households).where(eq(schema.households.id, householdId));
   if (!household) throw new UserError(404, "Household not found");
-  const members = await db.select({ userId: schema.users.id, name: schema.users.name, email: schema.users.email, role: schema.householdMembers.role, joinedAt: schema.householdMembers.joinedAt, lastSeenAt: schema.users.lastSeenAt })
+  const members = await db.select({ userId: schema.users.id, name: schema.users.name, email: schema.users.email, role: schema.householdMembers.role, joinedAt: schema.householdMembers.joinedAt, lastSeenAt: schema.users.lastSeenAt, avatarUpdatedAt: schema.users.avatarUpdatedAt })
     .from(schema.householdMembers).innerJoin(schema.users, eq(schema.users.id, schema.householdMembers.userId)).where(eq(schema.householdMembers.householdId, householdId));
   const trips = await db.select().from(schema.trips).where(eq(schema.trips.householdId, householdId)).orderBy(desc(schema.trips.completedAt)).limit(12);
   return { household, members, trips };

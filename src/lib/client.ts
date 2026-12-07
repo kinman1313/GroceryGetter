@@ -22,6 +22,13 @@ export async function api<T = unknown>(path: string, init: RequestInit & { json?
 }
 
 export const fmtMoney = (cents: number | null | undefined) => (cents == null ? "—" : `$${(cents / 100).toFixed(2)}`);
+/** Servings for display: "2", "2.5", "3.25". */
+export const fmtServings = (n: number) => (Number.isInteger(n) ? String(n) : String(Math.round(n * 100) / 100));
+/** Portion multiplier for display: "1¼×". */
+export const fmtPortion = (portion: number) => {
+  const whole = Math.floor(portion + 1e-9);
+  return `${whole}${["", "¼", "½", "¾"][Math.round((portion - whole) * 4)] ?? ""}×`;
+};
 export const fmtPercent = (p: number | null | undefined, digits = 0) => (p == null ? "—" : `${Math.round(p * 100 * 10 ** digits) / 10 ** digits}%`);
 export const timeAgo = (t: number | null | undefined) => {
   if (!t) return "never";

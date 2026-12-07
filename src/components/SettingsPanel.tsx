@@ -7,13 +7,16 @@ import { api, ApiError, fmtMoney } from "@/lib/client";
 import { Alert, Card, Spinner, Toggle, cn } from "./ui";
 import { Stepper } from "./OnboardingWizard";
 import { UpgradeButton } from "./UpgradeButton";
+import { ProfileCard } from "./ProfileCard";
+import { LoyaltyWallet } from "./LoyaltyWallet";
+import type { LoyaltyCardView } from "@/lib/services/loyalty";
 import { DIET_OPTIONS, ALLERGEN_OPTIONS } from "@/data/recipes";
 import { suggestMacros } from "@/lib/nutrition";
 
-type StoreRow = { id: string; name: string; chainName: string; distanceMiles: number; hasCircular: boolean; excluded: boolean; address: string | null };
-type Props = { profile: Profile; user: { email: string; name: string; plan: string; planSource: string; isPro: boolean }; billing: "stripe" | "sandbox" | "off"; kroger: "off" | "available" | "connected" };
+type StoreRow = { id: string; chainSlug: string; name: string; chainName: string; distanceMiles: number; hasCircular: boolean; excluded: boolean; address: string | null };
+type Props = { profile: Profile; user: { email: string; name: string; avatarUrl: string | null; plan: string; planSource: string; isPro: boolean }; billing: "stripe" | "sandbox" | "off"; cards: LoyaltyCardView[]; loyaltyChains: { slug: string; name: string; program: string }[]; kroger: "off" | "available" | "connected" };
 
-export function SettingsPanel({ profile, user, billing, kroger }: Props) {
+export function SettingsPanel({ profile, user, billing, cards, loyaltyChains, kroger }: Props) {
   const router = useRouter();
   const [p, setP] = useState(profile);
   const [dislikes, setDislikes] = useState(profile.dislikes.join(", "));
@@ -31,6 +34,7 @@ export function SettingsPanel({ profile, user, billing, kroger }: Props) {
   return (
     <div className="space-y-6">
       <div><h1 className="text-2xl font-bold">Settings</h1><p className="text-sm text-ink-soft">{user.name} · {user.email}</p></div>
+      <ProfileCard user={{ name: user.name, email: user.email, avatarUrl: user.avatarUrl }} />
       {msg && <Alert tone={msg.tone}>{msg.text}</Alert>}
 
       <Card as="section">
@@ -70,6 +74,8 @@ export function SettingsPanel({ profile, user, billing, kroger }: Props) {
           <ul className="mt-3 divide-y divide-line text-sm">{stores.slice(0, 40).map((s) => { const on = !p.excludedStoreIds.includes(s.id); return <li key={s.id} className="flex items-center justify-between gap-3 py-2"><div><div className="font-medium">{s.name}{s.hasCircular && <span className="badge-green ml-2">weekly ad</span>}</div><div className="text-xs text-ink-soft">{s.distanceMiles.toFixed(1)} mi{s.address ? ` · ${s.address}` : ""}</div></div><Toggle checked={on} label={`Include ${s.name}`} onChange={(v) => { const ex = v ? p.excludedStoreIds.filter((x) => x !== s.id) : [...p.excludedStoreIds, s.id]; setP({ ...p, excludedStoreIds: ex }); save("stores", { excludedStoreIds: ex }, v ? `${s.name} included` : `${s.name} excluded`); }} /></li>; })}</ul>
         )}
       </Card>
+
+      <div id="store-cards"><LoyaltyWallet initialCards={cards} chains={loyaltyChains} nearbyChainSlugs={[...new Set((stores ?? []).map((s) => s.chainSlug))]} /></div>
 
       <Card as="section">
         <h2 id="billing" className="flex items-center gap-2 font-bold"><CreditCard className="h-4 w-4 text-leaf-700" />Plan and billing</h2>

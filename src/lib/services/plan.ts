@@ -4,7 +4,8 @@ import type { MealPlan, MealPlanSlot, PlanConstraints, Profile, Recipe } from "@
 import { newId } from "@/lib/ids";
 import { generateMealPlan, loadCatalog, loadRecipes, loadActiveDeals, loadPantry, loadSponsorships, loadStoresForZip, buildShoppingList, listTotals } from "@/lib/planner";
 import { bestDealsByChain, buildPriceIndex } from "@/lib/planner/pricing";
-import { evaluateRecipe, recipeAllowed, mealTypesFor, proteinFamily } from "@/lib/planner/solver";
+import { evaluateRecipe, recipeAllowed, mealTypesFor, proteinFamily, idealPortion, mealCalorieGoals, portionLabel, planMacrosPerPersonDay } from "@/lib/planner/solver";
+import { roundMacros } from "@/lib/nutrition";
 import type { PlanRecipe, PlannedSlot } from "@/lib/planner/types";
 import { UserError } from "./users";
 import { track } from "./events";
@@ -95,8 +96,11 @@ export async function swapSlot(householdId: string, userId: string, slotId: stri
     const top = evals.slice(0, 5);
     pick = top[(row.slot.id.charCodeAt(0) + (view.slots.filter((s) => s.why?.startsWith("Swapped")).length)) % top.length];
   }
-  const servings = row.slot.servings;
-  await db.update(schema.mealPlanSlots).set({ recipeId: pick.recipe.id, costCents: Math.round(pick.costCentsPerServing * servings), retailCents: Math.round(pick.retailCentsPerServing * servings), dealCoveragePct: pick.dealShare, macros: pick.macrosPerServing, why: `Swapped in: ${pick.why}` }).where(eq(schema.mealPlanSlots.id, slotId));
+  // Size the new recipe to this meal's calorie goal (a light recipe gets a bigger plate).
+  const portion = idealPortion(pick.macrosPerServing.calories, mealCalorieGoals(c.mealsPerDay, c.macroTargets)[mealType] ?? 0);
+  const servings = Math.max(1, c.householdSize) * portion;
+  const portionNote = portion > 1 ? ` Served at ${portionLabel(portion)} portions to reach your calorie goal.` : "";
+  await db.update(schema.mealPlanSlots).set({ recipeId: pick.recipe.id, servings, costCents: Math.round(pick.costCentsPerServing * servings), retailCents: Math.round(pick.retailCentsPerServing * servings), dealCoveragePct: pick.dealShare, macros: pick.macrosPerServing, why: `Swapped in: ${pick.why}${portionNote}` }).where(eq(schema.mealPlanSlots.id, slotId));
   await rebuildListFromPlan(plan.id, householdId, userId, { catalog, recipes: recipesById, prices, pantry, planStores: planStores.length ? planStores : stores.slice(0, 1) });
   await track(userId, "plan.swapped", { planId: plan.id, from: row.slot.recipeId, to: pick.recipe.id });
   return planById(householdId, plan.id);
@@ -111,11 +115,7 @@ async function rebuildListFromPlan(planId: string, householdId: string, userId: 
   const lines = buildShoppingList(slots, ctx.catalog, ctx.prices, ctx.pantry, ctx.planStores);
   const totals = listTotals(lines);
   const weeklyCents = Math.round(lines.reduce((s, l) => s + (l.isStaple ? l.estPriceCents * Math.max(0.25, l.usedFraction) : l.estPriceCents), 0));
-  const people = Math.max(1, plan.constraints.householdSize);
-  let cal = 0, p = 0, cb = 0, f = 0;
-  for (const s of slots) { cal += s.macrosPerServing.calories * s.servings; p += s.macrosPerServing.proteinG * s.servings; cb += s.macrosPerServing.carbsG * s.servings; f += s.macrosPerServing.fatG * s.servings; }
-  const d = plan.constraints.days * people;
-  const summary = { ...plan.summary, ...totals, weeklyCents, savingsPct: totals.retailCents ? totals.savingsCents / totals.retailCents : 0, dealCoveragePct: lines.filter((l) => l.dealId).reduce((s, l) => s + l.estPriceCents, 0) / Math.max(1, totals.totalCents), macrosPerPersonPerDay: { calories: Math.round(cal / d), proteinG: Math.round(p / d), carbsG: Math.round(cb / d), fatG: Math.round(f / d) } };
+  const summary = { ...plan.summary, ...totals, weeklyCents, savingsPct: totals.retailCents ? totals.savingsCents / totals.retailCents : 0, dealCoveragePct: lines.filter((l) => l.dealId).reduce((s, l) => s + l.estPriceCents, 0) / Math.max(1, totals.totalCents), macrosPerPersonPerDay: roundMacros(planMacrosPerPersonDay(slots, plan.constraints)) };
   await db.update(schema.mealPlans).set({ summary }).where(eq(schema.mealPlans.id, planId));
   if (!plan.listId) return;
   const existing = await db.select().from(schema.shoppingListItems).where(eq(schema.shoppingListItems.listId, plan.listId));
