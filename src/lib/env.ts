@@ -1,12 +1,14 @@
+import { resolveDbConfig } from "./db-config";
+
 /** Centralized, typed access to environment configuration with safe defaults. */
 const bool = (v: string | undefined, d = false) => (v == null || v === "" ? d : ["1", "true", "yes", "on"].includes(v.toLowerCase()));
 
 export const env = {
   get databaseUrl() {
-    return process.env.DATABASE_URL || "file:./data/grocerygetter.db";
+    return resolveDbConfig().url;
   },
   get tursoAuthToken() {
-    return process.env.TURSO_AUTH_TOKEN || undefined;
+    return resolveDbConfig().authToken;
   },
   get authSecret() {
     const s = process.env.AUTH_SECRET || "";
