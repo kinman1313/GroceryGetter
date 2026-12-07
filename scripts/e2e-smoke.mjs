@@ -106,6 +106,26 @@ async function main() {
       const prof = await api("/api/profile");
       if (prof.body?.profile && prof.body.profile.leftoverNight !== true) throw new Error("leftoverNight not saved to profile");
     });
+    await step("portions: bigger plates toward the calorie goal persist", async () => {
+      const gen = await api("/api/plan", { method: "POST", data: { useAi: false, overrides: { budgetCents: 20000, householdSize: 2 } } });
+      if (gen.status !== 200 || gen.body.summary.overBudget) throw new Error(`plan failed: ${JSON.stringify(gen.body)}`);
+      const r = await api("/api/plan");
+      const slots = r.body.plan?.slots ?? [];
+      if (!slots.length) throw new Error("no plan slots");
+      const portions = slots.map((x) => x.servings / 2);
+      if (portions.some((p) => p < 1 || p > 1.5 || !Number.isInteger(p * 4))) throw new Error(`bad portions ${portions}`);
+      if (!slots.some((x) => !Number.isInteger(x.servings))) throw new Error(`no fractional servings survived the database: ${slots.map((x) => x.servings)}`);
+      await page.goto(`${base}/app/plan`);
+      await page.getByText(/^\d[¼½¾]?× plate$/).first().waitFor({ timeout: 30000 });
+      await page.getByText(/kcal · \d+g protein per plate$/).first().waitFor();
+      if (process.env.E2E_SHOTS) {
+        await page.screenshot({ path: `${process.env.E2E_SHOTS}/plan-desk.png`, fullPage: false });
+        await page.setViewportSize({ width: 390, height: 844 });
+        await page.getByText(/^\d[¼½¾]?× plate$/).first().scrollIntoViewIfNeeded();
+        await page.screenshot({ path: `${process.env.E2E_SHOTS}/plan-phone.png` });
+        await page.setViewportSize({ width: 1280, height: 900 });
+      }
+    });
     let listId;
     await step("shopping list: grouped, check off, live version", async () => {
       await page.goto(`${base}/app/list`);

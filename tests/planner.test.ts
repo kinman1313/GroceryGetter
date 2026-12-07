@@ -83,7 +83,14 @@ describe("solver", () => {
   });
   it("respects max prep time and household size scaling", () => {
     const res = solvePlan(input({ maxPrepMinutes: 25, householdSize: 2 }));
-    for (const s of res.slots) { expect(s.recipe.prepMinutes + s.recipe.cookMinutes).toBeLessThanOrEqual(25); expect(s.servings).toBe(2); }
+    for (const s of res.slots) {
+      expect(s.recipe.prepMinutes + s.recipe.cookMinutes).toBeLessThanOrEqual(25);
+      // One plate per person, enlarged by up to half in quarter steps to reach the calorie goal.
+      const portion = s.servings / 2;
+      expect(portion).toBeGreaterThanOrEqual(1);
+      expect(portion).toBeLessThanOrEqual(1.5);
+      expect(Number.isInteger(portion * 4)).toBe(true);
+    }
   });
   it("a single-store constraint uses exactly one store", () => {
     const res = solvePlan(input({ maxStores: 1 }));
