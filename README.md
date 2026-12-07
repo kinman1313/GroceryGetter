@@ -30,7 +30,7 @@ npm run dev          # http://localhost:3000
 
 Sign up, enter a ZIP, and the app fetches that ZIP's live circulars on the spot (10–20 s the first time). With no network the demo circulars keep everything working.
 
-To become an admin (and get Pro for free), put your email in `ADMIN_EMAILS` before signing up. Without Stripe keys, "Upgrade to Pro" is an instant sandbox toggle.
+To become an admin (and get Pro for free), put your email in `ADMIN_EMAILS` before signing up. Without Stripe keys, "Upgrade to Pro" is an instant sandbox toggle locally and on preview deployments; on the production deployment Pro stays closed until Stripe is configured. Accounts listed in `ADMIN_EMAILS` always get admin + Pro.
 
 ### CLI tools
 
@@ -61,6 +61,7 @@ All settings live in `.env` (see `.env.example`). Everything is optional except 
 | `DEAL_SOURCE_MODE` | `both` (default: live, demo fallback), `live`, or `demo` |
 | `KROGER_CLIENT_ID/SECRET` | Kroger Developer app: shelf prices for Kroger banners + customer cart handoff |
 | `ANTHROPIC_API_KEY`, `ANTHROPIC_MODEL` | Enables the AI refinement pass (`claude-opus-5-5` by default); the deterministic planner runs without it |
+| `BILLING_SANDBOX` | Free instant "sandbox" upgrades. On by default locally and on Vercel previews, **off on Vercel production** (Pro shows "coming soon" until Stripe is set). `1` forces on, `0` forces off |
 | `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, `STRIPE_PRICE_ID_PRO_MONTHLY` | Real billing. Webhook endpoint: `/api/billing/webhook` (`checkout.session.completed`, `customer.subscription.*`) |
 | `INSTACART_API_KEY`, `INSTACART_AFFILIATE_ID`, `WALMART_AFFILIATE_ID` | Cart handoff / affiliate attribution |
 

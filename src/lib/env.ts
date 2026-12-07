@@ -54,5 +54,16 @@ export const env = {
   walmart: {
     get affiliateId() { return process.env.WALMART_AFFILIATE_ID || ""; },
   },
+  /**
+   * Free "sandbox" upgrades (no payment) are for local development and preview deployments.
+   * They are OFF on a Vercel production deployment unless BILLING_SANDBOX=1 is set explicitly,
+   * so a live site without Stripe keys can never hand out Pro for free. BILLING_SANDBOX=0 turns
+   * them off everywhere.
+   */
+  get billingSandboxAllowed() {
+    const flag = process.env.BILLING_SANDBOX;
+    if (flag != null && flag !== "") return bool(flag);
+    return process.env.VERCEL_ENV !== "production";
+  },
   get isProd() { return process.env.NODE_ENV === "production"; },
 };

@@ -16,7 +16,9 @@ export function stripe(): Stripe {
   return stripeClient;
 }
 
-export const billingMode = (): "stripe" | "sandbox" => (env.stripe.enabled ? "stripe" : "sandbox");
+export type BillingMode = "stripe" | "sandbox" | "off";
+/** stripe: real checkout. sandbox: instant free upgrades (dev/preview only). off: Pro can't be bought yet. */
+export const billingMode = (): BillingMode => (env.stripe.enabled ? "stripe" : env.billingSandboxAllowed ? "sandbox" : "off");
 
 export async function createCheckout(user: User): Promise<{ url: string }> {
   const s = stripe();
