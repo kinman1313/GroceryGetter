@@ -44,6 +44,15 @@ export function proteinFamily(r: PlanRecipe, catalog: PlanCatalog): string {
 const MAIN_MEALS = new Set(["lunch", "dinner"]);
 
 /**
+ * The day whose dinner is "leftovers night" (the household eats up what is in the fridge), or -1.
+ * It is the last night of the plan, the night before the next shop, when the fridge is fullest.
+ */
+export function leftoverNightDay(c: { leftoverNight?: boolean; days: number; mealsPerDay: number }): number {
+  if (!c.leftoverNight || c.days < 2 || !mealTypesFor(c.mealsPerDay).includes("dinner")) return -1;
+  return c.days - 1;
+}
+
+/**
  * How many times one recipe may appear in a week. Lunches and dinners: once whenever the filtered
  * library has at least as many recipes as there are days, otherwise just enough repeats to fill the
  * week. Breakfasts and snacks may appear twice (a go-to breakfast is normal and keeps costs down).
@@ -192,7 +201,8 @@ export function solvePlan(input: PlanInput): PlanResult {
   const weightSum = meals.reduce((s, m) => s + MEAL_WEIGHTS[m], 0);
   const targetPerMeal: Record<string, MacroTargets> = Object.fromEntries(meals.map((m) => [m, scaleMacros(macroTargets, MEAL_WEIGHTS[m] / weightSum)]));
   const servingsPerSlot = Math.max(1, c.householdSize);
-  const totalServings = c.days * meals.length * servingsPerSlot;
+  const leftoverDay = leftoverNightDay(c);
+  const totalServings = (c.days * meals.length - (leftoverDay >= 0 ? 1 : 0)) * servingsPerSlot;
   const ctx: Ctx = { budgetPerServing: c.budgetCents / totalServings, targetPerMeal, macroTargets };
 
   const byChain = bestDealsByChain(input.deals);
@@ -222,6 +232,7 @@ export function solvePlan(input: PlanInput): PlanResult {
     for (let day = 0; day < c.days; day++) {
       for (const m of meals) {
         const key = `${day}:${m}`;
+        if (day === leftoverDay && m === "dinner") continue; // leftovers night: nothing to plan or buy
         const pool = byMeal[m];
         const dinnerCuisines = m === "dinner" ? slots.filter((s) => s.mealType === "dinner" && s.dayIndex >= day - 2).map((s) => s.recipe.cuisine) : [];
         const scored = pool.map((e) => {
@@ -301,6 +312,13 @@ function assemble(slots: PlannedSlot[], stores: PlanStore[], prices: PriceIndex,
   const people = Math.max(1, c.householdSize);
   let macros = EMPTY_MACROS;
   for (const s of slots) macros = addMacros(macros, scaleMacros(s.macrosPerServing, s.servings));
+  // Leftovers night still feeds everyone: count it as an average dinner from this plan.
+  const dinners = slots.filter((s) => s.mealType === "dinner");
+  if (leftoverNightDay(c) >= 0 && dinners.length) {
+    let avg = EMPTY_MACROS;
+    for (const s of dinners) avg = addMacros(avg, scaleMacros(s.macrosPerServing, s.servings));
+    macros = addMacros(macros, scaleMacros(avg, 1 / dinners.length));
+  }
   const perPersonDay = scaleMacros(macros, 1 / (days * people));
   const macroPen = macroPenalty(perPersonDay, ctx.macroTargets);
   const over = Math.max(0, weekCost - c.budgetCents);
@@ -321,11 +339,13 @@ export function describePlan(res: PlanResult, constraints: PlanInput["constraint
   const people = constraints.householdSize === 1 ? "1 person" : `${constraints.householdSize} people`;
   const parts: string[] = [];
   const weekly = res.totalCents - res.staplesCents;
-  parts.push(`${constraints.days} days of ${mealTypesFor(constraints.mealsPerDay).length} meals a day for ${people} comes to ${(weekly / 100).toFixed(2)} dollars of groceries${res.staplesCents > 0 ? ` plus ${(res.staplesCents / 100).toFixed(2)} in pantry staples (oil, spices, grains) that will last for weeks` : ""}${res.overBudget ? `; counting the share of staples you use this week (${(res.weeklyCents / 100).toFixed(2)}) that runs over your ${(constraints.budgetCents / 100).toFixed(0)} dollar budget, so the plan leans on the cheapest proteins on sale` : `; ${(res.weeklyCents / 100).toFixed(2)} counts toward your ${(constraints.budgetCents / 100).toFixed(0)} dollar budget once staples are spread over the weeks they last`}.`);
+  parts.push(`${constraints.days} days of ${mealTypesFor(constraints.mealsPerDay).length} meals a day for ${people}${leftoverNightDay(constraints) >= 0 ? ", with the last dinner set aside as leftovers night," : ""} comes to ${(weekly / 100).toFixed(2)} dollars of groceries${res.staplesCents > 0 ? ` plus ${(res.staplesCents / 100).toFixed(2)} in pantry staples (oil, spices, grains) that will last for weeks` : ""}${res.overBudget ? `; counting the share of staples you use this week (${(res.weeklyCents / 100).toFixed(2)}) that runs over your ${(constraints.budgetCents / 100).toFixed(0)} dollar budget, so the plan leans on the cheapest proteins on sale` : `; ${(res.weeklyCents / 100).toFixed(2)} counts toward your ${(constraints.budgetCents / 100).toFixed(0)} dollar budget once staples are spread over the weeks they last`}.`);
   if (storeNames.length) parts.push(`Shop ${storeNames.length === 1 ? storeNames[0] : storeNames.slice(0, -1).join(", ") + " and " + storeNames.at(-1)} (${res.travelMiles} mi round trip total).`);
   if (topDeals.length) parts.push(`The menu leans on this week's steepest discounts: ${topDeals.map((d) => `${d.label} at ${d.storeName.split(" – ")[0]}`).join("; ")}.`);
   parts.push(`${Math.round(res.dealCoveragePct * 100)}% of the basket is on sale, saving ${(res.savingsCents / 100).toFixed(2)} dollars (${Math.round(res.savingsPct * 100)}%) versus typical shelf prices.`);
   const tips: string[] = [];
+  const leftoverDay = leftoverNightDay(constraints);
+  if (leftoverDay >= 0) tips.push("The last dinner of the week is leftovers night: nothing is planned or on the list for it, so eat up what's in the fridge.");
   const loyalty = res.list.filter((l) => /needs .*card|needs .*program|needs .*rewards|needs .*club|needs loyalty/i.test(l.detail));
   if (loyalty.length) tips.push(`${loyalty.length} item${loyalty.length > 1 ? "s" : ""} require a store loyalty card; sign up free at the service desk or in the store app before checkout.`);
   const coupons = res.list.filter((l) => /digital coupon/i.test(l.detail));

@@ -43,8 +43,9 @@ export function SettingsPanel({ profile, user, billing, kroger }: Props) {
           <div><label className="label">Weekly budget: {fmtMoney(p.weeklyBudgetCents)}</label><input type="range" min={2000} max={40000} step={500} value={p.weeklyBudgetCents} onChange={(e) => setP({ ...p, weeklyBudgetCents: Number(e.target.value) })} className="mt-3 w-full accent-leaf-600" /></div>
           <div><label className="label">Max stores per trip</label><div className="flex gap-1.5">{[1, 2, 3].map((m) => <button key={m} type="button" onClick={() => setP({ ...p, maxStores: m })} className={cn("chip", p.maxStores === m && "chip-on")}>{m}</button>)}</div></div>
           <div><label className="label">Max cook time: {p.maxPrepMinutes} min</label><input type="range" min={10} max={120} step={5} value={p.maxPrepMinutes} onChange={(e) => setP({ ...p, maxPrepMinutes: Number(e.target.value) })} className="mt-3 w-full accent-leaf-600" /></div>
+          <div><label className="label">Leftovers night</label><div className="mt-2 flex items-center gap-2"><Toggle checked={p.leftoverNight} onChange={(v) => setP({ ...p, leftoverNight: v })} label="Leftovers night" /><span className="text-xs text-ink-soft">Skip one dinner a week and eat what&apos;s in the fridge</span></div></div>
         </div>
-        <button className="btn-primary mt-4" disabled={busy === "loc"} onClick={() => save("loc", { zip: p.zip ?? undefined, radiusMiles: p.radiusMiles, householdSize: p.householdSize, mealsPerDay: p.mealsPerDay, weeklyBudgetCents: p.weeklyBudgetCents, maxStores: p.maxStores, maxPrepMinutes: p.maxPrepMinutes })}>{busy === "loc" ? <Spinner /> : <Save className="h-4 w-4" />}Save</button>
+        <button className="btn-primary mt-4" disabled={busy === "loc"} onClick={() => save("loc", { zip: p.zip ?? undefined, radiusMiles: p.radiusMiles, householdSize: p.householdSize, mealsPerDay: p.mealsPerDay, weeklyBudgetCents: p.weeklyBudgetCents, maxStores: p.maxStores, maxPrepMinutes: p.maxPrepMinutes, leftoverNight: p.leftoverNight })}>{busy === "loc" ? <Spinner /> : <Save className="h-4 w-4" />}Save</button>
       </Card>
 
       <Card as="section">

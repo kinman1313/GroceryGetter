@@ -46,6 +46,7 @@ export const profiles = sqliteTable("profiles", {
   mealsPerDay: integer("meals_per_day").notNull().default(3),
   maxStores: integer("max_stores").notNull().default(2),
   maxPrepMinutes: integer("max_prep_minutes").notNull().default(45),
+  leftoverNight: integer("leftover_night", { mode: "boolean" }).notNull().default(false),
   excludedStoreIds: json<string[]>("excluded_store_ids").notNull().default(sql`'[]'`),
   onboarded: integer("onboarded", { mode: "boolean" }).notNull().default(false),
   updatedAt: integer("updated_at").notNull().default(sql`(unixepoch() * 1000)`),
@@ -284,6 +285,8 @@ export type PlanConstraints = {
   maxPrepMinutes: number;
   radiusMiles: number;
   zip: string;
+  /** One dinner a week is "leftovers night": nothing planned or bought for it. Absent on older plans. */
+  leftoverNight?: boolean;
 };
 export type PlanSummary = {
   totalCents: number;

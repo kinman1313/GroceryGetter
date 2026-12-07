@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { solvePlan, repeatLimit, proteinFamily, varietyPenaltyCents } from "@/lib/planner/solver";
+import { solvePlan, repeatLimit, proteinFamily, varietyPenaltyCents, leftoverNightDay, describePlan } from "@/lib/planner/solver";
 import { applyAiSwaps } from "@/lib/planner/ai";
 import type { PlanConstraints } from "@/db/schema";
 import { staticCatalog, staticRecipes, demoMarket } from "./helpers";
@@ -125,5 +125,42 @@ describe("AI swaps", () => {
     const fresh = (r.candidatesBySlot[`${d1.dayIndex}:dinner`] ?? []).find((id) => id !== d1.recipe.id)!;
     const out = applyAiSwaps(r, { swaps: [{ dayIndex: d1.dayIndex, mealType: "dinner", recipeId: fresh, reason: "more variety" }], slotNotes: [], tips: [], summary: "" } as never, byId);
     expect(out.applied).toBe(1);
+  });
+});
+
+describe("leftovers night", () => {
+  it("leaves the last dinner unplanned and keeps every other meal", () => {
+    const r = solve({ leftoverNight: true });
+    expect(leftoverNightDay({ ...base, leftoverNight: true })).toBe(6);
+    expect(r.slots.find((s) => s.dayIndex === 6 && s.mealType === "dinner")).toBeUndefined();
+    expect(r.slots.filter((s) => s.mealType === "dinner")).toHaveLength(6);
+    expect(r.slots.filter((s) => s.mealType === "lunch")).toHaveLength(7);
+    expect(r.slots.filter((s) => s.mealType === "breakfast")).toHaveLength(7);
+    expect(distinct(r.slots, "dinner")).toBe(6);
+  });
+  it("buys less food than a full week", () => {
+    const full = solve();
+    const off = solve({ leftoverNight: true });
+    expect(off.weeklyCents).toBeLessThan(full.weeklyCents);
+  });
+  it("still counts leftovers night toward the day's food when averaging macros", () => {
+    const full = solve();
+    const off = solve({ leftoverNight: true });
+    expect(off.macrosPerPersonPerDay.calories).toBeGreaterThan(full.macrosPerPersonPerDay.calories * 0.9);
+  });
+  it("is off by default, and needs at least two days", () => {
+    expect(leftoverNightDay(base)).toBe(-1);
+    expect(leftoverNightDay({ ...base, leftoverNight: true, days: 1 })).toBe(-1);
+    expect(solve().slots.filter((s) => s.mealType === "dinner")).toHaveLength(7);
+  });
+  it("works with one meal a day", () => {
+    const r = solve({ leftoverNight: true, mealsPerDay: 1 });
+    expect(r.slots).toHaveLength(6);
+  });
+  it("mentions leftovers night in the plan narrative", () => {
+    const c = { ...base, leftoverNight: true };
+    const d = describePlan(solve({ leftoverNight: true }), c);
+    expect(d.explanation).toMatch(/leftovers night/);
+    expect(d.tips.join(" ")).toMatch(/leftovers night/);
   });
 });

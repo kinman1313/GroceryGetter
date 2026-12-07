@@ -18,6 +18,7 @@ export const ProfileInput = z.object({
   mealsPerDay: z.number().int().min(1).max(4).optional(),
   maxStores: z.number().int().min(1).max(4).optional(),
   maxPrepMinutes: z.number().int().min(10).max(180).optional(),
+  leftoverNight: z.boolean().optional(),
   excludedStoreIds: z.array(z.string()).max(50).optional(),
   onboarded: z.boolean().optional(),
 });

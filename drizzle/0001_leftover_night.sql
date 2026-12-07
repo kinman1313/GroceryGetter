@@ -1,0 +1,1 @@
+ALTER TABLE `profiles` ADD `leftover_night` integer DEFAULT false NOT NULL;
