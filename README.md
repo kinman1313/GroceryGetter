@@ -53,7 +53,7 @@ All settings live in `.env` (see `.env.example`). Everything is optional except 
 
 | Variable | Purpose |
 | --- | --- |
-| `DATABASE_URL`, `TURSO_AUTH_TOKEN` | `file:./data/grocerygetter.db` locally; `libsql://…turso.io` + token in production |
+| `DATABASE_URL`, `TURSO_AUTH_TOKEN` | `file:./data/grocerygetter.db` locally; `libsql://…turso.io` + token in production. The Turso Marketplace integration's `TURSO_DATABASE_URL` (with or without a custom prefix) is picked up automatically. |
 | `AUTH_SECRET` | 32+ random chars; signs the session cookie |
 | `NEXT_PUBLIC_APP_URL` | Public base URL for share links, Stripe and OAuth redirects |
 | `CRON_SECRET` | Bearer token Vercel sends to `/api/cron/*` |
@@ -66,7 +66,7 @@ All settings live in `.env` (see `.env.example`). Everything is optional except 
 
 ## Deploying to Vercel + Turso
 
-1. Create a Turso database, run `DATABASE_URL=libsql://… TURSO_AUTH_TOKEN=… npm run db:migrate`.
+1. In the Vercel project's Storage tab, connect a Turso database (or set `DATABASE_URL=libsql://…` and `TURSO_AUTH_TOKEN` yourself). Tables and the catalog are created automatically on first request; `npm run db:migrate` with the same variables does it ahead of time.
 2. Import the repo in Vercel; set the variables above (`AUTH_SECRET`, `CRON_SECRET`, `NEXT_PUBLIC_APP_URL`, DB vars, any integrations).
 3. `vercel.json` already declares the crons: `/api/cron/ingest` Wednesdays 04:00 UTC (Tuesday night US), a daily refresh, and housekeeping. Crons re-ingest every ZIP that has an active profile.
 4. Point your Stripe webhook at `https://<app>/api/billing/webhook`, and Kroger's redirect URI at `https://<app>/api/integrations/kroger/callback`.
