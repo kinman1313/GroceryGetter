@@ -126,6 +126,33 @@ async function main() {
         await page.setViewportSize({ width: 1280, height: 900 });
       }
     });
+    await step("weekend specials: a steak or roast on the weekend, switchable in settings", async () => {
+      const isWeekendDinner = (x) => x.mealType === "dinner" && (x.dayIndex === 0 || x.dayIndex === 6);
+      const gen = await api("/api/plan", { method: "POST", data: { useAi: false, overrides: { budgetCents: 20000, householdSize: 2, leftoverNight: false } } });
+      if (gen.status !== 200) throw new Error(`plan failed: ${JSON.stringify(gen.body)}`);
+      const { body: { plan } } = await api("/api/plan");
+      const special = plan.slots.find((x) => isWeekendDinner(x) && x.recipe.dietTags.includes("special"));
+      if (!special) throw new Error(`no weekend special: ${plan.slots.filter((x) => x.mealType === "dinner").map((x) => x.recipe.id)}`);
+      const limit = plan.plan.constraints.maxPrepMinutes;
+      const active = (rec) => (rec.dietTags.includes("slow_cooker") ? rec.prepMinutes : rec.prepMinutes + rec.cookMinutes);
+      const slowWeekday = plan.slots.find((x) => !isWeekendDinner(x) && active(x.recipe) > limit);
+      if (slowWeekday) throw new Error(`weekday meal over ${limit} min: ${slowWeekday.recipe.id}`);
+      await page.goto(`${base}/app/plan`);
+      await page.getByTestId("weekend-special").first().waitFor({ timeout: 30000 });
+      // Switch it off in settings: the next plan keeps every dinner inside the time limit.
+      await page.goto(`${base}/app/settings`);
+      const toggle = page.getByRole("switch", { name: /weekend specials/i });
+      if ((await toggle.getAttribute("aria-checked")) !== "true") throw new Error("weekend specials should default on");
+      await toggle.click();
+      await toggle.locator("xpath=ancestor::*[contains(concat(' ', @class, ' '), ' card ')][1]").getByRole("button", { name: /^save$/i }).click();
+      await page.waitForFunction(async () => (await (await fetch("/api/profile")).json()).profile.weekendSpecials === false, null, { timeout: 15000 });
+      await api("/api/plan", { method: "POST", data: { useAi: false, overrides: { budgetCents: 20000, householdSize: 2, leftoverNight: false } } });
+      const off = (await api("/api/plan")).body.plan;
+      const long = off.slots.find((x) => active(x.recipe) > limit);
+      if (long) throw new Error(`specials off but ${long.recipe.id} runs ${active(long.recipe)} min`);
+      const back = await api("/api/profile", { method: "PUT", data: { weekendSpecials: true } });
+      if (back.body.profile.weekendSpecials !== true) throw new Error("could not turn weekend specials back on");
+    });
     let listId;
     await step("shopping list: grouped, check off, live version", async () => {
       await page.goto(`${base}/app/list`);

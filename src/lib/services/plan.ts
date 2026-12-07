@@ -15,7 +15,7 @@ export function constraintsFromProfile(p: Profile): PlanConstraints {
   return {
     days: 7, mealsPerDay: p.mealsPerDay, householdSize: p.householdSize, budgetCents: p.weeklyBudgetCents, dietTags: p.dietTags, allergens: p.allergens, dislikes: p.dislikes,
     macroTargets: p.macroTargets ?? null, maxStores: p.maxStores, maxPrepMinutes: p.maxPrepMinutes, radiusMiles: p.radiusMiles, zip: p.zip,
-    leftoverNight: p.leftoverNight,
+    leftoverNight: p.leftoverNight, weekendSpecials: p.weekendSpecials,
   };
 }
 
@@ -79,7 +79,7 @@ export async function swapSlot(householdId: string, userId: string, slotId: stri
   for (const s of view.slots) used.set(s.recipeId, (used.get(s.recipeId) ?? 0) + 1);
   const exclude = new Set<string>([row.slot.recipeId]);
   const mealType = row.slot.mealType;
-  const fits = recipes.filter((r) => (r.mealType === mealType || (mealType === "snack" && r.mealType === "breakfast")) && recipeAllowed(r, c, catalog, exclude));
+  const fits = recipes.filter((r) => (r.mealType === mealType || (mealType === "snack" && r.mealType === "breakfast")) && recipeAllowed(r, c, catalog, exclude, row.slot.dayIndex));
   // Prefer recipes that are not on the plan yet; allow a second appearance only if nothing else fits.
   const fresh = fits.filter((r) => !used.has(r.id));
   const pool = fresh.length ? fresh : fits.filter((r) => (used.get(r.id) ?? 0) < 2);

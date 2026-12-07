@@ -1,0 +1,1 @@
+ALTER TABLE `profiles` ADD `weekend_specials` integer DEFAULT true NOT NULL;

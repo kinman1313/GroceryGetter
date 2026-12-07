@@ -10,7 +10,7 @@ Next.js 16 · React 19 · TypeScript · Tailwind v4 · Drizzle + SQLite/Turso ·
 | --- | --- |
 | **Circular ingestion** | Pulls the live weekly ads for a ZIP from the Flipp circular network (the same JSON the retailer web flyers load), the Kroger Products API (Kroger, Ralphs, Fred Meyer, King Soopers…), and admin-uploaded PDF/image flyers (pdf-parse + tesseract OCR) for independents. Stores are discovered with OpenStreetMap; ZIPs are geocoded with Zippopotam/Nominatim. |
 | **Price normalization** | 131-product canonical catalog with synonyms (English + Spanish) and exclusion terms. Parses "2 for $5", BOGO, "buy 2 get 1", "$1.99/lb", "% off", multipacks, size ranges, loyalty-card / digital-coupon / limit conditions. Produces price per oz / fl oz / count and discount vs. each product's typical price. Tested on a 4,400-item real circular corpus. |
-| **Planner** | Deterministic solver: enumerates store subsets (travel cost modelled), fills every meal slot with recipes scored on cost, share of ingredients on deal, macro fit, variety, pantry overlap, then local-searches on true package-rounded list cost. 7 days × 1–4 meals × household size. Only items ≥20% below typical count as deals. Optional Claude pass (structured output) proposes swaps and writes the explanation; swaps are re-costed and rejected if they bust the budget. |
+| **Planner** | Deterministic solver: enumerates store subsets (travel cost modelled), fills every meal slot with recipes scored on cost, share of ingredients on deal, macro fit, variety, pantry overlap, then local-searches on true package-rounded list cost. Weeknight meals respect the household's cook-time limit (slow cookers count only hands-on time); weekend dinners may run up to 3 hours, and one is steered toward a steak, roast or braise while the week stays in budget (switchable in Settings). 7 days × 1–4 meals × household size. Only items ≥20% below typical count as deals. Optional Claude pass (structured output) proposes swaps and writes the explanation; swaps are re-costed and rejected if they bust the budget. |
 | **Shopping list** | Aggregates ingredients across the week, rounds to real packages / quarter pounds, pairs BOGO, separates long-lived pantry staples from this week's spend, groups by store → aisle. Live-synced across the household (versioned polling), manual items, "deal from the ad" items, check-offs with who checked. |
 | **Pantry memory** | Items you own are skipped; staples bought on a trip are remembered automatically. |
 | **Households** | Invite codes, shared plan/list/pantry, join/leave, trip history. |
@@ -76,7 +76,7 @@ All settings live in `.env` (see `.env.example`). Everything is optional except 
 
 ```
 src/
-  data/           canonical catalog (131 products, nutrition, baseline prices, synonyms) and 78 recipes
+  data/           canonical catalog (132 products, nutrition, baseline prices, synonyms) and 194 recipes
   lib/normalize/  units.ts (size parsing) · price.ts (deal grammar) · match.ts (product matching) · index.ts (unit price + discount)
   lib/ingest/     flipp.ts · kroger.ts · pdf.ts (PDF/OCR) · demo.ts · geocode.ts · stores.ts (OSM) · pipeline.ts (orchestration, freshness, locks)
   lib/planner/    pricing.ts (price index, store ranking) · solver.ts (plan search) · list.ts (list builder) · ai.ts (Claude swaps) · index.ts (load/generate/persist)

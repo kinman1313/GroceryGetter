@@ -7,7 +7,7 @@ import { recipeMacros, scaleMacros } from "@/lib/nutrition";
 import { micros } from "@/lib/money";
 
 /** Bump when catalog/recipes change shape so existing databases get refreshed. */
-export const SEED_VERSION = 4;
+export const SEED_VERSION = 5;
 const SEED_EVENT = "seed.catalog";
 
 let seededPromise: Promise<void> | null = null;

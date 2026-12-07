@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { solvePlan, describePlan, mealTypesFor } from "@/lib/planner/solver";
+import { solvePlan, describePlan, mealTypesFor, activeMinutes, slotMinuteLimit } from "@/lib/planner/solver";
 import { buildShoppingList, listTotals, aggregateNeeds } from "@/lib/planner/list";
 import { bestDealsByChain, buildPriceIndex, storeSubsets, rankChains } from "@/lib/planner/pricing";
 import type { PlanConstraints } from "@/db/schema";
@@ -57,7 +57,8 @@ describe("solver", () => {
     expect(res.slots.length).toBe(7 * mealTypesFor(3).length);
     expect(res.stores.length).toBeGreaterThanOrEqual(1);
     expect(res.stores.length).toBeLessThanOrEqual(2);
-    for (const s of res.slots) expect(s.servings).toBe(4);
+    // Portions start at one per person and only grow in quarter steps toward the calorie goal.
+    for (const s of res.slots) { expect(s.servings).toBeGreaterThanOrEqual(4); expect((s.servings / 4) * 4 % 1).toBe(0); }
     expect(res.weeklyCents).toBeGreaterThan(0);
     expect(res.totalCents).toBeGreaterThanOrEqual(res.weeklyCents);
     expect(res.dealCoveragePct).toBeGreaterThan(0.4);
@@ -84,7 +85,9 @@ describe("solver", () => {
   it("respects max prep time and household size scaling", () => {
     const res = solvePlan(input({ maxPrepMinutes: 25, householdSize: 2 }));
     for (const s of res.slots) {
-      expect(s.recipe.prepMinutes + s.recipe.cookMinutes).toBeLessThanOrEqual(25);
+      // 25 minutes everywhere except weekend dinners, which may run long for a roast.
+      expect(activeMinutes(s.recipe)).toBeLessThanOrEqual(slotMinuteLimit({ ...base, maxPrepMinutes: 25 }, s.dayIndex, s.mealType));
+      if (!(s.mealType === "dinner" && (s.dayIndex === 0 || s.dayIndex === 6))) expect(activeMinutes(s.recipe)).toBeLessThanOrEqual(25);
       // One plate per person, enlarged by up to half in quarter steps to reach the calorie goal.
       const portion = s.servings / 2;
       expect(portion).toBeGreaterThanOrEqual(1);

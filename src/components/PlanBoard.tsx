@@ -110,7 +110,10 @@ export function PlanBoard({ initial, profile, aiAvailable }: Props) {
             <div className="px-1 text-xs font-bold uppercase tracking-wide text-ink-soft">{day.label}</div>
             {day.slots.map((slot) => { const isPinned = pinned.has(slot.recipeId); return (
               <div key={slot.id} className={cn("card group relative p-3 transition", busy === slot.id && "opacity-50", isPinned && "border-leaf-500")}>
-                <div className="text-[10px] font-semibold uppercase tracking-wide text-ink-soft">{MEAL_LABEL[slot.mealType] ?? slot.mealType}</div>
+                <div className="flex items-center justify-between gap-1 text-[10px] font-semibold uppercase tracking-wide text-ink-soft">
+                  <span>{MEAL_LABEL[slot.mealType] ?? slot.mealType}</span>
+                  {slot.mealType === "dinner" && slot.recipe.dietTags.includes("special") && <span data-testid="weekend-special" className="whitespace-nowrap rounded bg-amber-100 px-1 text-amber-800 normal-case tracking-normal" title={`${slot.recipe.prepMinutes + slot.recipe.cookMinutes} minutes start to finish`}>⭐ {day.dayIndex === 0 || day.dayIndex === 6 ? "Weekend special" : "Special"}</span>}
+                </div>
                 <button className="mt-0.5 text-left" onClick={() => setOpenRecipe(slot.recipeId)}><span className="mr-1">{slot.recipe.emoji}</span><span className="text-sm font-semibold leading-snug hover:underline">{slot.recipe.name}</span></button>
                 <div className="mt-1 flex items-center justify-between text-xs text-ink-soft"><span>{fmtMoney(slot.costCents)} · {fmtServings(slot.servings)} srv</span>{slot.dealCoveragePct >= 0.5 && <span className="badge-green">{fmtPercent(slot.dealCoveragePct)} on sale</span>}</div>
                 {slot.macros && (() => {
