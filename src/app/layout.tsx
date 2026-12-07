@@ -20,7 +20,7 @@ export const metadata: Metadata = {
   openGraph: { siteName: "GroceryGetter", type: "website" },
   twitter: { card: "summary_large_image" },
 };
-export const viewport: Viewport = { themeColor: "#1f7a3f", width: "device-width", initialScale: 1 };
+export const viewport: Viewport = { themeColor: "#1f3426", width: "device-width", initialScale: 1 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (

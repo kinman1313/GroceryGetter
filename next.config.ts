@@ -4,7 +4,7 @@ const nextConfig: NextConfig = {
   reactStrictMode: true,
   serverExternalPackages: ["@libsql/client", "@resvg/resvg-js", "tesseract.js", "pdf-parse", "libsql"],
   outputFileTracingIncludes: {
-    "/api/share/[slug]/image": ["./src/assets/fonts/*.ttf"],
+    "/api/share/[slug]/image": ["./src/assets/fonts/*.ttf", "./src/assets/brand/logo-128.png"],
   },
   images: {
     remotePatterns: [
