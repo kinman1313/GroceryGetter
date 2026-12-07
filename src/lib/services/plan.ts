@@ -4,7 +4,7 @@ import type { MealPlan, MealPlanSlot, PlanConstraints, Profile, Recipe } from "@
 import { newId } from "@/lib/ids";
 import { generateMealPlan, loadCatalog, loadRecipes, loadActiveDeals, loadPantry, loadSponsorships, loadStoresForZip, buildShoppingList, listTotals } from "@/lib/planner";
 import { bestDealsByChain, buildPriceIndex } from "@/lib/planner/pricing";
-import { evaluateRecipe, recipeAllowed, mealTypesFor } from "@/lib/planner/solver";
+import { evaluateRecipe, recipeAllowed, mealTypesFor, proteinFamily } from "@/lib/planner/solver";
 import type { PlanRecipe, PlannedSlot } from "@/lib/planner/types";
 import { UserError } from "./users";
 import { track } from "./events";
@@ -51,7 +51,10 @@ export async function createPlanForViewer(opts: { householdId: string; userId: s
   const previous = await activePlan(opts.householdId);
   // "Regenerate" keeps the meals the user pinned, avoids the ones they swapped away.
   const pinned = previous && opts.keepRecipeIds?.length ? previous.slots.filter((s) => opts.keepRecipeIds!.includes(s.recipeId)).map((s) => ({ dayIndex: s.dayIndex, mealType: s.mealType, recipeId: s.recipeId })) : undefined;
-  const res = await generateMealPlan({ householdId: opts.householdId, userId: opts.userId, constraints, excludedStoreIds: opts.profile.excludedStoreIds, useAi: opts.useAi, pinned, seed: Date.now() % 100000 });
+  // Rotate the menu week to week: last plan's recipes are de-prioritised unless the user kept them.
+  const kept = new Set(opts.keepRecipeIds ?? []);
+  const recentRecipeIds = previous ? [...new Set(previous.slots.map((s) => s.recipeId))].filter((id) => !kept.has(id)) : undefined;
+  const res = await generateMealPlan({ householdId: opts.householdId, userId: opts.userId, constraints, excludedStoreIds: opts.profile.excludedStoreIds, useAi: opts.useAi, pinned, recentRecipeIds, seed: Date.now() % 100000 });
   await track(opts.userId, "plan.generated", { planId: res.planId, totalCents: res.result.totalCents, savingsCents: res.result.savingsCents, stores: res.result.stores.length, ai: Boolean(res.result.aiModel) });
   return res;
 }
@@ -74,11 +77,17 @@ export async function swapSlot(householdId: string, userId: string, slotId: stri
   for (const s of view.slots) used.set(s.recipeId, (used.get(s.recipeId) ?? 0) + 1);
   const exclude = new Set<string>([row.slot.recipeId]);
   const mealType = row.slot.mealType;
-  const pool = recipes.filter((r) => (r.mealType === mealType || (mealType === "snack" && r.mealType === "breakfast")) && recipeAllowed(r, c, catalog, exclude) && (used.get(r.id) ?? 0) < 2);
+  const fits = recipes.filter((r) => (r.mealType === mealType || (mealType === "snack" && r.mealType === "breakfast")) && recipeAllowed(r, c, catalog, exclude));
+  // Prefer recipes that are not on the plan yet; allow a second appearance only if nothing else fits.
+  const fresh = fits.filter((r) => !used.has(r.id));
+  const pool = fresh.length ? fresh : fits.filter((r) => (used.get(r.id) ?? 0) < 2);
   const evals = pool.map((r) => evaluateRecipe(r, catalog, prices, pantry)).filter((e): e is NonNullable<typeof e> => Boolean(e));
   if (!evals.length) throw new UserError(400, "No alternative recipes fit your constraints for this meal.");
   const budgetPerServing = c.budgetCents / Math.max(1, c.days * mealTypesFor(c.mealsPerDay).length * c.householdSize);
-  evals.sort((a, b) => (b.dealShare - a.dealShare) * 0.9 - (b.costCentsPerServing - a.costCentsPerServing) / Math.max(50, budgetPerServing));
+  // Avoid the protein served at the neighbouring meals (yesterday's and tomorrow's same meal, and the other main meal today).
+  const neighbourFamilies = new Set(view.slots.filter((s) => s.id !== row.slot.id && ((s.mealType === mealType && Math.abs(s.dayIndex - row.slot.dayIndex) === 1) || (s.dayIndex === row.slot.dayIndex && s.mealType !== mealType && (s.mealType === "lunch" || s.mealType === "dinner")))).map((s) => recipesById.get(s.recipeId)).filter((r): r is PlanRecipe => Boolean(r)).map((r) => proteinFamily(r, catalog)).filter((f) => f !== "none" && f !== "other"));
+  const swapScore = (e: (typeof evals)[number]) => e.dealShare * 0.9 - e.costCentsPerServing / Math.max(50, budgetPerServing) - (neighbourFamilies.has(proteinFamily(e.recipe, catalog)) ? 0.3 : 0);
+  evals.sort((a, b) => swapScore(b) - swapScore(a));
   let pick = preferRecipeId ? evals.find((e) => e.recipe.id === preferRecipeId) : undefined;
   if (!pick) {
     // Rotate through the top candidates so repeated swaps feel different.

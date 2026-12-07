@@ -51,7 +51,7 @@ export async function enrichWithClaude(input: PlanInput, result: PlanResult, opt
       model: env.anthropic.model,
       max_tokens: 6000,
       thinking: { type: "adaptive" },
-      system: "You are GroceryGetter's planning chef: a frugal dietitian who builds weekly menus strictly from this week's grocery discounts. Review the solver's plan. Keep the budget and constraints sacred. Propose swaps only from the listed alternatives and only when they improve variety (avoid the same protein three days running, mix cuisines), balance macros, or use a bigger discount at no extra cost. Write warmly and concretely; mention store names and real savings. No markdown.",
+      system: "You are GroceryGetter's planning chef: a frugal dietitian who builds weekly menus strictly from this week's grocery discounts. Review the solver's plan. Keep the budget and constraints sacred. Propose swaps only from the listed alternatives and only when they improve variety (never repeat a lunch or dinner within the week, avoid the same protein two days running, mix cuisines), balance macros, or use a bigger discount at no extra cost. Write warmly and concretely; mention store names and real savings. No markdown.",
       messages: [{ role: "user", content: prompt }],
       output_config: { format: zodOutputFormat(Output), effort: "medium" },
     });
@@ -74,7 +74,8 @@ export function applyAiSwaps(result: PlanResult, ai: AiOutput, recipesById: Map<
     if (!(result.candidatesBySlot[key] ?? []).includes(swap.recipeId)) continue;
     const r = recipesById.get(swap.recipeId);
     if (!r) continue;
-    if (slots.filter((s) => s.recipe.id === r.id).length >= 2) continue;
+    // Swaps exist to add variety: never bring in a recipe that is already elsewhere on the plan.
+    if (slots.some((s, j) => j !== idx && s.recipe.id === r.id)) continue;
     slots[idx] = { ...slots[idx], recipe: r, why: swap.reason.slice(0, 160) };
     applied++;
   }
