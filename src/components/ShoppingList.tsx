@@ -1,13 +1,16 @@
 "use client";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Check, Plus, Trash2, ShoppingCart, ExternalLink, Share2, Users, RotateCcw, Package } from "lucide-react";
+import { Check, Plus, Trash2, ShoppingCart, ExternalLink, Share2, Users, RotateCcw, Package, ScanBarcode, Scissors, CreditCard } from "lucide-react";
+import Link from "next/link";
+import type { StoreCardHint } from "@/lib/services/loyalty";
+import { LoyaltyBarcode } from "./LoyaltyBarcode";
 import type { ShoppingList as List, ShoppingListItem } from "@/db/schema";
 import { api, ApiError, fmtMoney, timeAgo } from "@/lib/client";
 import { Alert, Empty, Modal, Spinner, cn } from "./ui";
 import { AISLE_ORDER } from "@/data/catalog";
 
-type Resp = { list: List; items: ShoppingListItem[]; version: number; me: string } | { unchanged: true; version: number };
+type Resp = { list: List; items: ShoppingListItem[]; version: number; me: string; stores?: StoreCardHint[] } | { unchanged: true; version: number };
 type Handoff = { provider: string; url: string; items: number; estimatedBasketCents: number; note: string; mode: "api" | "link" };
 
 export function ShoppingList({ me, householdName, kroger, krogerFlash, instacartConfigured }: { me: string; householdName: string; kroger: "off" | "available" | "connected"; krogerFlash: string | null; instacartConfigured: boolean }) {
@@ -27,12 +30,14 @@ export function ShoppingList({ me, householdName, kroger, krogerFlash, instacart
   const [hideChecked, setHideChecked] = useState(false);
   const [synced, setSynced] = useState<number | null>(null);
   const versionRef = useRef(0);
+  const [hints, setHints] = useState<StoreCardHint[]>([]);
+  const [showCard, setShowCard] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     try {
       const r = await api<Resp>(`/api/list?since=${versionRef.current}`);
       if ("unchanged" in r) return;
-      versionRef.current = r.version; setVersion(r.version); setList(r.list); setItems(r.items); setSynced(Date.now()); setError(null);
+      versionRef.current = r.version; setVersion(r.version); setList(r.list); setItems(r.items); setHints(r.stores ?? []); setSynced(Date.now()); setError(null);
     } catch (e) { setError(e instanceof ApiError ? e.message : "Lost connection"); }
   }, []);
   useEffect(() => { load(); const t = setInterval(() => { if (document.visibilityState === "visible") load(); }, 4000); const onVis = () => load(); document.addEventListener("visibilitychange", onVis); return () => { clearInterval(t); document.removeEventListener("visibilitychange", onVis); }; }, [load]);
@@ -87,6 +92,7 @@ export function ShoppingList({ me, householdName, kroger, krogerFlash, instacart
       {items.length === 0 ? <Empty title="Nothing on the list yet" body="Add deals from the Deals page, generate a meal plan, or type an item above. Everyone in your household sees changes within seconds." /> : groups.map((g) => (
         <section key={g.store} className="card overflow-hidden">
           <header className="flex items-center justify-between bg-paper-2/70 px-4 py-2.5 text-sm font-bold">{g.store === "Pantry" ? <span className="inline-flex items-center gap-1.5"><Package className="h-4 w-4" />Already in your pantry</span> : g.store}<span className="text-xs font-normal text-ink-soft">{[...g.aisles.values()].flatMap(([, x]) => x).filter((i) => !i.checked).length} left</span></header>
+          <StorePrep hint={hints.find((h) => h.storeName === g.store)} onShowCard={setShowCard} />
           {g.aisles.map(([aisle, rows]) => (
             <div key={aisle}>
               <div className="px-4 pt-3 text-[11px] font-semibold uppercase tracking-wide text-ink-soft">{aisle}</div>
@@ -124,10 +130,33 @@ export function ShoppingList({ me, householdName, kroger, krogerFlash, instacart
         <div className="flex items-center gap-2"><span className="text-lg font-bold">$</span><input className="input" inputMode="decimal" placeholder="71.58" value={actual} onChange={(e) => setActual(e.target.value)} /></div>
         <button className="btn-primary mt-5 w-full" onClick={finish} disabled={finishing}>{finishing ? <Spinner /> : <Share2 className="h-4 w-4" />}Complete trip and get my share card</button>
       </Modal>
+      <LoyaltyBarcode cardId={showCard} onClose={() => setShowCard(null)} />
     </div>
   );
 }
 
 function CartBtn({ title, body, busy, onClick }: { title: string; body: string; busy: boolean; onClick: () => void }) {
   return <button onClick={onClick} disabled={busy} className="flex w-full items-center justify-between rounded-xl border border-line p-3 text-left hover:bg-paper-2 disabled:opacity-60"><span><span className="block font-semibold">{title}</span><span className="text-xs text-ink-soft">{body}</span></span>{busy ? <Spinner /> : <ExternalLink className="h-4 w-4 text-ink-soft" />}</button>;
+}
+
+/** Checkout prep under each store heading: the card to show and the coupons to clip before you go. */
+function StorePrep({ hint, onShowCard }: { hint: StoreCardHint | undefined; onShowCard: (id: string) => void }) {
+  if (!hint || (!hint.program && !hint.needsCoupon.length)) return null;
+  const { card, needsCard, needsCoupon } = hint;
+  if (!card && !needsCard.length && !needsCoupon.length) return null;
+  return (
+    <div className="flex flex-wrap items-center gap-2 border-b border-line bg-leaf-50/50 px-4 py-2 text-xs">
+      {card ? (
+        <button className="btn-secondary btn-sm" onClick={() => onShowCard(card.id)}><ScanBarcode className="h-3.5 w-3.5" />Show {hint.program ?? "card"} ··{card.last4}</button>
+      ) : hint.program && (
+        <Link href="/app/settings#store-cards" className="btn-ghost btn-sm"><CreditCard className="h-3.5 w-3.5" />Add your {hint.program}</Link>
+      )}
+      {needsCard.length > 0 && <span className="text-ink-soft" title={needsCard.join(", ")}>{needsCard.length} sale price{needsCard.length > 1 ? "s" : ""} need{needsCard.length > 1 ? "" : "s"} the card</span>}
+      {needsCoupon.length > 0 && (
+        hint.couponUrl
+          ? <a className="btn-ghost btn-sm text-citrus-600" href={hint.couponUrl} target="_blank" rel="noopener noreferrer" title={needsCoupon.join(", ")}><Scissors className="h-3.5 w-3.5" />Clip {needsCoupon.length} digital coupon{needsCoupon.length > 1 ? "s" : ""}<ExternalLink className="h-3 w-3" /></a>
+          : <span className="inline-flex items-center gap-1 text-citrus-600" title={needsCoupon.join(", ")}><Scissors className="h-3.5 w-3.5" />Clip {needsCoupon.length} digital coupon{needsCoupon.length > 1 ? "s" : ""} in the {hint.chainName} app</span>
+      )}
+    </div>
+  );
 }

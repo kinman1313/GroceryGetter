@@ -5,9 +5,9 @@ import { useRouter } from "next/navigation";
 import { Copy, RefreshCw, LogOut, Users, Receipt, Check } from "lucide-react";
 import type { Household, Trip } from "@/db/schema";
 import { api, ApiError, fmtMoney, timeAgo } from "@/lib/client";
-import { Alert, Spinner, Card } from "./ui";
+import { Alert, Avatar, Spinner, Card } from "./ui";
 
-type Member = { userId: string; name: string; email: string; role: string; joinedAt: number; lastSeenAt: number | null };
+type Member = { userId: string; name: string; email: string; role: string; joinedAt: number; lastSeenAt: number | null; avatarUpdatedAt: number | null };
 
 export function HouseholdPanel({ household, members, trips, me }: { household: Household; members: Member[]; trips: Trip[]; me: string }) {
   const router = useRouter();
@@ -28,7 +28,7 @@ export function HouseholdPanel({ household, members, trips, me }: { household: H
         <Card>
           <h2 className="flex items-center gap-2 font-bold"><Users className="h-4 w-4 text-leaf-700" />{household.name}</h2>
           <form className="mt-3 flex gap-2" onSubmit={(e) => { e.preventDefault(); run("rename", async () => { await api("/api/household/rename", { method: "POST", json: { name } }); setMsg({ tone: "success", text: "Renamed" }); router.refresh(); }); }}><input className="input" value={name} onChange={(e) => setName(e.target.value)} maxLength={60} /><button className="btn-secondary" disabled={busy === "rename" || name === household.name}>{busy === "rename" ? <Spinner /> : "Rename"}</button></form>
-          <ul className="mt-4 divide-y divide-line text-sm">{members.map((m) => <li key={m.userId} className="flex items-center justify-between py-2"><div><div className="font-medium">{m.name}{m.userId === me && <span className="ml-1 text-xs text-ink-soft">(you)</span>}</div><div className="text-xs text-ink-soft">{m.email}</div></div><div className="text-right text-xs text-ink-soft"><div className="capitalize">{m.role}</div><div>seen {timeAgo(m.lastSeenAt)}</div></div></li>)}</ul>
+          <ul className="mt-4 divide-y divide-line text-sm">{members.map((m) => <li key={m.userId} className="flex items-center justify-between py-2"><div className="flex items-center gap-3"><Avatar name={m.name} src={m.avatarUpdatedAt ? `/api/avatar/${m.userId}?v=${m.avatarUpdatedAt}` : null} size={32} /><div><div className="font-medium">{m.name}{m.userId === me && <span className="ml-1 text-xs text-ink-soft">(you)</span>}</div><div className="text-xs text-ink-soft">{m.email}</div></div></div><div className="text-right text-xs text-ink-soft"><div className="capitalize">{m.role}</div><div>seen {timeAgo(m.lastSeenAt)}</div></div></li>)}</ul>
           {members.length > 1 && <button className="btn-ghost mt-3 text-tomato-600" disabled={busy === "leave"} onClick={() => { if (confirm("Leave this household? You'll get a fresh empty one.")) run("leave", async () => { await api("/api/household/leave", { method: "POST" }); router.refresh(); }); }}><LogOut className="h-4 w-4" />Leave household</button>}
         </Card>
         <Card>

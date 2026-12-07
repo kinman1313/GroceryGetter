@@ -3,7 +3,7 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { LayoutDashboard, Tag, CalendarDays, ListChecks, Package, Users, Settings, Shield, LogOut, Sparkles } from "lucide-react";
 import { Brand } from "./Brand";
-import { cn } from "./ui";
+import { Avatar, cn } from "./ui";
 import { api } from "@/lib/client";
 
 const NAV = [
@@ -16,7 +16,7 @@ const NAV = [
   { href: "/app/settings", label: "Settings", icon: Settings },
 ];
 
-export function AppShell({ children, user }: { children: React.ReactNode; user: { name: string; email: string; isPro: boolean; isAdmin: boolean; city: string | null; zip: string | null } }) {
+export function AppShell({ children, user }: { children: React.ReactNode; user: { name: string; email: string; avatarUrl: string | null; isPro: boolean; isAdmin: boolean; city: string | null; zip: string | null } }) {
   const path = usePathname();
   const router = useRouter();
   async function logout() { await api("/api/auth/logout", { method: "POST" }); router.push("/"); router.refresh(); }
@@ -33,8 +33,13 @@ export function AppShell({ children, user }: { children: React.ReactNode; user: 
         </nav>
         <div className="border-t border-line p-4">
           {!user.isPro && <Link href="/pricing" className="btn-primary mb-3 w-full"><Sparkles className="h-4 w-4" />Upgrade to Pro · $5/mo</Link>}
-          <div className="truncate text-sm font-semibold">{user.name}</div>
-          <div className="truncate text-xs text-ink-soft">{user.city ? `${user.city} · ` : ""}{user.zip ?? "no ZIP yet"}</div>
+          <Link href="/app/settings" className="-mx-2 flex items-center gap-3 rounded-xl px-2 py-1.5 hover:bg-paper-2" title="Edit your profile">
+            <Avatar name={user.name} src={user.avatarUrl} size={36} />
+            <div className="min-w-0">
+              <div className="truncate text-sm font-semibold">{user.name}</div>
+              <div className="truncate text-xs text-ink-soft">{user.city ? `${user.city} · ` : ""}{user.zip ?? "no ZIP yet"}</div>
+            </div>
+          </Link>
           <button onClick={logout} className="btn-ghost mt-2 -ml-2 px-2 py-1 text-xs"><LogOut className="h-3.5 w-3.5" />Sign out</button>
         </div>
       </aside>
@@ -43,6 +48,7 @@ export function AppShell({ children, user }: { children: React.ReactNode; user: 
           <Brand href="/app" />
           <div className="flex items-center gap-2">
             {!user.isPro && <Link href="/pricing" className="btn-primary btn-sm"><Sparkles className="h-3.5 w-3.5" />Pro</Link>}
+            <Link href="/app/settings" aria-label="Your profile"><Avatar name={user.name} src={user.avatarUrl} size={30} /></Link>
             <button onClick={logout} className="btn-ghost btn-sm" aria-label="Sign out"><LogOut className="h-4 w-4" /></button>
           </div>
         </header>
