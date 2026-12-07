@@ -13,7 +13,7 @@ export async function proxy(request: NextRequest) {
       url.searchParams.set("next", pathname + search);
       return NextResponse.redirect(url);
     }
-    if (pathname.startsWith("/admin") && session.role !== "admin") return NextResponse.redirect(new URL("/app", request.url));
+    // Admin access is decided from the database in app/admin/layout.tsx (the cookie's role can be stale).
   }
   if (session && AUTH_PAGES.some((re) => re.test(pathname))) return NextResponse.redirect(new URL("/app", request.url));
   return NextResponse.next();
