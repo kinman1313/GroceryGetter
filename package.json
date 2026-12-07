@@ -27,6 +27,7 @@
     "@anthropic-ai/sdk": "^1.17.0",
     "@libsql/client": "^0.18.0",
     "@resvg/resvg-js": "^2.6.2",
+    "@vercel/analytics": "^2.0.1",
     "bcryptjs": "^3.0.3",
     "clsx": "^2.1.1",
     "drizzle-orm": "^0.45.4",
