@@ -55,7 +55,7 @@ export function DealCard({ deal, compact, onAdd }: { deal: DealWithVote; compact
         </div>
         <div className="text-right">
           <div className="text-lg font-bold tabular-nums">{d.priceCents != null ? fmtMoney(d.priceCents) : d.rawPriceText ?? "—"}</div>
-          {discount >= 0.05 && <span className={cn("badge-green", discount >= 0.4 && "bg-leaf-600 text-white")}>-{fmtPercent(discount)}</span>}
+          {discount >= 0.05 && <span className={cn("badge-green", discount >= 0.4 && "bg-leaf-600 text-on-accent")}>-{fmtPercent(discount)}</span>}
         </div>
       </div>
       <div className="mt-2 flex flex-wrap items-center gap-1.5 text-xs text-ink-soft">

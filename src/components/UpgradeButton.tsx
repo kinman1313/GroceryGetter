@@ -28,11 +28,11 @@ export function UpgradeButton({ className, label = "Upgrade to Pro · $5/mo", si
 export function UpgradeGate({ feature, children }: { feature: string; children?: React.ReactNode }) {
   return (
     <div className="card overflow-hidden">
-      <div className="bg-gradient-to-br from-leaf-900 to-leaf-700 p-8 text-white">
-        <div className="inline-flex items-center gap-2 rounded-full bg-white/15 px-3 py-1 text-xs font-semibold"><Sparkles className="h-3.5 w-3.5" />Pro feature</div>
+      <div className="bg-gradient-to-br from-banner to-banner-2 p-8 text-on-banner">
+        <div className="inline-flex items-center gap-2 rounded-full bg-on-banner/15 px-3 py-1 text-xs font-semibold"><Sparkles className="h-3.5 w-3.5" />Pro feature</div>
         <h2 className="mt-4 text-2xl font-bold">{feature}</h2>
-        <p className="mt-2 max-w-xl text-sm text-white/80">Pro turns this week&apos;s circulars into a 7-day menu that hits your macros and budget, then hands you an aisle-by-aisle list for each store. Most households save far more than $5 on the first trip.</p>
-        <div className="mt-6"><UpgradeButton className="bg-white text-leaf-900 hover:bg-leaf-50" /></div>
+        <p className="mt-2 max-w-xl text-sm text-on-banner/80">Pro turns this week&apos;s circulars into a 7-day menu that hits your macros and budget, then hands you an aisle-by-aisle list for each store. Most households save far more than $5 on the first trip.</p>
+        <div className="mt-6"><UpgradeButton className="bg-on-banner text-banner hover:bg-on-banner hover:opacity-90" /></div>
       </div>
       {children && <div className="p-6">{children}</div>}
     </div>

@@ -50,7 +50,26 @@ describe("recipe library", () => {
   it("gives a kid-friendly household a real choice of weeknight dinners", () => {
     const c = { days: 7, mealsPerDay: 3, householdSize: 4, budgetCents: 16000, dietTags: ["kid_friendly"], allergens: [], dislikes: [], maxStores: 2, maxPrepMinutes: 45, radiusMiles: 5, zip: "60614", macroTargets: null } as never;
     const catalog = staticCatalog();
-    const eligible = staticRecipes().filter((r) => r.mealType === "dinner" && recipeAllowed(r, c, catalog, new Set()));
+    const eligible = staticRecipes().filter((r) => r.mealType === "dinner" && recipeAllowed(r, c, catalog, new Set(), 2));
     expect(eligible.length).toBeGreaterThanOrEqual(25);
+  });
+
+  it("has a deep lunch and dinner bench, with steaks, roasts and braises for the weekend", () => {
+    const by = (m: string) => RECIPES.filter((r) => r.mealType === m);
+    expect(by("lunch").length).toBeGreaterThanOrEqual(50);
+    expect(by("dinner").length).toBeGreaterThanOrEqual(110);
+    const specials = by("dinner").filter((r) => r.tags.includes("special"));
+    expect(specials.length).toBeGreaterThanOrEqual(25);
+    for (const id of ["ribeye_garlic_butter", "filet_mushroom_sauce", "prime_rib_roast", "classic_roast_beef", "roast_leg_of_lamb", "braised_short_ribs", "beef_bourguignon", "surf_and_turf"]) expect(specials.some((r) => r.id === id), id).toBe(true);
+    // A good share of the specials fit a weeknight too (pan steaks, chops); the rest wait for the weekend.
+    expect(specials.filter((r) => r.prepMinutes + r.cookMinutes <= 45).length).toBeGreaterThanOrEqual(8);
+  });
+
+  it("treats lamb as red meat, never vegetarian", () => {
+    expect(CATALOG_BY_ID.lamb.tags).toEqual(expect.arrayContaining(["protein", "red_meat"]));
+    for (const id of ["roast_leg_of_lamb", "lamb_chops_rosemary", "lamb_kofta_rice", "lamb_shepherds_pie"]) {
+      expect(tagsOf(id)).not.toContain("vegetarian");
+      expect(tagsOf(id)).not.toContain("pescatarian");
+    }
   });
 });

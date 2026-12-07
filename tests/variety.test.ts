@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { solvePlan, repeatLimit, proteinFamily, varietyPenaltyCents, leftoverNightDay, describePlan } from "@/lib/planner/solver";
+import { solvePlan, repeatLimit, proteinFamily, varietyPenaltyCents, leftoverNightDay, describePlan, activeMinutes, recipeAllowed, slotMinuteLimit, isWeekendDay, WEEKEND_DINNER_MAX_MINUTES } from "@/lib/planner/solver";
 import { applyAiSwaps } from "@/lib/planner/ai";
 import type { PlanConstraints } from "@/db/schema";
 import { staticCatalog, staticRecipes, demoMarket } from "./helpers";
@@ -32,7 +32,7 @@ describe("repeatLimit", () => {
 
 describe("proteinFamily", () => {
   it("classifies every recipe into a known family", () => {
-    const known = new Set(["seafood", "poultry", "beef", "pork", "egg", "dairy", "plant", "other", "none"]);
+    const known = new Set(["seafood", "poultry", "beef", "pork", "lamb", "egg", "dairy", "plant", "other", "none"]);
     for (const r of recipes) expect(known.has(proteinFamily(r, catalog))).toBe(true);
   });
   it("finds poultry and seafood mains in the library", () => {
@@ -139,8 +139,10 @@ describe("leftovers night", () => {
     expect(distinct(r.slots, "dinner")).toBe(6);
   });
   it("buys less food than a full week", () => {
-    const full = solve();
-    const off = solve({ leftoverNight: true });
+    // Hold calories low so bigger plates don't spend the saved money back.
+    const lean = { macroTargets: { calories: 1500, proteinG: 90, carbsG: 170, fatG: 50 } };
+    const full = solve(lean);
+    const off = solve({ ...lean, leftoverNight: true });
     expect(off.weeklyCents).toBeLessThan(full.weeklyCents);
   });
   it("still counts leftovers night toward the day's food when averaging macros", () => {
@@ -162,5 +164,49 @@ describe("leftovers night", () => {
     const d = describePlan(solve({ leftoverNight: true }), c);
     expect(d.explanation).toMatch(/leftovers night/);
     expect(d.tips.join(" ")).toMatch(/leftovers night/);
+  });
+});
+
+describe("weekend specials", () => {
+  const isSpecial = (r: { dietTags: string[] }) => r.dietTags.includes("special");
+  for (const [name, over] of [["4 people, $120", {}], ["2 people, $130", { householdSize: 2, budgetCents: 13000 }], ["4 people, $200", { budgetCents: 20000 }]] as [string, Partial<PlanConstraints>][]) {
+    it(`puts a steak, roast or braise on a weekend dinner (${name})`, () => {
+      for (const seed of [1, 7, 42]) {
+        const r = solve(over, { seed });
+        expect(r.slots.some((s) => s.mealType === "dinner" && isWeekendDay(s.dayIndex) && isSpecial(s.recipe)), `seed ${seed}`).toBe(true);
+        const tips = describePlan(r, { ...base, ...over }).tips;
+        expect(tips.some((t) => /special/.test(t))).toBe(true);
+      }
+    });
+  }
+  it("keeps weekday dinners and every lunch inside the household's time limit", () => {
+    for (const seed of [1, 7, 42]) {
+      for (const s of solve({}, { seed }).slots) {
+        const limit = s.mealType === "dinner" && isWeekendDay(s.dayIndex) ? WEEKEND_DINNER_MAX_MINUTES : base.maxPrepMinutes;
+        expect(activeMinutes(s.recipe), `${s.dayIndex}:${s.mealType} ${s.recipe.id}`).toBeLessThanOrEqual(limit);
+      }
+    }
+  });
+  it("lets the household switch it off: every dinner fits the limit and no special is forced", () => {
+    for (const seed of [1, 7, 42]) {
+      const r = solve({ weekendSpecials: false }, { seed });
+      for (const s of r.slots) expect(activeMinutes(s.recipe), s.recipe.id).toBeLessThanOrEqual(base.maxPrepMinutes);
+    }
+  });
+  it("counts only hands-on time for slow-cooker recipes", () => {
+    const pulled = recipes.find((r) => r.id === "slow_cooker_pulled_pork")!;
+    expect(activeMinutes(pulled)).toBe(pulled.prepMinutes);
+    expect(recipeAllowed(pulled, { ...base, weekendSpecials: false }, catalog, new Set(), 2)).toBe(true);
+  });
+  it("stretches the time limit only for weekend dinners", () => {
+    expect(slotMinuteLimit(base, 0, "dinner")).toBe(WEEKEND_DINNER_MAX_MINUTES);
+    expect(slotMinuteLimit(base, 6, "dinner")).toBe(WEEKEND_DINNER_MAX_MINUTES);
+    expect(slotMinuteLimit(base, 3, "dinner")).toBe(45);
+    expect(slotMinuteLimit(base, 0, "lunch")).toBe(45);
+    expect(slotMinuteLimit({ ...base, weekendSpecials: false }, 0, "dinner")).toBe(45);
+    const roast = recipes.find((r) => r.id === "prime_rib_roast")!;
+    expect(recipeAllowed(roast, base, catalog, new Set(), 0)).toBe(true);
+    expect(recipeAllowed(roast, base, catalog, new Set(), 3)).toBe(false);
+    expect(recipeAllowed(roast, { ...base, weekendSpecials: false }, catalog, new Set())).toBe(false);
   });
 });

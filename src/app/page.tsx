@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { ArrowRight, Check, MapPin, Receipt, Sparkles, Users, Scale, RefreshCw } from "lucide-react";
 import { Brand, BrandMark } from "@/components/Brand";
+import { ThemeToggle } from "@/components/Theme";
 import { getViewer } from "@/lib/auth";
 
 export const dynamic = "force-dynamic";
@@ -19,6 +20,7 @@ export default async function Landing() {
       <header className="mx-auto flex max-w-6xl items-center justify-between px-4 py-5 sm:px-6">
         <Brand />
         <nav className="flex items-center gap-2 text-sm">
+          <ThemeToggle />
           <Link href="/pricing" className="btn-ghost">Pricing</Link>
           {v ? <Link href="/app" className="btn-primary">Open app<ArrowRight className="h-4 w-4" /></Link> : <><Link href="/login" className="btn-ghost">Sign in</Link><Link href="/signup" className="btn-primary">Start free</Link></>}
         </nav>
@@ -41,7 +43,7 @@ export default async function Landing() {
         <ReceiptDemo />
       </section>
 
-      <section className="border-y border-line bg-white">
+      <section className="border-y border-line bg-surface">
         <div className="mx-auto max-w-6xl px-4 py-16 sm:px-6">
           <h2 className="text-center text-2xl font-bold">How it works</h2>
           <div className="mt-10 grid gap-6 md:grid-cols-4">
@@ -64,10 +66,10 @@ export default async function Landing() {
       </section>
 
       <section className="mx-auto max-w-6xl px-4 pb-20 sm:px-6">
-        <div className="card flex flex-col items-center gap-4 bg-leaf-900 p-10 text-center text-white">
+        <div className="card banner flex flex-col items-center gap-4 p-10 text-center">
           <h2 className="text-2xl font-bold">Your first plan takes about a minute.</h2>
-          <p className="max-w-lg text-white/80">We&apos;ll scan the ads in your ZIP the moment you sign up. Deals and the shared list are free forever.</p>
-          <Link href={v ? "/app" : "/signup"} className="btn-primary btn-lg bg-white text-leaf-900 hover:bg-leaf-50">Get started<ArrowRight className="h-4 w-4" /></Link>
+          <p className="max-w-lg text-on-banner/80">We&apos;ll scan the ads in your ZIP the moment you sign up. Deals and the shared list are free forever.</p>
+          <Link href={v ? "/app" : "/signup"} className="btn-banner btn-lg">Get started<ArrowRight className="h-4 w-4" /></Link>
         </div>
       </section>
       <footer className="border-t border-line py-8 text-center text-xs text-ink-soft">© {new Date().getFullYear()} GroceryGetter · Prices come from retailers&apos; published weekly ads and can change in store. · <Link href="/pricing" className="underline">Pricing</Link></footer>

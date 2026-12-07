@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Save, CreditCard, KeyRound, Trash2, Store, MapPin, Dumbbell, Salad } from "lucide-react";
+import { Save, CreditCard, KeyRound, Trash2, Store, MapPin, Dumbbell, Salad, Palette } from "lucide-react";
 import type { Profile } from "@/db/schema";
 import { api, ApiError, fmtMoney } from "@/lib/client";
 import { Alert, Card, Spinner, Toggle, cn } from "./ui";
@@ -9,6 +9,7 @@ import { Stepper } from "./OnboardingWizard";
 import { UpgradeButton } from "./UpgradeButton";
 import { ProfileCard } from "./ProfileCard";
 import { LoyaltyWallet } from "./LoyaltyWallet";
+import { ThemePicker } from "./Theme";
 import type { LoyaltyCardView } from "@/lib/services/loyalty";
 import { DIET_OPTIONS, ALLERGEN_OPTIONS } from "@/data/recipes";
 import { suggestMacros } from "@/lib/nutrition";
@@ -38,6 +39,12 @@ export function SettingsPanel({ profile, user, billing, cards, loyaltyChains, kr
       {msg && <Alert tone={msg.tone}>{msg.text}</Alert>}
 
       <Card as="section">
+        <h2 id="appearance" className="flex items-center gap-2 font-bold"><Palette className="h-4 w-4 text-leaf-700" />Appearance</h2>
+        <p className="mt-1 text-sm text-ink-soft">Saved on this device, so your phone and laptop can each have their own.</p>
+        <div className="mt-4"><ThemePicker /></div>
+      </Card>
+
+      <Card as="section">
         <h2 className="flex items-center gap-2 font-bold"><MapPin className="h-4 w-4 text-leaf-700" />Location and household</h2>
         <div className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
           <div><label className="label">ZIP code</label><input className="input tracking-widest" inputMode="numeric" value={p.zip ?? ""} onChange={(e) => setP({ ...p, zip: e.target.value.replace(/\D/g, "").slice(0, 5) })} /></div>
@@ -48,8 +55,9 @@ export function SettingsPanel({ profile, user, billing, cards, loyaltyChains, kr
           <div><label className="label">Max stores per trip</label><div className="flex gap-1.5">{[1, 2, 3].map((m) => <button key={m} type="button" onClick={() => setP({ ...p, maxStores: m })} className={cn("chip", p.maxStores === m && "chip-on")}>{m}</button>)}</div></div>
           <div><label className="label">Max cook time: {p.maxPrepMinutes} min</label><input type="range" min={10} max={120} step={5} value={p.maxPrepMinutes} onChange={(e) => setP({ ...p, maxPrepMinutes: Number(e.target.value) })} className="mt-3 w-full accent-leaf-600" /></div>
           <div><label className="label">Leftovers night</label><div className="mt-2 flex items-center gap-2"><Toggle checked={p.leftoverNight} onChange={(v) => setP({ ...p, leftoverNight: v })} label="Leftovers night" /><span className="text-xs text-ink-soft">Skip one dinner a week and eat what&apos;s in the fridge</span></div></div>
+          <div><label className="label">Weekend specials</label><div className="mt-2 flex items-center gap-2"><Toggle checked={p.weekendSpecials} onChange={(v) => setP({ ...p, weekendSpecials: v })} label="Weekend specials" /><span className="text-xs text-ink-soft">Let weekend dinners run longer for a steak, roast or braise</span></div></div>
         </div>
-        <button className="btn-primary mt-4" disabled={busy === "loc"} onClick={() => save("loc", { zip: p.zip ?? undefined, radiusMiles: p.radiusMiles, householdSize: p.householdSize, mealsPerDay: p.mealsPerDay, weeklyBudgetCents: p.weeklyBudgetCents, maxStores: p.maxStores, maxPrepMinutes: p.maxPrepMinutes, leftoverNight: p.leftoverNight })}>{busy === "loc" ? <Spinner /> : <Save className="h-4 w-4" />}Save</button>
+        <button className="btn-primary mt-4" disabled={busy === "loc"} onClick={() => save("loc", { zip: p.zip ?? undefined, radiusMiles: p.radiusMiles, householdSize: p.householdSize, mealsPerDay: p.mealsPerDay, weeklyBudgetCents: p.weeklyBudgetCents, maxStores: p.maxStores, maxPrepMinutes: p.maxPrepMinutes, leftoverNight: p.leftoverNight, weekendSpecials: p.weekendSpecials })}>{busy === "loc" ? <Spinner /> : <Save className="h-4 w-4" />}Save</button>
       </Card>
 
       <Card as="section">

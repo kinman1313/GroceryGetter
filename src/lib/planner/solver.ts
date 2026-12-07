@@ -19,6 +19,13 @@ const VARIETY_RECENT_CENTS = 1200; // recipe was on last week's plan
 const CUISINE_SPREAD_CENTS = 60; // reward per distinct cuisine across the week's lunches and dinners
 const LOCAL_SEARCH_MIN_GAIN_CENTS = 75; // a swap must save this much to replace a pick: keeps creative picks that cost pennies more
 const CREATIVITY_JITTER = 0.35; // random spread in slot scoring, so regenerating gives a genuinely different week
+/** Weekend dinners (Saturday, Sunday) may take this long, so roasts, braises and ribs fit there. */
+export const WEEKEND_DINNER_MAX_MINUTES = 180;
+const WEEKEND_SPECIAL_BONUS = 0.4; // greedy nudge toward a "special" (steak, roast) on a weekend dinner
+const WEEKEND_SPECIAL_CREDIT_CENTS = 450; // once a week: what one weekend special is worth against the grocery bill
+const WEEKEND_SPECIAL_BUDGET_SHARE = 0.15; // and, while the week fits the budget, its cost up to this share of the budget counts as free
+/** What one weekend special is worth in the objective: a fixed credit plus its own cost, capped by the budget share. */
+export const weekendSpecialCreditCents = (specialCostCents: number, budgetCents: number) => WEEKEND_SPECIAL_CREDIT_CENTS + Math.min(specialCostCents, budgetCents * WEEKEND_SPECIAL_BUDGET_SHARE);
 
 /* ---------------------------------- portions -------------------------------- */
 /** Plans aim a little under the calorie target: close enough to matter, without forcing heavy food. */
@@ -78,7 +85,7 @@ export function mealTypesFor(mealsPerDay: number): string[] {
 }
 
 /* ---------------------------------- variety --------------------------------- */
-const PROTEIN_FAMILY_TAGS = ["seafood", "poultry", "beef", "pork"] as const;
+const PROTEIN_FAMILY_TAGS = ["seafood", "poultry", "beef", "pork", "lamb"] as const;
 
 /** The recipe's main protein family (poultry, beef, pork, seafood, egg, plant, none) from its heaviest protein ingredient. */
 export function proteinFamily(r: PlanRecipe, catalog: PlanCatalog): string {
@@ -153,9 +160,33 @@ export function varietyPenaltyCents(slots: PlannedSlot[], catalog: PlanCatalog, 
 const DIET_REQUIRES: Record<string, string> = { vegetarian: "vegetarian", vegan: "vegan", pescatarian: "pescatarian", gluten_free: "gluten_free", dairy_free: "dairy_free", high_protein: "high_protein", low_carb: "low_carb", kid_friendly: "kid_friendly" };
 const ALLERGEN_REQUIRES: Record<string, string> = { dairy: "dairy_free", egg: "egg_free", nuts: "nut_free", soy: "soy_free", fish: "fish_free", gluten: "gluten_free" };
 
-export function recipeAllowed(r: PlanRecipe, c: PlanInput["constraints"], catalog: PlanCatalog, exclude: Set<string>): boolean {
+/** Weeks start on Sunday, so day 0 and day 6 are the weekend. */
+export const isWeekendDay = (dayIndex: number) => dayIndex === 0 || dayIndex === 6;
+export const weekendSpecialsOn = (c: { weekendSpecials?: boolean }) => c.weekendSpecials !== false;
+
+/** Minutes a recipe ties you to the kitchen: a slow cooker only counts its hands-on prep. */
+export function activeMinutes(r: Pick<PlanRecipe, "prepMinutes" | "cookMinutes" | "dietTags">): number {
+  return r.dietTags.includes("slow_cooker") ? r.prepMinutes : r.prepMinutes + r.cookMinutes;
+}
+
+/** The time limit for one slot: the household's limit, stretched for weekend dinners when specials are on. */
+export function slotMinuteLimit(c: PlanInput["constraints"], dayIndex: number, mealType: string): number {
+  return mealType === "dinner" && weekendSpecialsOn(c) && isWeekendDay(dayIndex) ? Math.max(c.maxPrepMinutes, WEEKEND_DINNER_MAX_MINUTES) : c.maxPrepMinutes;
+}
+
+export const fitsSlotTime = (r: PlanRecipe, c: PlanInput["constraints"], dayIndex: number, mealType: string) => activeMinutes(r) <= slotMinuteLimit(c, dayIndex, mealType);
+
+/** A recipe that is a weekend-worthy treat: steaks, roasts, braises. */
+export const isSpecial = (r: Pick<PlanRecipe, "dietTags">) => r.dietTags.includes("special");
+
+/**
+ * Diet, allergen, dislike and time filters. Without a day, a recipe passes the time check if it fits any
+ * slot of the week (a long roast fits a weekend dinner); with a day, it must fit that slot.
+ */
+export function recipeAllowed(r: PlanRecipe, c: PlanInput["constraints"], catalog: PlanCatalog, exclude: Set<string>, dayIndex?: number): boolean {
   if (exclude.has(r.id)) return false;
-  if (r.prepMinutes + r.cookMinutes > c.maxPrepMinutes) return false;
+  const minutesLimit = dayIndex !== undefined ? slotMinuteLimit(c, dayIndex, r.mealType) : r.mealType === "dinner" && weekendSpecialsOn(c) && c.days >= 1 ? Math.max(c.maxPrepMinutes, WEEKEND_DINNER_MAX_MINUTES) : c.maxPrepMinutes;
+  if (activeMinutes(r) > minutesLimit) return false;
   for (const d of c.dietTags) {
     const need = DIET_REQUIRES[d];
     if (need && need !== "high_protein" && need !== "low_carb" && !r.dietTags.includes(need)) return false;
@@ -218,7 +249,7 @@ export function evaluateRecipe(r: PlanRecipe, catalog: PlanCatalog, prices: Pric
 }
 
 /* ---------------------------------- scoring --------------------------------- */
-type Ctx = { budgetPerServing: number; targetPerMeal: Record<string, MacroTargets>; macroTargets: MacroTargets; mealGoals: Record<string, number> };
+type Ctx = { budgetCents: number; people: number; budgetPerServing: number; targetPerMeal: Record<string, MacroTargets>; macroTargets: MacroTargets; mealGoals: Record<string, number> };
 
 /**
  * How far macros miss the targets. Calories inside the comfort band (a bit under to slightly over)
@@ -232,7 +263,7 @@ export function macroPenalty(m: MacroTargets, t: MacroTargets): number {
   return cal * 0.6 + prot * 0.8;
 }
 
-type SlotVariety = { uses: number; limit: number; recent: boolean; proteinStreak: boolean; proteinUses: number; cuisineStreak: boolean; newCuisine: boolean };
+type SlotVariety = { uses: number; limit: number; recent: boolean; proteinStreak: boolean; proteinUses: number; cuisineStreak: boolean; newCuisine: boolean; weekendSpecial?: boolean };
 
 function slotScore(e: RecipeEval, mealType: string, ctx: Ctx, v: SlotVariety, rand: () => number): number {
   // Judge each recipe at the portion it would be served at, so a light, cheap recipe pays for the extra food it needs.
@@ -241,7 +272,9 @@ function slotScore(e: RecipeEval, mealType: string, ctx: Ctx, v: SlotVariety, ra
   const macro = macroPenalty(scaleMacros(e.macrosPerServing, portion), ctx.targetPerMeal[mealType] ?? ctx.macroTargets);
   const repeat = v.uses >= v.limit ? 99 : v.uses * (MAIN_MEALS.has(mealType) ? 1.2 : 0.2);
   const variety = (v.recent ? 1.5 : 0) + (v.proteinStreak ? 0.3 : 0) + Math.max(0, v.proteinUses - 2) * 0.15 + (v.cuisineStreak ? 0.15 : 0) - (v.newCuisine ? 0.12 : 0);
-  return -costTerm * 1.0 + e.dealShare * 0.9 - macro * 0.35 + e.sponsorBoost - repeat - variety + (rand() - 0.5) * CREATIVITY_JITTER;
+  // A weekend special earns the same credit the plan objective gives it, per serving, plus a nudge.
+  const special = v.weekendSpecial ? WEEKEND_SPECIAL_BONUS + weekendSpecialCreditCents(e.costCentsPerServing * portion * ctx.people, ctx.budgetCents) / ctx.people / Math.max(50, ctx.budgetPerServing) : 0;
+  return -costTerm * 1.0 + e.dealShare * 0.9 - macro * 0.35 + e.sponsorBoost - repeat - variety + special + (rand() - 0.5) * CREATIVITY_JITTER;
 }
 
 function mulberry32(seed: number) {
@@ -264,7 +297,7 @@ export function solvePlan(input: PlanInput): PlanResult {
   const leftoverDay = leftoverNightDay(c);
   const totalServings = (c.days * meals.length - (leftoverDay >= 0 ? 1 : 0)) * people;
   const mealGoals = mealCalorieGoals(c.mealsPerDay, macroTargets);
-  const ctx: Ctx = { budgetPerServing: c.budgetCents / totalServings, targetPerMeal, macroTargets, mealGoals };
+  const ctx: Ctx = { budgetCents: c.budgetCents, people, budgetPerServing: c.budgetCents / totalServings, targetPerMeal, macroTargets, mealGoals };
   // Recipes are chosen at normal plates; portions are enlarged afterwards, within budget (see below).
   const slotFor = (dayIndex: number, mealType: string, e: RecipeEval, portion = 1) => toSlot(dayIndex, mealType, e, people, portion);
 
@@ -296,7 +329,11 @@ export function solvePlan(input: PlanInput): PlanResult {
       for (const m of meals) {
         const key = `${day}:${m}`;
         if (day === leftoverDay && m === "dinner") continue; // leftovers night: nothing to plan or buy
-        const pool = byMeal[m];
+        // Long recipes only where the slot allows them (weekend dinners); a pinned recipe always stays.
+        const fitting = byMeal[m].filter((e) => pinned.get(key) === e.recipe.id || fitsSlotTime(e.recipe, c, day, m));
+        const pool = fitting.length ? fitting : byMeal[m];
+        const weekendDinner = m === "dinner" && weekendSpecialsOn(c) && isWeekendDay(day);
+        const specialsSoFar = slots.some((s) => s.mealType === "dinner" && isSpecial(s.recipe));
         const dinnerCuisines = m === "dinner" ? slots.filter((s) => s.mealType === "dinner" && s.dayIndex >= day - 2).map((s) => s.recipe.cuisine) : [];
         const mainCuisines = new Set(slots.filter((s) => MAIN_MEALS.has(s.mealType)).map((s) => s.recipe.cuisine));
         const scored = pool.map((e) => {
@@ -311,6 +348,7 @@ export function solvePlan(input: PlanInput): PlanResult {
             proteinUses: main ? familyUses.get(f) ?? 0 : 0,
             cuisineStreak: dinnerCuisines.length >= 2 && dinnerCuisines.every((cu) => cu === e.recipe.cuisine),
             newCuisine: MAIN_MEALS.has(m) && !mainCuisines.has(e.recipe.cuisine),
+            weekendSpecial: weekendDinner && !specialsSoFar && isSpecial(e.recipe),
           };
           return { e, s: slotScore(e, m, ctx, v, rand) };
         }).sort((a, b) => b.s - a.s);
@@ -336,6 +374,7 @@ export function solvePlan(input: PlanInput): PlanResult {
           const count = slots.filter((s) => s.recipe.id === altId).length;
           if (count >= limits[slots[i].mealType]) continue;
           const alt = evals.get(altId)!;
+          if (!fitsSlotTime(alt.recipe, c, slots[i].dayIndex, slots[i].mealType)) continue;
           const trial = slots.slice();
           trial[i] = slotFor(slots[i].dayIndex, slots[i].mealType, alt);
           const res = assemble(trial, subset, prices, input, candidatesBySlot, ctx, recent);
@@ -352,7 +391,7 @@ export function solvePlan(input: PlanInput): PlanResult {
     const finalCandidates: Record<string, string[]> = {};
     for (const s of slots) {
       const key = `${s.dayIndex}:${s.mealType}`;
-      const ok = (id: string) => id !== s.recipe.id && (finalUses.get(id) ?? 0) < limits[s.mealType];
+      const ok = (id: string) => id !== s.recipe.id && (finalUses.get(id) ?? 0) < limits[s.mealType] && fitsSlotTime(evals.get(id)!.recipe, c, s.dayIndex, s.mealType);
       const byCost = byMeal[s.mealType].slice().sort((a, b) => a.costCentsPerServing - b.costCentsPerServing).map((e) => e.recipe.id);
       finalCandidates[key] = [...new Set([s.recipe.id, ...(candidatesBySlot[key] ?? []).filter(ok), ...byCost.filter(ok)])].slice(0, CANDIDATES_PER_SLOT);
     }
@@ -406,7 +445,10 @@ function assemble(slots: PlannedSlot[], stores: PlanStore[], prices: PriceIndex,
   const dealLines = list.filter((l) => !l.fromPantry);
   const dealCoveragePct = dealLines.length ? dealLines.filter((l) => l.dealId).reduce((s, l) => s + l.estPriceCents, 0) / Math.max(1, totalCents) : 0;
   const cuisines = new Set(slots.filter((s) => MAIN_MEALS.has(s.mealType)).map((s) => s.recipe.cuisine)).size;
-  const objective = weekCost + travelCents + over * 2.5 + macroPen * 4000 - dealCoveragePct * 1500 + varietyPenaltyCents(slots, input.catalog, recent) - cuisines * CUISINE_SPREAD_CENTS;
+  // One weekend special (a steak or a roast) is worth a few dollars of the bill; the budget still wins.
+  const specials = weekendSpecialsOn(c) ? slots.filter((s) => s.mealType === "dinner" && isWeekendDay(s.dayIndex) && isSpecial(s.recipe)) : [];
+  const special = !specials.length ? 0 : over > 0 ? WEEKEND_SPECIAL_CREDIT_CENTS : weekendSpecialCreditCents(Math.max(...specials.map((s) => s.costCents)), c.budgetCents);
+  const objective = weekCost + travelCents + over * 2.5 + macroPen * 4000 - dealCoveragePct * 1500 + varietyPenaltyCents(slots, input.catalog, recent) - cuisines * CUISINE_SPREAD_CENTS - special;
   return {
     slots, list, stores, totalCents, retailCents, savingsCents, staplesCents, weeklyCents: Math.round(weekCost), savingsPct: retailCents > 0 ? savingsCents / retailCents : 0, dealCoveragePct,
     macrosPerPersonPerDay: roundMacros(perPersonDay), travelMiles: Math.round(travelMiles * 10) / 10, budgetCents: c.budgetCents, overBudget: over > 0,
@@ -428,6 +470,8 @@ export function describePlan(res: PlanResult, constraints: PlanInput["constraint
   const tips: string[] = [];
   const leftoverDay = leftoverNightDay(constraints);
   if (leftoverDay >= 0) tips.push("The last dinner of the week is leftovers night: nothing is planned or on the list for it, so eat up what's in the fridge.");
+  const weekendSpecial = res.slots.find((s) => s.mealType === "dinner" && isWeekendDay(s.dayIndex) && isSpecial(s.recipe));
+  if (weekendSpecial) tips.push(`${weekendSpecial.recipe.name} is this week's ${weekendSpecial.dayIndex === 0 ? "Sunday" : "Saturday"} special${activeMinutes(weekendSpecial.recipe) > constraints.maxPrepMinutes ? `; it takes about ${Math.round(activeMinutes(weekendSpecial.recipe) / 15) * 15} minutes, so start it early` : ""}.`);
   const loyalty = res.list.filter((l) => /needs .*card|needs .*program|needs .*rewards|needs .*club|needs loyalty/i.test(l.detail));
   if (loyalty.length) tips.push(`${loyalty.length} item${loyalty.length > 1 ? "s" : ""} require a store loyalty card; sign up free at the service desk or in the store app before checkout.`);
   const coupons = res.list.filter((l) => /digital coupon/i.test(l.detail));

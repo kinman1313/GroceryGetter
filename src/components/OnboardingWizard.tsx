@@ -66,7 +66,7 @@ export function OnboardingWizard({ profile, quickPicks }: { profile: Profile; qu
     <div className="card overflow-hidden">
       <ol className="flex border-b border-line bg-paper-2/60 text-xs">
         {STEPS.map((s, i) => { const Icon = icons[i]; return (
-          <li key={s} className={cn("flex flex-1 items-center justify-center gap-1.5 px-2 py-3 font-semibold", i === step ? "bg-white text-leaf-700" : i < step ? "text-leaf-700/70" : "text-ink-soft/60")}>
+          <li key={s} className={cn("flex flex-1 items-center justify-center gap-1.5 px-2 py-3 font-semibold", i === step ? "bg-surface text-leaf-700" : i < step ? "text-leaf-700/70" : "text-ink-soft/60")}>
             {i < step ? <Check className="h-3.5 w-3.5" /> : <Icon className="h-3.5 w-3.5" />}<span className="hidden sm:inline">{s}</span>
           </li>); })}
       </ol>
@@ -143,7 +143,7 @@ export function OnboardingWizard({ profile, quickPicks }: { profile: Profile; qu
 
 export function Stepper({ value, onChange, min = 0, max = 99 }: { value: number; onChange: (v: number) => void; min?: number; max?: number }) {
   return (
-    <div className="inline-flex items-center rounded-xl border border-line bg-white">
+    <div className="inline-flex items-center rounded-xl border border-line bg-surface">
       <button type="button" className="px-3 py-2 text-lg" onClick={() => onChange(Math.max(min, value - 1))} aria-label="Decrease">−</button>
       <span className="min-w-[2.5rem] text-center text-lg font-bold tabular-nums">{value}</span>
       <button type="button" className="px-3 py-2 text-lg" onClick={() => onChange(Math.min(max, value + 1))} aria-label="Increase">+</button>

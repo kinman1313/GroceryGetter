@@ -19,11 +19,73 @@
   --color-citrus-600: #d98c00;
   --color-tomato-100: #fde2dc;
   --color-tomato-600: #c8402a;
+  /* Surfaces and contrast pairs, so themes never depend on hard-coded white */
+  --color-surface: #ffffff;
+  --color-surface-2: #fbfbf7;
+  --color-on-accent: #ffffff;
+  --color-banner: #0e3d20;
+  --color-banner-2: #176233;
+  --color-on-banner: #ffffff;
   --radius-xl: 1rem;
   --shadow-card: 0 1px 2px rgb(20 32 26 / 0.06), 0 8px 24px -12px rgb(20 32 26 / 0.18);
 }
 
 html { color-scheme: light; }
+
+/* Themes: chosen in Settings → Appearance, stored per device, applied before first paint (see ThemeScript). */
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --color-ink: #e6ece8;
+  --color-ink-soft: #9fb0a6;
+  --color-paper: #0e1411;
+  --color-paper-2: #1b251f;
+  --color-line: #2a362f;
+  --color-surface: #151d19;
+  --color-surface-2: #18211c;
+  --color-leaf-50: #12291b;
+  --color-leaf-100: #1c3d29;
+  --color-leaf-500: #45b06b;
+  --color-leaf-600: #278a4b;
+  --color-leaf-700: #4fb877;
+  --color-leaf-900: #b5e6c6;
+  --color-citrus-100: #3b2f12;
+  --color-citrus-400: #e8a93a;
+  --color-citrus-600: #f0bb55;
+  --color-tomato-100: #3e1c16;
+  --color-tomato-600: #e0654a;
+  --color-on-accent: #ffffff;
+  --color-banner: #0b2616;
+  --color-banner-2: #145130;
+  --color-on-banner: #f1f7f2;
+  --shadow-card: 0 1px 2px rgb(0 0 0 / 0.4), 0 8px 24px -12px rgb(0 0 0 / 0.65);
+}
+/* Emerald: the logo's palette. Deep emerald, cream type, gold actions, rust banners. */
+:root[data-theme="emerald"] {
+  color-scheme: dark;
+  --color-ink: #f3e7c6;
+  --color-ink-soft: #c9bd99;
+  --color-paper: #173526;
+  --color-paper-2: #21452f;
+  --color-line: #31593f;
+  --color-surface: #1c3d2c;
+  --color-surface-2: #20422f;
+  --color-leaf-50: #29482f;
+  --color-leaf-100: #3a5530;
+  --color-leaf-500: #e0b450;
+  --color-leaf-600: #d9a441;
+  --color-leaf-700: #f0c45c;
+  --color-leaf-900: #f6dc94;
+  --color-citrus-100: #4a3a1a;
+  --color-citrus-400: #f0b94a;
+  --color-citrus-600: #f2c25e;
+  --color-tomato-100: #4b2a1e;
+  --color-tomato-600: #dd7449;
+  --color-on-accent: #173526;
+  --color-banner: #af5430;
+  --color-banner-2: #8f4122;
+  --color-on-banner: #f8ecd0;
+  --shadow-card: 0 1px 2px rgb(0 0 0 / 0.3), 0 8px 24px -12px rgb(0 0 0 / 0.55);
+}
 body { @apply bg-paper text-ink antialiased; }
 * { @apply border-line; }
 
@@ -32,22 +94,24 @@ body { @apply bg-paper text-ink antialiased; }
 @utility badge { @apply inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-semibold; }
 
 @layer components {
-  .card { @apply rounded-2xl border border-line bg-white shadow-[var(--shadow-card)]; }
-  .btn-primary { @apply btn bg-leaf-600 text-white hover:bg-leaf-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-leaf-600; }
-  .btn-secondary { @apply btn border border-line bg-white text-ink hover:bg-paper-2; }
+  .card { @apply rounded-2xl border border-line bg-surface shadow-[var(--shadow-card)]; }
+  .btn-primary { @apply btn bg-leaf-600 text-on-accent hover:bg-leaf-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-leaf-600; }
+  .btn-secondary { @apply btn border border-line bg-surface text-ink hover:bg-paper-2; }
   .btn-ghost { @apply btn text-ink-soft hover:bg-paper-2 hover:text-ink; }
-  .btn-danger { @apply btn bg-tomato-600 text-white hover:brightness-95; }
+  .btn-danger { @apply btn bg-tomato-600 text-on-accent hover:brightness-95; }
   .btn-sm { @apply px-3 py-1.5 text-xs; }
   .btn-lg { @apply px-5 py-3 text-base; }
-  .input { @apply w-full rounded-xl border border-line bg-white px-3.5 py-2.5 text-sm text-ink placeholder:text-ink-soft/60 focus:border-leaf-500 focus:outline-none focus:ring-2 focus:ring-leaf-100; }
+  .input { @apply w-full rounded-xl border border-line bg-surface px-3.5 py-2.5 text-sm text-ink placeholder:text-ink-soft/60 focus:border-leaf-500 focus:outline-none focus:ring-2 focus:ring-leaf-100; }
   .label { @apply mb-1.5 block text-xs font-semibold uppercase tracking-wide text-ink-soft; }
   .badge-green { @apply badge bg-leaf-100 text-leaf-900; }
   .badge-amber { @apply badge bg-citrus-100 text-citrus-600; }
   .badge-red { @apply badge bg-tomato-100 text-tomato-600; }
   .badge-gray { @apply badge bg-paper-2 text-ink-soft; }
-  .chip { @apply inline-flex cursor-pointer items-center rounded-full border border-line bg-white px-3 py-1.5 text-xs font-medium text-ink-soft transition hover:border-leaf-500 hover:text-ink; }
+  .chip { @apply inline-flex cursor-pointer items-center rounded-full border border-line bg-surface px-3 py-1.5 text-xs font-medium text-ink-soft transition hover:border-leaf-500 hover:text-ink; }
+  .banner { @apply bg-banner text-on-banner; }
+  .btn-banner { @apply btn bg-on-banner text-banner hover:opacity-90; }
   .chip-on { @apply border-leaf-600 bg-leaf-50 text-leaf-900; }
-  .receipt { font-family: var(--font-mono); background: repeating-linear-gradient(0deg, #fff, #fff 28px, #fbfbf7 28px, #fbfbf7 29px); }
+  .receipt { font-family: var(--font-mono); background: repeating-linear-gradient(0deg, var(--color-surface), var(--color-surface) 28px, var(--color-surface-2) 28px, var(--color-surface-2) 29px); }
   .receipt-edge { -webkit-mask: radial-gradient(circle at 10px -4px, transparent 9px, #000 10px) -10px 0 / 20px 100%; mask: radial-gradient(circle at 10px -4px, transparent 9px, #000 10px) -10px 0 / 20px 100%; }
 }
 

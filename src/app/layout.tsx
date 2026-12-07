@@ -22,9 +22,13 @@ export const metadata: Metadata = {
 };
 export const viewport: Viewport = { themeColor: "#1f3426", width: "device-width", initialScale: 1 };
 
+/** Applies the saved theme (Settings → Appearance) before first paint so there is no flash. Mirrors src/lib/theme.ts. */
+const THEME_SCRIPT = `(function(){try{var c=localStorage.getItem("gg-theme");if(c!=="dark"&&c!=="emerald"&&c!=="system")c="light";if(c==="system")c=matchMedia("(prefers-color-scheme: dark)").matches?"dark":"light";document.documentElement.dataset.theme=c}catch(e){document.documentElement.dataset.theme="light"}})()`;
+
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="en" className={inter.variable}>
+    <html lang="en" className={inter.variable} data-theme="light" suppressHydrationWarning>
+      <head><script dangerouslySetInnerHTML={{ __html: THEME_SCRIPT }} /></head>
       <body className="min-h-dvh font-sans">
         {children}
         <Analytics />
