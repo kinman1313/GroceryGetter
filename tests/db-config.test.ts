@@ -21,6 +21,13 @@ describe("resolveDbConfig", () => {
     const c = resolveDbConfig({ DATABASE_URL: "postgres://x", TURSO_DATABASE_URL: "libsql://d.turso.io" });
     expect(c.url).toBe("libsql://d.turso.io");
   });
+  it("prefers the Turso URL over a file: DATABASE_URL copied from .env.example", () => {
+    const c = resolveDbConfig({ VERCEL: "1", DATABASE_URL: "file:./data/grocerygetter.db", TURSO_DATABASE_URL: "libsql://e.turso.io", TURSO_AUTH_TOKEN: "t5" });
+    expect(c).toMatchObject({ url: "libsql://e.turso.io", authToken: "t5", source: "TURSO_DATABASE_URL" });
+  });
+  it("keeps a local file: DATABASE_URL outside Vercel", () => {
+    expect(resolveDbConfig({ DATABASE_URL: "file:./data/e2e.db" }).url).toBe("file:./data/e2e.db");
+  });
   it("fails clearly on Vercel when nothing is configured", () => {
     expect(() => resolveDbConfig({ VERCEL: "1" })).toThrow(/No database configured/);
   });

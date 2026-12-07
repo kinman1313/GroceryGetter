@@ -12,26 +12,31 @@ const LOCAL_DEFAULT = "file:./data/grocerygetter.db";
 const URL_KEYS = ["DATABASE_URL", "TURSO_DATABASE_URL", "TURSO_URL", "LIBSQL_URL", "LIBSQL_DATABASE_URL"];
 const TOKEN_KEYS = ["TURSO_AUTH_TOKEN", "DATABASE_AUTH_TOKEN", "TURSO_DATABASE_AUTH_TOKEN", "LIBSQL_AUTH_TOKEN"];
 
-const isLibsql = (v: string) => /^(libsql|https?|wss?):\/\//i.test(v) || v.startsWith("file:");
+const isRemote = (v: string) => /^(libsql|https?|wss?):\/\//i.test(v);
+const isFile = (v: string) => v.startsWith("file:");
 const clean = (v: string | undefined) => (v ?? "").trim().replace(/^["']|["']$/g, "");
+const PREFIXED_URL = /(TURSO|LIBSQL)[A-Z_]*_URL$/;
 
 export function resolveDbConfig(e: Record<string, string | undefined> = process.env): DbConfig {
+  // Candidate URL keys in priority order: documented names, then prefixed integration names.
+  const keys = [...URL_KEYS, ...Object.keys(e).filter((k) => PREFIXED_URL.test(k) && !URL_KEYS.includes(k)).sort()];
   let url = "";
   let source = "";
-  for (const k of URL_KEYS) {
+  // A remote libSQL/Turso URL always wins over a local file path (e.g. a DATABASE_URL copied from .env.example).
+  for (const k of keys) {
     const v = clean(e[k]);
-    if (v && isLibsql(v)) { url = v; source = k; break; }
+    if (v && isRemote(v)) { url = v; source = k; break; }
   }
-  // Prefixed integration variables, e.g. STORAGE_TURSO_DATABASE_URL.
+  let fileSource = "";
   if (!url) {
-    for (const [k, raw] of Object.entries(e)) {
-      const v = clean(raw);
-      if (/(TURSO|LIBSQL)[A-Z_]*_URL$/.test(k) && v && isLibsql(v)) { url = v; source = k; break; }
+    for (const k of keys) {
+      const v = clean(e[k]);
+      if (v && isFile(v)) { url = v; source = k; fileSource = k; break; }
     }
   }
 
   let authToken = "";
-  const prefix = source && !URL_KEYS.includes(source) ? source.replace(/(TURSO|LIBSQL)[A-Z_]*_URL$/, "") : "";
+  const prefix = source && !URL_KEYS.includes(source) ? source.replace(PREFIXED_URL, "") : "";
   const tokenKeys = [...(prefix ? TOKEN_KEYS.map((t) => prefix + t) : []), ...TOKEN_KEYS];
   for (const k of tokenKeys) {
     const v = clean(e[k]);
@@ -52,8 +57,10 @@ export function resolveDbConfig(e: Record<string, string | undefined> = process.
     }
     return { url: LOCAL_DEFAULT, authToken: undefined, source: "default" };
   }
-  if (url.startsWith("file:") && e.VERCEL) {
-    throw new Error(`${source} points at a local SQLite file, which Vercel cannot write. Use a Turso libsql:// URL.`);
+  if (fileSource && e.VERCEL) {
+    throw new Error(
+      `${fileSource} points at a local SQLite file, which Vercel cannot write. Set it to your Turso libsql:// URL (or connect Turso in the Storage tab) and redeploy.`,
+    );
   }
   return { url, authToken: authToken || undefined, source };
 }
