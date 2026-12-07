@@ -8,7 +8,7 @@ import { api, ApiError, fmtMoney, timeAgo } from "@/lib/client";
 import { Alert, Card, Spinner, Stat, Toggle, cn } from "./ui";
 
 type Overview = Awaited<ReturnType<typeof adminOverview>>;
-type Props = { overview: Overview; sponsorships: Sponsorship[]; products: { id: string; name: string }[]; config: { ai: boolean; stripe: boolean; kroger: boolean; instacart: boolean; mode: string; db: string } };
+type Props = { overview: Overview; sponsorships: Sponsorship[]; products: { id: string; name: string }[]; config: { ai: boolean; stripe: boolean; billing: "stripe" | "sandbox" | "off"; kroger: boolean; instacart: boolean; mode: string; db: string } };
 
 export function AdminConsole({ overview: o, sponsorships: initialSponsors, products, config }: Props) {
   const router = useRouter();
@@ -36,7 +36,7 @@ export function AdminConsole({ overview: o, sponsorships: initialSponsors, produ
       </div>
       <Card>
         <h2 className="font-bold">Configuration</h2>
-        <div className="mt-2 flex flex-wrap gap-2 text-xs">{Object.entries({ "Deal source": config.mode, Database: config.db, "AI planner": config.ai ? "on" : "off (deterministic)", Stripe: config.stripe ? "live" : "sandbox", Kroger: config.kroger ? "on" : "off", "Instacart API": config.instacart ? "on" : "link fallback" }).map(([k, v]) => <span key={k} className="chip"><b>{k}:</b>&nbsp;{v}</span>)}</div>
+        <div className="mt-2 flex flex-wrap gap-2 text-xs">{Object.entries({ "Deal source": config.mode, Database: config.db, "AI planner": config.ai ? "on" : "off (deterministic)", Billing: config.billing === "stripe" ? "Stripe" : config.billing === "sandbox" ? "sandbox (free upgrades)" : "off (no Stripe keys)", Kroger: config.kroger ? "on" : "off", "Instacart API": config.instacart ? "on" : "link fallback" }).map(([k, v]) => <span key={k} className="chip"><b>{k}:</b>&nbsp;{v}</span>)}</div>
         <div className="mt-3 text-xs text-ink-soft">Funnel (7d): {Object.entries(o.funnel).sort((a, b) => b[1] - a[1]).map(([k, v]) => `${k} ${v}`).join(" · ") || "no events yet"}</div>
       </Card>
 

@@ -41,7 +41,9 @@ export async function getViewer(): Promise<Viewer | null> {
   if (user.householdId) [household] = await db.select().from(schema.households).where(eq(schema.households.id, user.householdId)).limit(1);
   if (!profile || !household) return null;
   // Expired paid periods fall back to free (webhook lag / sandbox).
-  const isPro = user.plan === "pro" && (user.planCancelAt == null || user.planCancelAt > Date.now()) && (user.planRenewsAt == null || user.planRenewsAt + 3 * 86400000 > Date.now() || user.planSource !== "stripe");
+  // Sandbox (unpaid) Pro only counts where sandbox billing is allowed, never on the live site.
+  const sandboxOk = user.planSource !== "sandbox" || env.billingSandboxAllowed;
+  const isPro = sandboxOk && user.plan === "pro" && (user.planCancelAt == null || user.planCancelAt > Date.now()) && (user.planRenewsAt == null || user.planRenewsAt + 3 * 86400000 > Date.now() || user.planSource !== "stripe");
   void db.update(schema.users).set({ lastSeenAt: Date.now() }).where(eq(schema.users.id, user.id)).catch(() => {});
   return { user, profile, household, isPro: isPro || user.role === "admin", isAdmin: user.role === "admin" };
 }

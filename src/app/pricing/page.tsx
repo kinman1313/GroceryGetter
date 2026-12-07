@@ -12,7 +12,8 @@ const FREE = ["Every grocery deal within your radius, refreshed weekly", "True u
 
 export default async function Pricing() {
   const v = await getViewer();
-  const sandbox = billingMode() === "sandbox";
+  const mode = billingMode();
+  const sandbox = mode === "sandbox";
   return (
     <main className="mx-auto max-w-5xl px-4 py-8 sm:px-6">
       <div className="flex items-center justify-between"><Brand /><Link href={v ? "/app" : "/login"} className="btn-ghost">{v ? "Open app" : "Sign in"}</Link></div>
@@ -33,7 +34,7 @@ export default async function Pricing() {
           <div className="mt-2 flex items-baseline gap-1"><span className="text-4xl font-bold">$5</span><span className="text-ink-soft">/ month</span></div>
           <p className="mt-1 text-xs text-ink-soft">Cancel any time. Everything in Free, plus:</p>
           <ul className="mt-6 space-y-2.5 text-sm">{PRO_FEATURES.map((f) => <li key={f} className="flex gap-2"><Check className="mt-0.5 h-4 w-4 shrink-0 text-leaf-600" />{f}</li>)}</ul>
-          <div className="mt-8">{v?.isPro ? <Link href="/app/plan" className="btn-primary w-full">You&apos;re on Pro · open your plan</Link> : <UpgradeButton className="w-full" signedIn={Boolean(v)} label={v ? "Upgrade to Pro · $5/mo" : "Sign up and go Pro"} />}</div>
+          <div className="mt-8">{v?.isPro ? <Link href="/app/plan" className="btn-primary w-full">You&apos;re on Pro · open your plan</Link> : mode === "off" ? <button className="btn-primary w-full" disabled>Pro is coming soon</button> : <UpgradeButton className="w-full" signedIn={Boolean(v)} label={v ? "Upgrade to Pro · $5/mo" : "Sign up and go Pro"} />}</div>
           {sandbox && <p className="mt-3 text-center text-xs text-ink-soft">Billing is in sandbox mode on this deployment: upgrading is instant and free.</p>}
         </div>
       </div>
