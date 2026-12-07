@@ -49,7 +49,7 @@ export function AdminConsole({ overview: o, sponsorships: initialSponsors, produ
             {["flipp", "kroger", "demo"].map((s) => <button type="button" key={s} className={cn("chip", sources.includes(s) && "chip-on")} onClick={() => setSources(sources.includes(s) ? sources.filter((x) => x !== s) : [...sources, s])}>{s}</button>)}
             <button className="btn-primary" disabled={busy === "ingest" || zip.length !== 5}>{busy === "ingest" ? <Spinner /> : <Play className="h-4 w-4" />}Run</button>
           </form>
-          {log && <pre className="mt-3 max-h-64 overflow-auto rounded-xl bg-ink p-3 text-[11px] leading-relaxed text-white/90">{log.join("\n")}</pre>}
+          {log && <pre className="mt-3 max-h-64 overflow-auto rounded-xl bg-[#0b120e] p-3 text-[11px] leading-relaxed text-[#dfe7e2]">{log.join("\n")}</pre>}
           <h3 className="mt-5 text-sm font-bold">Recent runs</h3>
           <ul className="mt-2 max-h-56 divide-y divide-line overflow-auto text-xs">{o.runs.map((r) => <li key={r.id} className="flex justify-between gap-2 py-1.5"><span>{r.zip} · {r.trigger} · <span className={cn(r.status === "success" ? "text-leaf-700" : r.status === "running" ? "text-citrus-600" : "text-tomato-600")}>{r.status}</span></span><span className="text-ink-soft">{r.circularsSeen} circ · {r.dealsUpserted} deals · {timeAgo(r.startedAt)}</span></li>)}</ul>
           <h3 className="mt-5 text-sm font-bold">Live ZIPs</h3>

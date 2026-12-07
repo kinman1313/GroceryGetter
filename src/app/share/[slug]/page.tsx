@@ -48,10 +48,10 @@ export default async function SharePage({ params, searchParams }: { params: Prom
       </article>
       <ShareActions slug={slug} headline={view.headline} mine={mine} tripId={trip.id} />
       {!viewer && (
-        <div className="card mt-8 bg-leaf-900 p-6 text-center text-white">
+        <div className="card banner mt-8 p-6 text-center">
           <div className="text-lg font-bold">Want the same list for your ZIP?</div>
-          <p className="mt-1 text-sm text-white/80">GroceryGetter reads every grocery ad within 5 miles and builds a week of meals from what&apos;s actually cheap. Free to start.</p>
-          <Link href={`/signup?ref=${slug}`} className="btn-primary mt-4 bg-white text-leaf-900 hover:bg-leaf-50">Get my deals</Link>
+          <p className="mt-1 text-sm text-on-banner/80">GroceryGetter reads every grocery ad within 5 miles and builds a week of meals from what&apos;s actually cheap. Free to start.</p>
+          <Link href={`/signup?ref=${slug}`} className="btn-banner mt-4">Get my deals</Link>
         </div>
       )}
     </main>

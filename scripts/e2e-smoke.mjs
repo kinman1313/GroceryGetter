@@ -141,6 +141,32 @@ async function main() {
     await step("cart handoff links", async () => { for (const p of ["instacart", "walmart"]) { const r = await api(`/api/cart/${p}`, { method: "POST", data: { listId } }); if (r.status !== 200 || !r.body.url) throw new Error(`${p}: ${JSON.stringify(r)}`); } });
     await step("household invite + rename", async () => { await page.goto(`${base}/app/household`); await page.getByText("Invite someone").waitFor(); const r = await api("/api/household/rename", { method: "POST", data: { name: "Smoke House" } }); if (r.status !== 200) throw new Error(JSON.stringify(r)); });
     await step("settings saves", async () => { const r = await api("/api/profile", { method: "PUT", data: { weeklyBudgetCents: 9000 } }); if (r.body.profile.weeklyBudgetCents !== 9000) throw new Error("profile not saved"); await page.goto(`${base}/app/settings`); await page.getByText("Stores near you").waitFor(); });
+    await step("themes: pick in settings, persists, header toggle cycles", async () => {
+      const theme = () => page.evaluate(() => document.documentElement.dataset.theme);
+      await page.goto(`${base}/app/settings`);
+      await page.locator('[data-theme-choice="dark"]').click();
+      if ((await theme()) !== "dark") throw new Error("dark not applied");
+      await page.reload();
+      if ((await theme()) !== "dark") throw new Error("dark did not persist across reload");
+      if ((await page.locator('[data-theme-choice="dark"]').getAttribute("aria-checked")) !== "true") throw new Error("picker does not show dark");
+      // Dark really changes the page: body background is no longer the light cream.
+      const bg = await page.evaluate(() => getComputedStyle(document.body).backgroundColor);
+      if (bg === "rgb(250, 248, 242)") throw new Error("dark theme did not change colors");
+      await page.locator('[data-testid="theme-toggle"]:visible').first().click();
+      if ((await theme()) !== "emerald") throw new Error(`toggle went to ${await theme()}, expected emerald`);
+      if (process.env.E2E_SHOTS) {
+        for (const t of ["light", "dark", "emerald"]) {
+          await page.evaluate((v) => { localStorage.setItem("gg-theme", v); }, t);
+          for (const [name, path] of [["settings", "/app/settings"], ["plan", "/app/plan"], ["list", "/app/list"], ["deals", "/app/deals"], ["landing", "/"]]) {
+            await page.goto(`${base}${path}`); await page.waitForLoadState("networkidle");
+            await page.screenshot({ path: `${process.env.E2E_SHOTS}/theme-${t}-${name}.png` });
+          }
+        }
+      }
+      await page.evaluate(() => { localStorage.setItem("gg-theme", "light"); });
+      await page.reload();
+      if ((await theme()) !== "light") throw new Error("could not switch back to light");
+    });
     await step("profile: rename + photo upload", async () => {
       await page.goto(`${base}/app/settings`);
       await page.locator("#profile-name").fill("Kevin  Tester ");

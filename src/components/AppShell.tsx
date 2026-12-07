@@ -4,6 +4,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { LayoutDashboard, Tag, CalendarDays, ListChecks, Package, Users, Settings, Shield, LogOut, Sparkles } from "lucide-react";
 import { Brand } from "./Brand";
 import { Avatar, cn } from "./ui";
+import { ThemeToggle } from "./Theme";
 import { api } from "@/lib/client";
 
 const NAV = [
@@ -23,8 +24,8 @@ export function AppShell({ children, user }: { children: React.ReactNode; user: 
   const items = user.isAdmin ? [...NAV, { href: "/admin", label: "Admin", icon: Shield }] : NAV;
   return (
     <div className="min-h-dvh lg:grid lg:grid-cols-[240px_1fr]">
-      <aside className="hidden border-r border-line bg-white lg:flex lg:flex-col">
-        <div className="px-5 py-5"><Brand href="/app" /></div>
+      <aside className="hidden border-r border-line bg-surface lg:flex lg:flex-col">
+        <div className="flex items-center justify-between px-5 py-5"><Brand href="/app" /><ThemeToggle className="-mr-2" /></div>
         <nav className="flex-1 space-y-0.5 px-3">
           {items.map((n) => { const active = n.href === "/app" ? path === "/app" : path.startsWith(n.href); return (
             <Link key={n.href} href={n.href} className={cn("flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium transition", active ? "bg-leaf-50 text-leaf-900" : "text-ink-soft hover:bg-paper-2 hover:text-ink")}>
@@ -44,16 +45,17 @@ export function AppShell({ children, user }: { children: React.ReactNode; user: 
         </div>
       </aside>
       <div className="flex min-h-dvh flex-col">
-        <header className="sticky top-0 z-30 flex items-center justify-between border-b border-line bg-white/90 px-4 py-3 backdrop-blur lg:hidden">
+        <header className="sticky top-0 z-30 flex items-center justify-between border-b border-line bg-surface/90 px-4 py-3 backdrop-blur lg:hidden">
           <Brand href="/app" />
           <div className="flex items-center gap-2">
+            <ThemeToggle />
             {!user.isPro && <Link href="/pricing" className="btn-primary btn-sm"><Sparkles className="h-3.5 w-3.5" />Pro</Link>}
             <Link href="/app/settings" aria-label="Your profile"><Avatar name={user.name} src={user.avatarUrl} size={30} /></Link>
             <button onClick={logout} className="btn-ghost btn-sm" aria-label="Sign out"><LogOut className="h-4 w-4" /></button>
           </div>
         </header>
         <main className="flex-1 px-4 py-6 pb-24 sm:px-6 lg:px-10 lg:pb-10">{children}</main>
-        <nav className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-5 border-t border-line bg-white/95 backdrop-blur lg:hidden">
+        <nav className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-5 border-t border-line bg-surface/95 backdrop-blur lg:hidden">
           {NAV.slice(0, 5).map((n) => { const active = n.href === "/app" ? path === "/app" : path.startsWith(n.href); return (
             <Link key={n.href} href={n.href} className={cn("flex flex-col items-center gap-0.5 py-2 text-[10px] font-semibold", active ? "text-leaf-700" : "text-ink-soft")}><n.icon className="h-5 w-5" />{n.label.split(" ")[0]}</Link>); })}
         </nav>

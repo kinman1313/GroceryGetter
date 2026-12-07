@@ -98,7 +98,7 @@ export function ShoppingList({ me, householdName, kroger, krogerFlash, instacart
               <div className="px-4 pt-3 text-[11px] font-semibold uppercase tracking-wide text-ink-soft">{aisle}</div>
               <ul>{rows.map((i) => (
                 <li key={i.id} className={cn("group flex items-start gap-3 px-4 py-2.5", i.checked && "opacity-55")}>
-                  <button onClick={() => toggle(i)} aria-label={i.checked ? "Uncheck" : "Check"} className={cn("mt-0.5 grid h-6 w-6 shrink-0 place-items-center rounded-lg border-2 transition", i.checked ? "border-leaf-600 bg-leaf-600 text-white" : "border-line bg-white hover:border-leaf-500")}>{i.checked && <Check className="h-4 w-4" />}</button>
+                  <button onClick={() => toggle(i)} aria-label={i.checked ? "Uncheck" : "Check"} className={cn("mt-0.5 grid h-6 w-6 shrink-0 place-items-center rounded-lg border-2 transition", i.checked ? "border-leaf-600 bg-leaf-600 text-on-accent" : "border-line bg-surface hover:border-leaf-500")}>{i.checked && <Check className="h-4 w-4" />}</button>
                   <div className="min-w-0 flex-1">
                     <div className={cn("text-sm font-medium", i.checked && "line-through")}>{i.qty !== 1 && <span className="mr-1 tabular-nums text-ink-soft">{i.qty}×</span>}{i.label}{i.unitLabel && <span className="ml-1 text-xs text-ink-soft">({i.unitLabel})</span>}</div>
                     {i.detail && <div className="text-xs text-ink-soft">{i.detail}{i.checked && i.checkedBy && i.checkedBy !== me ? " · checked by a housemate" : ""}</div>}
