@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { ArrowRight, Check, MapPin, Receipt, Sparkles, Users, Scale, RefreshCw } from "lucide-react";
-import { Brand } from "@/components/Brand";
+import { Brand, BrandMark } from "@/components/Brand";
 import { getViewer } from "@/lib/auth";
 
 export const dynamic = "force-dynamic";
@@ -26,6 +26,7 @@ export default async function Landing() {
 
       <section className="mx-auto grid max-w-6xl items-center gap-10 px-4 py-12 sm:px-6 lg:grid-cols-2 lg:py-20">
         <div className="fade-up">
+          <BrandMark size={128} className="mb-5 shadow-lg shadow-leaf-900/20" />
           <span className="badge-green">The Inflation Buster</span>
           <h1 className="mt-4 text-4xl font-bold leading-tight tracking-tight sm:text-5xl">Eat for your macros. Pay the discount price. Every week.</h1>
           <p className="mt-5 max-w-xl text-lg text-ink-soft">GroceryGetter scans every weekly circular within 5 miles of you, finds what&apos;s actually cheap this week, and turns it into a 7-day meal plan and a store-by-store shopping list your whole household can check off together.</p>
