@@ -36,6 +36,8 @@ export type PlanInput = {
   excludeRecipeIds?: string[];
   /** Pin specific slots (day/meal -> recipe) so regenerate keeps what the user liked. */
   pinned?: { dayIndex: number; mealType: string; recipeId: string }[];
+  /** Recipes on recent plans (e.g. last week): still allowed, but the planner prefers fresh ones. */
+  recentRecipeIds?: string[];
   seed?: number;
 };
 

@@ -83,6 +83,8 @@ export type GenerateOptions = {
   excludedStoreIds?: string[];
   excludeRecipeIds?: string[];
   pinned?: { dayIndex: number; mealType: string; recipeId: string }[];
+  /** Recipes from the previous plan; the planner prefers different ones this week. */
+  recentRecipeIds?: string[];
   useAi?: boolean;
   seed?: number;
 };
@@ -98,7 +100,7 @@ export async function generateMealPlan(opts: GenerateOptions): Promise<{ planId:
   if (liveChains.size) deals = deals.filter((d) => d.source !== "demo");
   const planStores = liveChains.size ? liveStores.filter((s) => s.source !== "demo") : stores;
   const pantry = await loadPantry(opts.householdId, catalog);
-  const input: PlanInput = { constraints: c, catalog, recipes, deals, stores: planStores, pantry, sponsorships, excludeRecipeIds: opts.excludeRecipeIds, pinned: opts.pinned, seed: opts.seed ?? Date.now() % 100000 };
+  const input: PlanInput = { constraints: c, catalog, recipes, deals, stores: planStores, pantry, sponsorships, excludeRecipeIds: opts.excludeRecipeIds, pinned: opts.pinned, recentRecipeIds: opts.recentRecipeIds, seed: opts.seed ?? Date.now() % 100000 };
 
   let result = solvePlan(input);
   let aiModel: string | null = null;

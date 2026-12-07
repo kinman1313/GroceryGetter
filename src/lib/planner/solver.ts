@@ -8,7 +8,14 @@ import type { ListLine, PlanCatalog, PlanInput, PlanRecipe, PlanResult, PlanStor
 /* ----------------------------------- knobs ---------------------------------- */
 const TRAVEL_CENTS_PER_MILE = 67; // IRS-style all-in vehicle cost, applied to a round trip
 const EXTRA_STORE_CENTS = 350; // time cost of an additional stop
-const MAX_REPEATS = 2; // a recipe may appear at most twice in a week
+const CANDIDATES_PER_SLOT = 12; // alternatives kept per slot for local search, swaps and the AI pass
+// Variety costs, in cents, folded into the plan objective so cost savings can't quietly undo them.
+const VARIETY_REPEAT_CENTS = 900; // each extra serving-day of a lunch/dinner recipe already on the plan
+const VARIETY_SIDE_REPEAT_CENTS = 150; // the same for breakfasts and snacks, where a repeat is normal
+const VARIETY_PROTEIN_STREAK_CENTS = 180; // same main protein as the previous day's same meal, or as the other main meal that day
+const VARIETY_PROTEIN_OVERUSE_CENTS = 120; // each main meal past 3 built on the same protein
+const VARIETY_CUISINE_STREAK_CENTS = 90; // three dinners in a row from the same cuisine
+const VARIETY_RECENT_CENTS = 1200; // recipe was on last week's plan
 const MEAL_WEIGHTS: Record<string, number> = { breakfast: 0.25, lunch: 0.3, dinner: 0.4, snack: 0.05 };
 
 export function mealTypesFor(mealsPerDay: number): string[] {
@@ -16,6 +23,69 @@ export function mealTypesFor(mealsPerDay: number): string[] {
   if (mealsPerDay === 2) return ["lunch", "dinner"];
   if (mealsPerDay === 3) return ["breakfast", "lunch", "dinner"];
   return ["breakfast", "lunch", "dinner", "snack"];
+}
+
+/* ---------------------------------- variety --------------------------------- */
+const PROTEIN_FAMILY_TAGS = ["seafood", "poultry", "beef", "pork"] as const;
+
+/** The recipe's main protein family (poultry, beef, pork, seafood, egg, plant, none) from its heaviest protein ingredient. */
+export function proteinFamily(r: PlanRecipe, catalog: PlanCatalog): string {
+  let best: { family: string; grams: number } | null = null;
+  for (const ing of r.ingredients) {
+    const item = catalog[ing.canonicalId];
+    if (!item || ing.optional || !item.tags.includes("protein")) continue;
+    const family = PROTEIN_FAMILY_TAGS.find((t) => item.tags.includes(t)) ?? (item.tags.includes("egg") ? "egg" : item.tags.includes("dairy") ? "dairy" : item.tags.includes("vegan") || item.tags.includes("vegetarian") ? "plant" : "other");
+    const grams = ing.qty * item.gramsPerBaseUnit;
+    if (!best || grams > best.grams) best = { family, grams };
+  }
+  return best?.family ?? "none";
+}
+
+const MAIN_MEALS = new Set(["lunch", "dinner"]);
+
+/**
+ * How many times one recipe may appear in a week. Lunches and dinners: once whenever the filtered
+ * library has at least as many recipes as there are days, otherwise just enough repeats to fill the
+ * week. Breakfasts and snacks may appear twice (a go-to breakfast is normal and keeps costs down).
+ */
+export function repeatLimit(poolSize: number, slotsOfType: number, mealType = "dinner"): number {
+  if (poolSize <= 0) return slotsOfType;
+  const needed = Math.max(1, Math.ceil(slotsOfType / poolSize));
+  return MAIN_MEALS.has(mealType) ? needed : Math.max(2, needed);
+}
+
+/** Variety cost of a whole plan in cents (0 for a fully varied week). */
+export function varietyPenaltyCents(slots: PlannedSlot[], catalog: PlanCatalog, recent: Set<string>): number {
+  let cents = 0;
+  const counts = new Map<string, { n: number; main: boolean }>();
+  for (const s of slots) {
+    const cur = counts.get(s.recipe.id) ?? { n: 0, main: false };
+    counts.set(s.recipe.id, { n: cur.n + 1, main: cur.main || MAIN_MEALS.has(s.mealType) });
+  }
+  for (const { n, main } of counts.values()) if (n > 1) cents += (n - 1) * (main ? VARIETY_REPEAT_CENTS : VARIETY_SIDE_REPEAT_CENTS);
+  // Rotation applies to lunches and dinners; a go-to breakfast or snack returning next week is fine.
+  for (const s of slots) if (MAIN_MEALS.has(s.mealType) && recent.has(s.recipe.id)) cents += VARIETY_RECENT_CENTS;
+  const fam = new Map<string, string>();
+  const familyCount = new Map<string, number>();
+  for (const s of slots) {
+    if (!MAIN_MEALS.has(s.mealType)) continue;
+    const f = proteinFamily(s.recipe, catalog);
+    fam.set(`${s.dayIndex}:${s.mealType}`, f);
+    if (f !== "none" && f !== "other") familyCount.set(f, (familyCount.get(f) ?? 0) + 1);
+  }
+  for (const n of familyCount.values()) if (n > 3) cents += (n - 3) * VARIETY_PROTEIN_OVERUSE_CENTS;
+  for (const [key, f] of fam) {
+    if (f === "none" || f === "other") continue;
+    const [d, m] = key.split(":");
+    if (fam.get(`${Number(d) - 1}:${m}`) === f) cents += VARIETY_PROTEIN_STREAK_CENTS;
+    if (m === "dinner" && fam.get(`${d}:lunch`) === f) cents += VARIETY_PROTEIN_STREAK_CENTS;
+  }
+  const dinners = slots.filter((s) => s.mealType === "dinner").sort((a, b) => a.dayIndex - b.dayIndex);
+  for (let i = 2; i < dinners.length; i++) {
+    const c = dinners[i].recipe.cuisine;
+    if (dinners[i - 1].recipe.cuisine === c && dinners[i - 2].recipe.cuisine === c) cents += VARIETY_CUISINE_STREAK_CENTS;
+  }
+  return cents;
 }
 
 /* -------------------------------- recipe filters ---------------------------- */
@@ -95,11 +165,14 @@ function macroPenalty(m: MacroTargets, t: MacroTargets): number {
   return cal * 0.6 + prot * 0.8;
 }
 
-function slotScore(e: RecipeEval, mealType: string, ctx: Ctx, uses: number, rand: () => number): number {
+type SlotVariety = { uses: number; limit: number; recent: boolean; proteinStreak: boolean; proteinUses: number; cuisineStreak: boolean };
+
+function slotScore(e: RecipeEval, mealType: string, ctx: Ctx, v: SlotVariety, rand: () => number): number {
   const costTerm = e.costCentsPerServing / Math.max(50, ctx.budgetPerServing); // 1.0 == exactly on budget
   const macro = macroPenalty(e.macrosPerServing, ctx.targetPerMeal[mealType] ?? ctx.macroTargets);
-  const repeat = uses >= MAX_REPEATS ? 99 : uses * 0.45;
-  return -costTerm * 1.0 + e.dealShare * 0.9 - macro * 0.7 + e.sponsorBoost - repeat + (rand() - 0.5) * 0.08;
+  const repeat = v.uses >= v.limit ? 99 : v.uses * (MAIN_MEALS.has(mealType) ? 1.2 : 0.2);
+  const variety = (v.recent ? 1.5 : 0) + (v.proteinStreak ? 0.3 : 0) + Math.max(0, v.proteinUses - 2) * 0.15 + (v.cuisineStreak ? 0.15 : 0);
+  return -costTerm * 1.0 + e.dealShare * 0.9 - macro * 0.7 + e.sponsorBoost - repeat - variety + (rand() - 0.5) * 0.12;
 }
 
 function mulberry32(seed: number) {
@@ -114,6 +187,7 @@ export function solvePlan(input: PlanInput): PlanResult {
   const allowed = input.recipes.filter((r) => recipeAllowed(r, c, input.catalog, exclude));
   const pinned = new Map((input.pinned ?? []).map((p) => [`${p.dayIndex}:${p.mealType}`, p.recipeId]));
   const rand = mulberry32(input.seed ?? 42);
+  const recent = new Set(input.recentRecipeIds ?? []);
   const macroTargets = c.macroTargets ?? DEFAULT_MACROS;
   const weightSum = meals.reduce((s, m) => s + MEAL_WEIGHTS[m], 0);
   const targetPerMeal: Record<string, MacroTargets> = Object.fromEntries(meals.map((m) => [m, scaleMacros(macroTargets, MEAL_WEIGHTS[m] / weightSum)]));
@@ -137,41 +211,74 @@ export function solvePlan(input: PlanInput): PlanResult {
     for (const m of meals) if (byMeal[m].length < 3) byMeal[m] = [...byMeal[m], ...[...evals.values()].filter((e) => e.recipe.mealType !== m && (m === "snack" ? e.recipe.mealType === "breakfast" : e.recipe.mealType === "lunch" || e.recipe.mealType === "dinner"))];
     if (meals.some((m) => byMeal[m].length === 0)) continue;
 
-    // Greedy construction
+    // Greedy construction, with a hard per-recipe repeat limit and soft protein/cuisine rotation.
+    const limits: Record<string, number> = Object.fromEntries(meals.map((m) => [m, repeatLimit(new Set(byMeal[m].map((e) => e.recipe.id)).size, c.days, m)]));
     const uses = new Map<string, number>();
+    const familyOf = (e: RecipeEval) => proteinFamily(e.recipe, input.catalog);
+    const familyUses = new Map<string, number>();
+    const slotFamily = new Map<string, string>();
     const slots: PlannedSlot[] = [];
     const candidatesBySlot: Record<string, string[]> = {};
     for (let day = 0; day < c.days; day++) {
       for (const m of meals) {
         const key = `${day}:${m}`;
         const pool = byMeal[m];
-        const scored = pool.map((e) => ({ e, s: pinned.get(key) === e.recipe.id ? 1e6 : slotScore(e, m, ctx, uses.get(e.recipe.id) ?? 0, rand) })).sort((a, b) => b.s - a.s);
+        const dinnerCuisines = m === "dinner" ? slots.filter((s) => s.mealType === "dinner" && s.dayIndex >= day - 2).map((s) => s.recipe.cuisine) : [];
+        const scored = pool.map((e) => {
+          if (pinned.get(key) === e.recipe.id) return { e, s: 1e6 };
+          const f = familyOf(e);
+          const main = MAIN_MEALS.has(m) && f !== "none" && f !== "other";
+          const v: SlotVariety = {
+            uses: uses.get(e.recipe.id) ?? 0,
+            limit: limits[m],
+            recent: MAIN_MEALS.has(m) && recent.has(e.recipe.id),
+            proteinStreak: main && (slotFamily.get(`${day - 1}:${m}`) === f || (m === "dinner" && slotFamily.get(`${day}:lunch`) === f)),
+            proteinUses: main ? familyUses.get(f) ?? 0 : 0,
+            cuisineStreak: dinnerCuisines.length >= 2 && dinnerCuisines.every((cu) => cu === e.recipe.cuisine),
+          };
+          return { e, s: slotScore(e, m, ctx, v, rand) };
+        }).sort((a, b) => b.s - a.s);
         const pick = scored[0].e;
         uses.set(pick.recipe.id, (uses.get(pick.recipe.id) ?? 0) + 1);
-        candidatesBySlot[key] = scored.slice(0, 8).map((x) => x.e.recipe.id);
+        const f = familyOf(pick);
+        if (MAIN_MEALS.has(m)) { slotFamily.set(key, f); familyUses.set(f, (familyUses.get(f) ?? 0) + 1); }
+        // Alternatives: best-scoring recipes that are not already on the plan.
+        candidatesBySlot[key] = scored.filter((x) => x.e.recipe.id === pick.recipe.id || (uses.get(x.e.recipe.id) ?? 0) < limits[m]).slice(0, CANDIDATES_PER_SLOT).map((x) => x.e.recipe.id);
         slots.push(toSlot(day, m, pick, servingsPerSlot));
       }
     }
-    // Local search on true (package-rounded) cost
-    let current = assemble(slots, subset, prices, input, candidatesBySlot, ctx);
+    // Local search on true (package-rounded) cost plus the variety penalty.
+    let current = assemble(slots, subset, prices, input, candidatesBySlot, ctx, recent);
     for (let pass = 0; pass < 4; pass++) {
       let improved = false;
       for (let i = 0; i < slots.length; i++) {
         const key = `${slots[i].dayIndex}:${slots[i].mealType}`;
         if (pinned.has(key)) continue;
-        for (const altId of candidatesBySlot[key].slice(0, 8)) {
+        for (const altId of candidatesBySlot[key]) {
           if (altId === slots[i].recipe.id) continue;
           const count = slots.filter((s) => s.recipe.id === altId).length;
-          if (count >= MAX_REPEATS) continue;
+          if (count >= limits[slots[i].mealType]) continue;
           const alt = evals.get(altId)!;
           const trial = slots.slice();
           trial[i] = toSlot(slots[i].dayIndex, slots[i].mealType, alt, servingsPerSlot);
-          const res = assemble(trial, subset, prices, input, candidatesBySlot, ctx);
+          const res = assemble(trial, subset, prices, input, candidatesBySlot, ctx, recent);
           if (res.objective < current.objective - 1) { slots[i] = trial[i]; current = res; improved = true; }
         }
       }
       if (!improved) break;
     }
+    // Alternatives offered to the AI review and the UI: only recipes that would not break the repeat limit
+    // on the final plan, topped up from the whole filtered library so every slot keeps real choices.
+    const finalUses = new Map<string, number>();
+    for (const s of slots) finalUses.set(s.recipe.id, (finalUses.get(s.recipe.id) ?? 0) + 1);
+    const finalCandidates: Record<string, string[]> = {};
+    for (const s of slots) {
+      const key = `${s.dayIndex}:${s.mealType}`;
+      const ok = (id: string) => id !== s.recipe.id && (finalUses.get(id) ?? 0) < limits[s.mealType];
+      const byCost = byMeal[s.mealType].slice().sort((a, b) => a.costCentsPerServing - b.costCentsPerServing).map((e) => e.recipe.id);
+      finalCandidates[key] = [...new Set([s.recipe.id, ...(candidatesBySlot[key] ?? []).filter(ok), ...byCost.filter(ok)])].slice(0, CANDIDATES_PER_SLOT);
+    }
+    current = { ...current, candidatesBySlot: finalCandidates };
     if (!bestResult || current.objective < bestResult.objective) bestResult = current;
   }
   if (!bestResult) throw new Error("No recipes satisfy these constraints. Loosen the diet filters, allergens or prep-time limit.");
@@ -182,7 +289,7 @@ function toSlot(dayIndex: number, mealType: string, e: RecipeEval, servings: num
   return { dayIndex, mealType, recipe: e.recipe, servings, costCents: Math.round(e.costCentsPerServing * servings), retailCents: Math.round(e.retailCentsPerServing * servings), dealCoveragePct: e.dealShare, macrosPerServing: e.macrosPerServing, why: e.why };
 }
 
-function assemble(slots: PlannedSlot[], stores: PlanStore[], prices: PriceIndex, input: PlanInput, candidatesBySlot: Record<string, string[]>, ctx: Ctx): PlanResult {
+function assemble(slots: PlannedSlot[], stores: PlanStore[], prices: PriceIndex, input: PlanInput, candidatesBySlot: Record<string, string[]>, ctx: Ctx, recent: Set<string>): PlanResult {
   const c = input.constraints;
   const list = buildShoppingList(slots, input.catalog, prices, input.pantry, stores);
   const { totalCents, retailCents, savingsCents, staplesCents } = listTotals(list);
@@ -199,7 +306,7 @@ function assemble(slots: PlannedSlot[], stores: PlanStore[], prices: PriceIndex,
   const over = Math.max(0, weekCost - c.budgetCents);
   const dealLines = list.filter((l) => !l.fromPantry);
   const dealCoveragePct = dealLines.length ? dealLines.filter((l) => l.dealId).reduce((s, l) => s + l.estPriceCents, 0) / Math.max(1, totalCents) : 0;
-  const objective = weekCost + travelCents + over * 2.5 + macroPen * 4000 - dealCoveragePct * 1500;
+  const objective = weekCost + travelCents + over * 2.5 + macroPen * 4000 - dealCoveragePct * 1500 + varietyPenaltyCents(slots, input.catalog, recent);
   return {
     slots, list, stores, totalCents, retailCents, savingsCents, staplesCents, weeklyCents: Math.round(weekCost), savingsPct: retailCents > 0 ? savingsCents / retailCents : 0, dealCoveragePct,
     macrosPerPersonPerDay: roundMacros(perPersonDay), travelMiles: Math.round(travelMiles * 10) / 10, budgetCents: c.budgetCents, overBudget: over > 0,
@@ -225,10 +332,16 @@ export function describePlan(res: PlanResult, constraints: PlanInput["constraint
   if (coupons.length) tips.push(`Clip ${coupons.length} digital coupon${coupons.length > 1 ? "s" : ""} in the store app before you go.`);
   const bogo = res.list.filter((l) => /BOGO/.test(l.detail));
   if (bogo.length) tips.push(`BOGO items are counted in pairs on your list; freeze the extra ${bogo[0].label.toLowerCase()} for next week.`);
-  const repeats = new Map<string, number>();
-  for (const s of res.slots) repeats.set(s.recipe.name, (repeats.get(s.recipe.name) ?? 0) + 1);
-  const twice = [...repeats.entries()].filter(([, n]) => n > 1).map(([n]) => n);
-  if (twice.length) tips.push(`Cook ${twice[0]} once and portion it for both nights; it reheats well.`);
+  const repeats = new Map<string, { n: number; main: boolean }>();
+  for (const s of res.slots) {
+    const cur = repeats.get(s.recipe.name) ?? { n: 0, main: false };
+    repeats.set(s.recipe.name, { n: cur.n + 1, main: cur.main || MAIN_MEALS.has(s.mealType) });
+  }
+  const twice = [...repeats.entries()].filter(([, r]) => r.n > 1);
+  const mainTwice = twice.find(([, r]) => r.main);
+  const sideTwice = twice.find(([, r]) => !r.main);
+  if (mainTwice) tips.push(`Cook ${mainTwice[0]} once and portion it for both meals; it reheats well.`);
+  else if (sideTwice) tips.push(`Make a double batch of ${sideTwice[0]}; it covers two days.`);
   if (res.macrosPerPersonPerDay.proteinG < (constraints.macroTargets?.proteinG ?? 0) * 0.9) tips.push("Protein lands a little under target; add a hard-boiled egg or Greek yogurt as a snack on heavy training days.");
   tips.push(`Prices are estimates from the circulars; items marked "regular price (est.)" were not on sale this week.`);
   return { explanation: parts.join(" "), tips: tips.slice(0, 5) };
