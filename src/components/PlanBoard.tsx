@@ -2,14 +2,14 @@
 import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { RefreshCw, Shuffle, Pin, PinOff, Sparkles, ListChecks, Store, Car, Info } from "lucide-react";
+import { RefreshCw, Shuffle, Pin, PinOff, Sparkles, ListChecks, Store, Car, Info, Refrigerator } from "lucide-react";
 import type { PlanView } from "@/lib/services/plan";
 import type { MacroTargets } from "@/db/schema";
 import { api, ApiError, fmtMoney, fmtPercent } from "@/lib/client";
-import { Alert, Modal, Progress, Spinner, Stat, cn } from "./ui";
+import { Alert, Modal, Progress, Spinner, Stat, Toggle, cn } from "./ui";
 import { RecipeDetail } from "./RecipeDetail";
 
-type Props = { initial: PlanView | null; profile: { budgetCents: number; householdSize: number; mealsPerDay: number; maxStores: number; macroTargets: MacroTargets | null }; aiAvailable: boolean };
+type Props = { initial: PlanView | null; profile: { budgetCents: number; householdSize: number; mealsPerDay: number; maxStores: number; macroTargets: MacroTargets | null; leftoverNight: boolean }; aiAvailable: boolean };
 const MEAL_LABEL: Record<string, string> = { breakfast: "Breakfast", lunch: "Lunch", dinner: "Dinner", snack: "Snack" };
 
 export function PlanBoard({ initial, profile, aiAvailable }: Props) {
@@ -21,11 +21,24 @@ export function PlanBoard({ initial, profile, aiAvailable }: Props) {
   const [openRecipe, setOpenRecipe] = useState<string | null>(null);
   const [useAi, setUseAi] = useState(aiAvailable);
   const [showWhy, setShowWhy] = useState(false);
+  const [leftoverNight, setLeftoverNight] = useState(profile.leftoverNight);
+
+  // The choice is saved to the profile so it sticks, and applies the next time a plan is built.
+  async function changeLeftoverNight(v: boolean) {
+    setLeftoverNight(v); setError(null);
+    try { await api("/api/profile", { method: "PUT", json: { leftoverNight: v } }); } catch (e) { setLeftoverNight(!v); setError(e instanceof ApiError ? e.message : "Could not save that setting"); }
+  }
+  const leftoverToggle = (
+    <label className="inline-flex items-center gap-2 text-sm" title="Skip one dinner a week. Nothing is planned or bought for it; eat up what's in the fridge.">
+      <Toggle checked={leftoverNight} onChange={changeLeftoverNight} label="Leftovers night" />
+      <span>Leftovers night <span className="text-ink-soft">(skip one dinner)</span></span>
+    </label>
+  );
 
   async function generate() {
     setBusy("plan"); setError(null);
     try {
-      await api("/api/plan", { method: "POST", json: { useAi, keepRecipeIds: [...pinned] } });
+      await api("/api/plan", { method: "POST", json: { useAi, keepRecipeIds: [...pinned], overrides: { leftoverNight } } });
       const r = await api<{ plan: PlanView | null }>("/api/plan");
       setPlan(r.plan); router.refresh();
     } catch (e) { setError(e instanceof ApiError ? e.message : "Could not build a plan"); } finally { setBusy(null); }
@@ -43,6 +56,7 @@ export function PlanBoard({ initial, profile, aiAvailable }: Props) {
         <h1 className="text-2xl font-bold">Build this week&apos;s plan</h1>
         <p className="text-sm text-ink-soft">{profile.mealsPerDay} meals a day × 7 days for {profile.householdSize} {profile.householdSize === 1 ? "person" : "people"} on {fmtMoney(profile.budgetCents)}, using only items that are 20%+ below their normal price at up to {profile.maxStores} {profile.maxStores === 1 ? "store" : "stores"} near you.</p>
         {aiAvailable && <label className="inline-flex items-center gap-2 text-sm"><input type="checkbox" className="accent-leaf-600" checked={useAi} onChange={(e) => setUseAi(e.target.checked)} />Let the AI chef refine swaps and write the plan notes</label>}
+        <div>{leftoverToggle}</div>
         {error && <Alert tone="error">{error}</Alert>}
         <button className="btn-primary btn-lg" disabled={busy === "plan"} onClick={generate}>{busy === "plan" ? <Spinner /> : <Sparkles className="h-4 w-4" />}{busy === "plan" ? "Pricing recipes against the ads…" : "Generate my plan"}</button>
       </div>
@@ -54,6 +68,8 @@ export function PlanBoard({ initial, profile, aiAvailable }: Props) {
   const macros = s.macrosPerPersonPerDay;
   const tgt = c.macroTargets ?? profile.macroTargets;
   const over = s.weeklyCents > c.budgetCents;
+  const leftoverDay = c.leftoverNight && c.days >= 2 ? c.days - 1 : -1;
+  const leftoverPending = leftoverNight !== Boolean(c.leftoverNight);
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap items-start justify-between gap-3">
@@ -61,12 +77,14 @@ export function PlanBoard({ initial, profile, aiAvailable }: Props) {
           <h1 className="text-2xl font-bold">Week of {new Date(plan.plan.weekStart).toLocaleDateString("en-US", { month: "long", day: "numeric" })}</h1>
           <p className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-ink-soft"><span className="inline-flex items-center gap-1"><Store className="h-3.5 w-3.5" />{s.storeNames.join(" + ") || "Any store"}</span><span className="inline-flex items-center gap-1"><Car className="h-3.5 w-3.5" />{s.travelMiles.toFixed(1)} mi round trip</span>{s.aiModel && <span className="inline-flex items-center gap-1"><Sparkles className="h-3.5 w-3.5 text-citrus-600" />AI-refined</span>}</p>
         </div>
-        <div className="flex gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          {leftoverToggle}
           <Link href="/app/list" className="btn-secondary"><ListChecks className="h-4 w-4" />Shopping list</Link>
           <button className="btn-primary" disabled={busy === "plan"} onClick={generate} title={pinned.size ? `Keeps ${pinned.size} pinned meals` : "Build a fresh plan"}>{busy === "plan" ? <Spinner /> : <RefreshCw className="h-4 w-4" />}Regenerate{pinned.size ? ` (keep ${pinned.size})` : ""}</button>
         </div>
       </div>
       {error && <Alert tone="error">{error}</Alert>}
+      {leftoverPending && <Alert tone="info">{leftoverNight ? "Leftovers night is on." : "Leftovers night is off."} Regenerate to apply it to this week&apos;s plan.</Alert>}
       <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
         <Stat label="This week's groceries" value={fmtMoney(s.weeklyCents)} hint={over ? <span className="text-tomato-600">{fmtMoney(s.weeklyCents - c.budgetCents)} over your {fmtMoney(c.budgetCents)} budget</span> : `${fmtMoney(c.budgetCents - s.weeklyCents)} under budget`} tone={over ? "red" : "green"} />
         <Stat label="Saved vs shelf price" value={fmtMoney(s.savingsCents)} hint={`${fmtPercent(s.savingsPct)} off · ${fmtPercent(s.dealCoveragePct)} of the basket is on sale`} tone="green" />
@@ -102,6 +120,13 @@ export function PlanBoard({ initial, profile, aiAvailable }: Props) {
                   <button className={cn("btn-ghost btn-sm", isPinned && "text-leaf-700")} onClick={() => togglePin(slot.recipeId)} title={isPinned ? "Unpin" : "Keep this meal when regenerating"}>{isPinned ? <Pin className="h-3.5 w-3.5" /> : <PinOff className="h-3.5 w-3.5" />}</button>
                 </div>
               </div>); })}
+            {day.dayIndex === leftoverDay && (
+              <div className="card border-dashed bg-leaf-50/40 p-3">
+                <div className="text-[10px] font-semibold uppercase tracking-wide text-ink-soft">Dinner</div>
+                <div className="mt-0.5 flex items-center gap-1.5 text-sm font-semibold"><Refrigerator className="h-4 w-4 text-leaf-700" />Leftovers night</div>
+                <div className="mt-1 text-[11px] text-ink-soft">Nothing planned or bought. Eat up what&apos;s in the fridge.</div>
+              </div>
+            )}
           </div>
         ))}
       </div>

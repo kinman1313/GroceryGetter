@@ -14,6 +14,7 @@ export function constraintsFromProfile(p: Profile): PlanConstraints {
   return {
     days: 7, mealsPerDay: p.mealsPerDay, householdSize: p.householdSize, budgetCents: p.weeklyBudgetCents, dietTags: p.dietTags, allergens: p.allergens, dislikes: p.dislikes,
     macroTargets: p.macroTargets ?? null, maxStores: p.maxStores, maxPrepMinutes: p.maxPrepMinutes, radiusMiles: p.radiusMiles, zip: p.zip,
+    leftoverNight: p.leftoverNight,
   };
 }
 

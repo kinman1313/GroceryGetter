@@ -97,6 +97,15 @@ async function main() {
     });
     await step("swap a meal", async () => { const before = await page.locator("h1").textContent(); await page.getByRole("button", { name: /swap/i }).first().click(); await page.waitForTimeout(1500); if (!before) throw new Error("no heading"); });
     await step("recipe modal", async () => { await page.locator(".card button.text-left").first().click(); await page.getByRole("dialog").getByText("Ingredients").waitFor({ timeout: 15000 }); await page.keyboard.press("Escape"); });
+    await step("leftovers night skips one dinner", async () => {
+      await page.getByRole("switch", { name: /leftovers night/i }).click();
+      await page.getByText(/Regenerate to apply/).waitFor({ timeout: 15000 });
+      await page.getByRole("button", { name: /regenerate/i }).click();
+      await page.getByText("Nothing planned or bought. Eat up what's in the fridge.").waitFor({ timeout: 120000 });
+      await page.waitForFunction(() => document.querySelectorAll("button[title='Swap for the next-best deal meal']").length === 20, null, { timeout: 30000 });
+      const prof = await api("/api/profile");
+      if (prof.body?.profile && prof.body.profile.leftoverNight !== true) throw new Error("leftoverNight not saved to profile");
+    });
     let listId;
     await step("shopping list: grouped, check off, live version", async () => {
       await page.goto(`${base}/app/list`);

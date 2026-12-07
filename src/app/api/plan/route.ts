@@ -11,7 +11,7 @@ export const GET = route(async () => {
 const Input = z.object({
   useAi: z.boolean().optional(),
   keepRecipeIds: z.array(z.string()).optional(),
-  overrides: z.object({ budgetCents: z.number().int().min(1000).max(200000).optional(), householdSize: z.number().int().min(1).max(12).optional(), mealsPerDay: z.number().int().min(1).max(4).optional(), maxStores: z.number().int().min(1).max(4).optional(), days: z.number().int().min(1).max(7).optional() }).optional(),
+  overrides: z.object({ budgetCents: z.number().int().min(1000).max(200000).optional(), householdSize: z.number().int().min(1).max(12).optional(), mealsPerDay: z.number().int().min(1).max(4).optional(), maxStores: z.number().int().min(1).max(4).optional(), days: z.number().int().min(1).max(7).optional(), leftoverNight: z.boolean().optional() }).optional(),
 });
 
 export const POST = route(async (req) => {

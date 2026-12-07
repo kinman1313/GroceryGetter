@@ -3,6 +3,7 @@ import { zodOutputFormat } from "@anthropic-ai/sdk/helpers/zod";
 import { z } from "zod";
 import { env } from "@/lib/env";
 import type { PlanInput, PlanResult, PlannedSlot } from "./types";
+import { leftoverNightDay } from "./solver";
 
 /**
  * Claude layer on top of the deterministic solver. The solver guarantees feasibility (budget,
@@ -42,6 +43,7 @@ export async function enrichWithClaude(input: PlanInput, result: PlanResult, opt
     `Diet: ${c.dietTags.join(", ") || "none"}. Allergens: ${c.allergens.join(", ") || "none"}. Dislikes: ${c.dislikes.join(", ") || "none"}. Max prep ${c.maxPrepMinutes} min.`,
     `Macro targets per person per day: ${c.macroTargets ? `${c.macroTargets.calories} kcal, ${c.macroTargets.proteinG}g protein, ${c.macroTargets.carbsG}g carbs, ${c.macroTargets.fatG}g fat` : "defaults"}.`,
     `Current plan result: total $${(result.totalCents / 100).toFixed(2)} (${result.overBudget ? "OVER" : "under"} budget), savings $${(result.savingsCents / 100).toFixed(2)} (${Math.round(result.savingsPct * 100)}%), ${Math.round(result.dealCoveragePct * 100)}% of spend on sale. Macros per person/day: ${JSON.stringify(result.macrosPerPersonPerDay)}.`,
+    ...(leftoverNightDay(c) >= 0 ? [`Day ${leftoverNightDay(c)} dinner is LEFTOVERS NIGHT: the household eats what is in the fridge. It has no slot; do not plan or mention a recipe for it.`] : []),
     `Stores: ${result.stores.map((s) => `${s.name} (${s.distanceMiles.toFixed(1)} mi)`).join("; ")}.`,
     "", "Meal slots:", ...slotLines, "", "Biggest deals in the basket:", ...dealLines,
   ].join("\n");
