@@ -19,7 +19,7 @@ export default async function Pricing() {
       <div className="flex items-center justify-between"><Brand /><Link href={v ? "/app" : "/login"} className="btn-ghost">{v ? "Open app" : "Sign in"}</Link></div>
       <div className="mx-auto mt-12 max-w-2xl text-center">
         <h1 className="text-4xl font-bold tracking-tight">Pays for itself on the first trip.</h1>
-        <p className="mt-4 text-ink-soft">The deals are free for everyone. Pro adds the brain: a weekly meal plan built from those deals, tuned to your macros, with the list already sorted by store and aisle.</p>
+        <p className="mt-4 text-ink-soft">The deals are free for everyone. Pro adds the brain: a weekly meal plan built from those deals, tuned to your macros, with the list already sorted by store and aisle. Every new account gets <b>4 weeks of Pro free</b>, no card needed.</p>
       </div>
       <div className="mt-12 grid gap-6 md:grid-cols-2">
         <div className="card p-8">
@@ -32,9 +32,16 @@ export default async function Pricing() {
           <div className="absolute right-4 top-4 badge-amber">Most popular</div>
           <div className="text-sm font-bold uppercase tracking-wide text-leaf-700">Pro</div>
           <div className="mt-2 flex items-baseline gap-1"><span className="text-4xl font-bold">$5</span><span className="text-ink-soft">/ month</span></div>
+          <p className="mt-1 text-xs font-semibold text-leaf-700">First 4 weeks free for new accounts · no card needed</p>
           <p className="mt-1 text-xs text-ink-soft">Cancel any time. Everything in Free, plus:</p>
           <ul className="mt-6 space-y-2.5 text-sm">{PRO_FEATURES.map((f) => <li key={f} className="flex gap-2"><Check className="mt-0.5 h-4 w-4 shrink-0 text-leaf-600" />{f}</li>)}</ul>
-          <div className="mt-8">{v?.isPro ? <Link href="/app/plan" className="btn-primary w-full">You&apos;re on Pro · open your plan</Link> : mode === "off" ? <button className="btn-primary w-full" disabled>Pro is coming soon</button> : <UpgradeButton className="w-full" signedIn={Boolean(v)} label={v ? "Upgrade to Pro · $5/mo" : "Sign up and go Pro"} />}</div>
+          <div className="mt-8">{v?.trial ? (
+            <div className="space-y-2">
+              <p className="text-center text-sm">You&apos;re on your free trial: <b>{v.trial.daysLeft} day{v.trial.daysLeft === 1 ? "" : "s"} left</b>.</p>
+              {mode === "off" ? <Link href="/app/plan" className="btn-primary w-full">Open your plan</Link> : <UpgradeButton className="w-full" label="Keep Pro after the trial · $5/mo" />}
+              {mode !== "off" && <p className="text-center text-xs text-ink-soft">Your remaining trial days stay free; billing starts when the trial ends.</p>}
+            </div>
+          ) : v?.isPro ? <Link href="/app/plan" className="btn-primary w-full">You&apos;re on Pro · open your plan</Link> : !v ? <Link href="/signup" className="btn-primary w-full">Start your 4 free weeks</Link> : mode === "off" ? <button className="btn-primary w-full" disabled>Pro is coming soon</button> : <UpgradeButton className="w-full" signedIn={Boolean(v)} label={v ? "Upgrade to Pro · $5/mo" : "Sign up and go Pro"} />}</div>
           {sandbox && <p className="mt-3 text-center text-xs text-ink-soft">Billing is in sandbox mode on this deployment: upgrading is instant and free.</p>}
         </div>
       </div>

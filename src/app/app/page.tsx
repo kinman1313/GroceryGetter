@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { ArrowRight, CalendarDays, ListChecks, Sparkles, Tag } from "lucide-react";
-import { requireViewer } from "@/lib/auth";
+import { requireViewer, PRO_TRIAL_DAYS } from "@/lib/auth";
 import { nearbyContext, dealStats, topDealsByProduct } from "@/lib/services/deals";
 import { activePlan } from "@/lib/services/plan";
 import { activeList } from "@/lib/services/lists";
@@ -20,7 +20,7 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
   const chains = [...new Set(ctx.stores.filter((s) => ctx.chainSlugs.includes(s.chainSlug)).map((s) => s.chainName))];
   return (
     <div className="space-y-6">
-      {sp.welcome && <Alert tone="success">Welcome, {v.user.name.split(" ")[0]}! We scanned {stats.chains} store circulars within {v.profile.radiusMiles} miles of {v.profile.city ?? zip}. {v.isPro ? "Your first meal plan is one click away." : "Browse the deals, or go Pro to get a meal plan built from them."}</Alert>}
+      {sp.welcome && <Alert tone="success">Welcome, {v.user.name.split(" ")[0]}! We scanned {stats.chains} store circulars within {v.profile.radiusMiles} miles of {v.profile.city ?? zip}. {v.trial ? `Your ${Math.round(PRO_TRIAL_DAYS / 7)} free weeks of Pro start now, so your first meal plan is one click away.` : v.isPro ? "Your first meal plan is one click away." : "Browse the deals, or go Pro to get a meal plan built from them."}</Alert>}
       {sp.upgraded && <Alert tone="success">You&apos;re on Pro. Generate your first plan below.</Alert>}
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div><h1 className="text-2xl font-bold">This week near {v.profile.city ?? zip}</h1><p className="text-sm text-ink-soft">{chains.length ? chains.slice(0, 6).join(" · ") + (chains.length > 6 ? ` +${chains.length - 6} more` : "") : "No circulars found yet for this ZIP."} · ads refreshed {timeAgo(stats.lastFetchedAt)}</p></div>

@@ -18,6 +18,8 @@ export const users = sqliteTable(
     planSource: text("plan_source", { enum: ["none", "stripe", "sandbox", "admin"] }).notNull().default("none"),
     planRenewsAt: integer("plan_renews_at"),
     planCancelAt: integer("plan_cancel_at"),
+    /** Free Pro trial for new accounts; null for accounts made before trials existed. */
+    trialEndsAt: integer("trial_ends_at"),
     stripeCustomerId: text("stripe_customer_id"),
     stripeSubscriptionId: text("stripe_subscription_id"),
     householdId: text("household_id"),

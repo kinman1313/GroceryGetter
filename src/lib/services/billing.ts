@@ -20,6 +20,15 @@ export type BillingMode = "stripe" | "sandbox" | "off";
 /** stripe: real checkout. sandbox: instant free upgrades (dev/preview only). off: Pro can't be bought yet. */
 export const billingMode = (): BillingMode => (env.stripe.enabled ? "stripe" : env.billingSandboxAllowed ? "sandbox" : "off");
 
+/**
+ * Subscribing during the free trial keeps the days that are left: Stripe starts billing when the
+ * trial ends. Stripe needs a trial end at least 48 hours out, so the last two days bill right away.
+ */
+export function checkoutTrialEnd(user: Pick<User, "trialEndsAt">, now: number): number | undefined {
+  if (user.trialEndsAt == null || user.trialEndsAt - now < 49 * 3600000) return undefined;
+  return Math.floor(user.trialEndsAt / 1000);
+}
+
 export async function createCheckout(user: User): Promise<{ url: string }> {
   const s = stripe();
   let customerId = user.stripeCustomerId;
@@ -29,6 +38,7 @@ export async function createCheckout(user: User): Promise<{ url: string }> {
     const db = await getDb();
     await db.update(schema.users).set({ stripeCustomerId: customerId }).where(eq(schema.users.id, user.id));
   }
+  const trialEnd = checkoutTrialEnd(user, Date.now());
   const session = await s.checkout.sessions.create({
     mode: "subscription",
     customer: customerId,
@@ -37,10 +47,10 @@ export async function createCheckout(user: User): Promise<{ url: string }> {
     cancel_url: `${env.appUrl}/pricing?canceled=1`,
     allow_promotion_codes: true,
     client_reference_id: user.id,
-    subscription_data: { metadata: { userId: user.id } },
+    subscription_data: { metadata: { userId: user.id }, ...(trialEnd ? { trial_end: trialEnd } : {}) },
   });
   if (!session.url) throw new UserError(500, "Stripe did not return a checkout URL");
-  await track(user.id, "billing.checkout_started", { mode: "stripe" });
+  await track(user.id, "billing.checkout_started", { mode: "stripe", keepsTrial: Boolean(trialEnd) });
   return { url: session.url };
 }
 

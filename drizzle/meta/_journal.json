@@ -29,6 +29,13 @@
       "when": 1796670702054,
       "tag": "0003_weekend_specials",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "6",
+      "when": 1796689748880,
+      "tag": "0004_pro_trial",
+      "breakpoints": true
     }
   ]
 }

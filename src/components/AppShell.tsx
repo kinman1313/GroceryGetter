@@ -17,7 +17,7 @@ const NAV = [
   { href: "/app/settings", label: "Settings", icon: Settings },
 ];
 
-export function AppShell({ children, user }: { children: React.ReactNode; user: { name: string; email: string; avatarUrl: string | null; isPro: boolean; isAdmin: boolean; city: string | null; zip: string | null } }) {
+export function AppShell({ children, user }: { children: React.ReactNode; user: { name: string; email: string; avatarUrl: string | null; isPro: boolean; trialDaysLeft: number | null; isAdmin: boolean; city: string | null; zip: string | null } }) {
   const path = usePathname();
   const router = useRouter();
   async function logout() { await api("/api/auth/logout", { method: "POST" }); router.push("/"); router.refresh(); }
@@ -34,6 +34,12 @@ export function AppShell({ children, user }: { children: React.ReactNode; user: 
         </nav>
         <div className="border-t border-line p-4">
           {!user.isPro && <Link href="/pricing" className="btn-primary mb-3 w-full"><Sparkles className="h-4 w-4" />Upgrade to Pro · $5/mo</Link>}
+          {user.trialDaysLeft != null && (
+            <Link href="/pricing" data-testid="trial-badge" className="mb-3 block rounded-xl border border-leaf-500/40 bg-leaf-50 px-3 py-2 text-xs text-leaf-900 hover:bg-leaf-100">
+              <div className="flex items-center gap-1.5 font-semibold"><Sparkles className="h-3.5 w-3.5 text-citrus-600" />Pro free trial</div>
+              <div className="mt-0.5 text-ink-soft">{user.trialDaysLeft} day{user.trialDaysLeft === 1 ? "" : "s"} left · keep Pro for $5/mo</div>
+            </Link>
+          )}
           <Link href="/app/settings" className="-mx-2 flex items-center gap-3 rounded-xl px-2 py-1.5 hover:bg-paper-2" title="Edit your profile">
             <Avatar name={user.name} src={user.avatarUrl} size={36} />
             <div className="min-w-0">
@@ -50,6 +56,7 @@ export function AppShell({ children, user }: { children: React.ReactNode; user: 
           <div className="flex items-center gap-2">
             <ThemeToggle />
             {!user.isPro && <Link href="/pricing" className="btn-primary btn-sm"><Sparkles className="h-3.5 w-3.5" />Pro</Link>}
+            {user.trialDaysLeft != null && <Link href="/pricing" className="whitespace-nowrap rounded-full bg-leaf-50 px-2 py-1 text-[11px] font-semibold text-leaf-900" title="Days left in your free Pro trial">Pro trial · {user.trialDaysLeft}d</Link>}
             <Link href="/app/settings" aria-label="Your profile"><Avatar name={user.name} src={user.avatarUrl} size={30} /></Link>
             <button onClick={logout} className="btn-ghost btn-sm" aria-label="Sign out"><LogOut className="h-4 w-4" /></button>
           </div>

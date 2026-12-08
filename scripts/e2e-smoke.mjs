@@ -86,7 +86,27 @@ async function main() {
       await first.getByText("Added").waitFor();
     });
     await step("pantry page", async () => { await page.goto(`${base}/app/pantry`); await page.getByText("Olive oil").first().waitFor(); });
-    await step("plan is gated for free users", async () => { await page.goto(`${base}/app/plan`); await page.getByText("Pro feature").waitFor(); });
+    await step("new accounts get 4 weeks of Pro free", async () => {
+      await page.goto(`${base}/app/plan`);
+      await page.getByRole("button", { name: /generate my plan/i }).waitFor({ timeout: 30000 });
+      const badge = page.locator('[data-testid="trial-badge"]:visible');
+      await badge.waitFor();
+      if (!/28 days left/.test(await badge.textContent())) throw new Error(`trial badge says: ${await badge.textContent()}`);
+      await page.goto(`${base}/app/settings`);
+      await page.getByText(/free trial: 28 days left/).waitFor();
+      await page.getByRole("button", { name: /keep pro after the trial/i }).waitFor();
+    });
+    if (!external) await step("plan is gated once the trial ends", async () => {
+      // Fast-forward: end this account's trial directly in the local test database.
+      const db = createRequire(import.meta.url)("@libsql/client").createClient({ url: "file:./data/e2e.db" });
+      await db.execute({ sql: "update users set trial_ends_at = ? where email = ?", args: [Date.now() - 60000, email] });
+      db.close();
+      await page.goto(`${base}/app/plan`);
+      await page.getByText("Your free trial has ended").waitFor();
+      if (await page.locator('[data-testid="trial-badge"]:visible').count()) throw new Error("trial badge still showing after the trial ended");
+      const r = await api("/api/plan", { method: "POST", data: { useAi: false } });
+      if (r.status !== 402) throw new Error(`expected 402 after the trial, got ${r.status}`);
+    });
     await step("sandbox upgrade to Pro", async () => { const r = await api("/api/billing/checkout", { method: "POST" }); if (r.status !== 200 || !r.body?.sandbox) throw new Error(JSON.stringify(r)); });
     await step("generate meal plan", async () => {
       await page.goto(`${base}/app/plan`);
