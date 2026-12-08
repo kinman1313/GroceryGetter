@@ -60,15 +60,19 @@ export async function createPortal(user: User): Promise<{ url: string }> {
   return { url: session.url };
 }
 
-/** Idempotent webhook processing: subscription lifecycle → users.plan. */
+/**
+ * Idempotent webhook processing: subscription lifecycle → users.plan. An event is recorded as handled
+ * only after it was applied, so a failure returns 500 and Stripe's retry gets another go.
+ */
 export async function handleStripeEvent(rawBody: string, signature: string | null): Promise<{ received: true; type: string; duplicate?: boolean }> {
   const s = stripe();
   if (!signature || !env.stripe.webhookSecret) throw new UserError(400, "Missing Stripe signature");
-  const event = await s.webhooks.constructEventAsync(rawBody, signature, env.stripe.webhookSecret);
+  let event: Stripe.Event;
+  try { event = await s.webhooks.constructEventAsync(rawBody, signature, env.stripe.webhookSecret); }
+  catch { throw new UserError(400, "Invalid Stripe signature"); }
   const db = await getDb();
   const [dup] = await db.select().from(schema.webhookEvents).where(eq(schema.webhookEvents.id, event.id));
   if (dup) return { received: true, type: event.type, duplicate: true };
-  await db.insert(schema.webhookEvents).values({ id: event.id, provider: "stripe", type: event.type, processedAt: Date.now() });
 
   const applySubscription = async (sub: Stripe.Subscription) => {
     const userId = sub.metadata?.userId;
@@ -101,12 +105,17 @@ export async function handleStripeEvent(rawBody: string, signature: string | nul
     }
     case "customer.subscription.created":
     case "customer.subscription.updated":
-    case "customer.subscription.deleted":
-      await applySubscription(event.data.object);
+    case "customer.subscription.deleted": {
+      // Events can arrive out of order: apply the subscription as it is now, not as the event saw it.
+      const sub = await s.subscriptions.retrieve(event.data.object.id);
+      if (!sub.metadata?.userId && event.data.object.metadata?.userId) sub.metadata = { ...sub.metadata, userId: event.data.object.metadata.userId };
+      await applySubscription(sub);
       break;
+    }
     default:
       break;
   }
+  await db.insert(schema.webhookEvents).values({ id: event.id, provider: "stripe", type: event.type, processedAt: Date.now() }).onConflictDoNothing();
   return { received: true, type: event.type };
 }
 
