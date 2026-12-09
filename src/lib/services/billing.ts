@@ -20,6 +20,15 @@ export type BillingMode = "stripe" | "sandbox" | "off";
 /** stripe: real checkout. sandbox: instant free upgrades (dev/preview only). off: Pro can't be bought yet. */
 export const billingMode = (): BillingMode => (env.stripe.enabled ? "stripe" : env.billingSandboxAllowed ? "sandbox" : "off");
 
+/**
+ * Subscribing during the free trial keeps the days that are left: Stripe starts billing when the
+ * trial ends. Stripe needs a trial end at least 48 hours out, so the last two days bill right away.
+ */
+export function checkoutTrialEnd(user: Pick<User, "trialEndsAt">, now: number): number | undefined {
+  if (user.trialEndsAt == null || user.trialEndsAt - now < 49 * 3600000) return undefined;
+  return Math.floor(user.trialEndsAt / 1000);
+}
+
 export async function createCheckout(user: User): Promise<{ url: string }> {
   const s = stripe();
   let customerId = user.stripeCustomerId;
@@ -29,6 +38,7 @@ export async function createCheckout(user: User): Promise<{ url: string }> {
     const db = await getDb();
     await db.update(schema.users).set({ stripeCustomerId: customerId }).where(eq(schema.users.id, user.id));
   }
+  const trialEnd = checkoutTrialEnd(user, Date.now());
   const session = await s.checkout.sessions.create({
     mode: "subscription",
     customer: customerId,
@@ -37,10 +47,10 @@ export async function createCheckout(user: User): Promise<{ url: string }> {
     cancel_url: `${env.appUrl}/pricing?canceled=1`,
     allow_promotion_codes: true,
     client_reference_id: user.id,
-    subscription_data: { metadata: { userId: user.id } },
+    subscription_data: { metadata: { userId: user.id }, ...(trialEnd ? { trial_end: trialEnd } : {}) },
   });
   if (!session.url) throw new UserError(500, "Stripe did not return a checkout URL");
-  await track(user.id, "billing.checkout_started", { mode: "stripe" });
+  await track(user.id, "billing.checkout_started", { mode: "stripe", keepsTrial: Boolean(trialEnd) });
   return { url: session.url };
 }
 
@@ -50,15 +60,19 @@ export async function createPortal(user: User): Promise<{ url: string }> {
   return { url: session.url };
 }
 
-/** Idempotent webhook processing: subscription lifecycle → users.plan. */
+/**
+ * Idempotent webhook processing: subscription lifecycle → users.plan. An event is recorded as handled
+ * only after it was applied, so a failure returns 500 and Stripe's retry gets another go.
+ */
 export async function handleStripeEvent(rawBody: string, signature: string | null): Promise<{ received: true; type: string; duplicate?: boolean }> {
   const s = stripe();
   if (!signature || !env.stripe.webhookSecret) throw new UserError(400, "Missing Stripe signature");
-  const event = await s.webhooks.constructEventAsync(rawBody, signature, env.stripe.webhookSecret);
+  let event: Stripe.Event;
+  try { event = await s.webhooks.constructEventAsync(rawBody, signature, env.stripe.webhookSecret); }
+  catch { throw new UserError(400, "Invalid Stripe signature"); }
   const db = await getDb();
   const [dup] = await db.select().from(schema.webhookEvents).where(eq(schema.webhookEvents.id, event.id));
   if (dup) return { received: true, type: event.type, duplicate: true };
-  await db.insert(schema.webhookEvents).values({ id: event.id, provider: "stripe", type: event.type, processedAt: Date.now() });
 
   const applySubscription = async (sub: Stripe.Subscription) => {
     const userId = sub.metadata?.userId;
@@ -91,12 +105,17 @@ export async function handleStripeEvent(rawBody: string, signature: string | nul
     }
     case "customer.subscription.created":
     case "customer.subscription.updated":
-    case "customer.subscription.deleted":
-      await applySubscription(event.data.object);
+    case "customer.subscription.deleted": {
+      // Events can arrive out of order: apply the subscription as it is now, not as the event saw it.
+      const sub = await s.subscriptions.retrieve(event.data.object.id);
+      if (!sub.metadata?.userId && event.data.object.metadata?.userId) sub.metadata = { ...sub.metadata, userId: event.data.object.metadata.userId };
+      await applySubscription(sub);
       break;
+    }
     default:
       break;
   }
+  await db.insert(schema.webhookEvents).values({ id: event.id, provider: "stripe", type: event.type, processedAt: Date.now() }).onConflictDoNothing();
   return { received: true, type: event.type };
 }
 

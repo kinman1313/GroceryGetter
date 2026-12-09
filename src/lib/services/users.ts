@@ -4,6 +4,7 @@ import type { User } from "@/db/schema";
 import { env } from "@/lib/env";
 import { newId, shortCode } from "@/lib/ids";
 import { hashPassword, verifyPassword, passwordProblem } from "@/lib/auth/password";
+import { PRO_TRIAL_DAYS, DAY_MS } from "@/lib/auth/access";
 import { track } from "./events";
 
 export class UserError extends Error {
@@ -37,12 +38,12 @@ export async function signup(input: { email: string; password: string; name: str
   } else householdId = newId();
 
   await db.transaction(async (tx) => {
-    await tx.insert(schema.users).values({ id: userId, email, passwordHash, name, role: isAdmin ? "admin" : "user", plan: isAdmin ? "pro" : "free", planSource: isAdmin ? "admin" : "none", householdId });
+    await tx.insert(schema.users).values({ id: userId, email, passwordHash, name, role: isAdmin ? "admin" : "user", plan: isAdmin ? "pro" : "free", planSource: isAdmin ? "admin" : "none", trialEndsAt: isAdmin ? null : Date.now() + PRO_TRIAL_DAYS * DAY_MS, householdId });
     if (!joined) await tx.insert(schema.households).values({ id: householdId, name: `${name.split(" ")[0]}'s household`, inviteCode: await uniqueInviteCode(), ownerId: userId });
     await tx.insert(schema.householdMembers).values({ householdId, userId, role: joined ? "member" : "owner" });
     await tx.insert(schema.profiles).values({ userId, zip: input.zip && /^\d{5}$/.test(input.zip) ? input.zip : null, updatedAt: Date.now() });
   });
-  await track(userId, joined ? "household.joined" : "user.signup", { viaInvite: joined });
+  await track(userId, joined ? "household.joined" : "user.signup", { viaInvite: joined, trialDays: isAdmin ? 0 : PRO_TRIAL_DAYS });
   const [user] = await db.select().from(schema.users).where(eq(schema.users.id, userId));
   return user;
 }

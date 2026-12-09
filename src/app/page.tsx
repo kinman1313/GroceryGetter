@@ -37,7 +37,7 @@ export default async function Landing() {
             <Link href="/pricing" className="btn-secondary btn-lg">How Pro works</Link>
           </div>
           <ul className="mt-8 grid gap-2 text-sm text-ink-soft sm:grid-cols-2">
-            {["Free: all deals near you, unit prices, shared list", "Pro $5/mo: AI meal plan + macros + aisle list", "No app to install, works on any phone", "Refreshes Tuesday night, before Wednesday ads"].map((t) => <li key={t} className="flex items-start gap-2"><Check className="mt-0.5 h-4 w-4 shrink-0 text-leaf-600" />{t}</li>)}
+            {["Free: all deals near you, unit prices, shared list", "Pro: AI meal plan + macros + aisle list, 4 weeks free, then $5/mo", "No app to install, works on any phone", "Refreshes Tuesday night, before Wednesday ads"].map((t) => <li key={t} className="flex items-start gap-2"><Check className="mt-0.5 h-4 w-4 shrink-0 text-leaf-600" />{t}</li>)}
           </ul>
         </div>
         <ReceiptDemo />
@@ -68,7 +68,7 @@ export default async function Landing() {
       <section className="mx-auto max-w-6xl px-4 pb-20 sm:px-6">
         <div className="card banner flex flex-col items-center gap-4 p-10 text-center">
           <h2 className="text-2xl font-bold">Your first plan takes about a minute.</h2>
-          <p className="max-w-lg text-on-banner/80">We&apos;ll scan the ads in your ZIP the moment you sign up. Deals and the shared list are free forever.</p>
+          <p className="max-w-lg text-on-banner/80">We&apos;ll scan the ads in your ZIP the moment you sign up. Your first 4 weeks of Pro meal plans are on us, no card needed. Deals and the shared list are free forever.</p>
           <Link href={v ? "/app" : "/signup"} className="btn-banner btn-lg">Get started<ArrowRight className="h-4 w-4" /></Link>
         </div>
       </section>

@@ -15,7 +15,7 @@ import { DIET_OPTIONS, ALLERGEN_OPTIONS } from "@/data/recipes";
 import { suggestMacros } from "@/lib/nutrition";
 
 type StoreRow = { id: string; chainSlug: string; name: string; chainName: string; distanceMiles: number; hasCircular: boolean; excluded: boolean; address: string | null };
-type Props = { profile: Profile; user: { email: string; name: string; avatarUrl: string | null; plan: string; planSource: string; isPro: boolean }; billing: "stripe" | "sandbox" | "off"; cards: LoyaltyCardView[]; loyaltyChains: { slug: string; name: string; program: string }[]; kroger: "off" | "available" | "connected" };
+type Props = { profile: Profile; user: { email: string; name: string; avatarUrl: string | null; plan: string; planSource: string; isPro: boolean; trialDaysLeft: number | null; trialEndsLabel: string | null }; billing: "stripe" | "sandbox" | "off"; cards: LoyaltyCardView[]; loyaltyChains: { slug: string; name: string; program: string }[]; kroger: "off" | "available" | "connected" };
 
 export function SettingsPanel({ profile, user, billing, cards, loyaltyChains, kroger }: Props) {
   const router = useRouter();
@@ -87,10 +87,11 @@ export function SettingsPanel({ profile, user, billing, cards, loyaltyChains, kr
 
       <Card as="section">
         <h2 id="billing" className="flex items-center gap-2 font-bold"><CreditCard className="h-4 w-4 text-leaf-700" />Plan and billing</h2>
-        <p className="mt-1 text-sm">You&apos;re on <b>{user.isPro ? "Pro" : "Free"}</b>{user.planSource === "admin" ? " (complimentary)" : user.planSource === "sandbox" ? " (sandbox)" : ""}.</p>
+        <p className="mt-1 text-sm">You&apos;re on <b>{user.isPro ? "Pro" : "Free"}</b>{user.trialDaysLeft != null ? <> (free trial: {user.trialDaysLeft} day{user.trialDaysLeft === 1 ? "" : "s"} left, until {user.trialEndsLabel})</> : user.planSource === "admin" ? " (complimentary)" : user.planSource === "sandbox" ? " (sandbox)" : ""}.</p>
+        {user.trialDaysLeft != null && <p className="mt-1 text-xs text-ink-soft">No card needed for the trial. Subscribe now and the trial days you have left stay free; billing starts when the trial ends.</p>}
         <div className="mt-3 flex flex-wrap gap-2">
-          {!user.isPro && billing !== "off" && <UpgradeButton />}
-          {!user.isPro && billing === "off" && <span className="text-sm text-ink-soft">Pro checkout opens soon.</span>}
+          {(!user.isPro || user.trialDaysLeft != null) && billing !== "off" && <UpgradeButton label={user.trialDaysLeft != null ? "Keep Pro after the trial · $5/mo" : undefined} />}
+          {(!user.isPro || user.trialDaysLeft != null) && billing === "off" && <span className="text-sm text-ink-soft">Pro checkout opens soon.</span>}
           {user.isPro && billing === "stripe" && user.planSource === "stripe" && <button className="btn-secondary" disabled={busy === "portal"} onClick={() => run("portal", async () => { const r = await api<{ url: string }>("/api/billing/portal", { method: "POST" }); window.location.href = r.url; })}>{busy === "portal" ? <Spinner /> : null}Manage subscription</button>}
           {user.isPro && user.planSource === "sandbox" && <button className="btn-secondary" disabled={busy === "cancel"} onClick={() => run("cancel", async () => { await api("/api/billing/sandbox", { method: "POST", json: { action: "cancel" } }); return "Downgraded to Free"; })}>Cancel Pro (sandbox)</button>}
         </div>

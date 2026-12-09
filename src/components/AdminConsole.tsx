@@ -27,7 +27,7 @@ export function AdminConsole({ overview: o, sponsorships: initialSponsors, produ
       <h1 className="text-2xl font-bold">Operations</h1>
       {msg && <Alert tone={msg.tone}>{msg.text}</Alert>}
       <div className="grid grid-cols-2 gap-3 md:grid-cols-4 xl:grid-cols-6">
-        <Stat label="Users" value={o.users.total} hint={`${o.users.pro} pro · +${o.users.newWeek} this week`} />
+        <Stat label="Users" value={o.users.total} hint={`${o.users.pro} paid pro · ${o.users.trial} on trial · +${o.users.newWeek} this week`} />
         <Stat label="Active deals" value={o.deals.active} hint={`${o.deals.matched} matched · ${o.deals.zips} ZIPs`} />
         <Stat label="Plans" value={o.plans.total} hint={`${o.plans.week} this week`} />
         <Stat label="Trips" value={o.trips.total} hint={`${fmtMoney(o.trips.savingsCents)} saved`} tone="green" />
