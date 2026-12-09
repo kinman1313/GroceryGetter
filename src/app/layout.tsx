@@ -12,6 +12,14 @@ const inter = localFont({
   variable: "--font-inter",
   display: "swap",
 });
+const plexMono = localFont({
+  src: [
+    { path: "../assets/fonts/IBMPlexMono-Regular.ttf", weight: "400", style: "normal" },
+    { path: "../assets/fonts/IBMPlexMono-Bold.ttf", weight: "700", style: "normal" },
+  ],
+  variable: "--font-plex-mono",
+  display: "swap",
+});
 
 export const metadata: Metadata = {
   metadataBase: new URL(env.appUrl),
@@ -27,7 +35,7 @@ const THEME_SCRIPT = `(function(){try{var c=localStorage.getItem("gg-theme");if(
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="en" className={inter.variable} data-theme="light" suppressHydrationWarning>
+    <html lang="en" className={`${inter.variable} ${plexMono.variable}`} data-theme="light" suppressHydrationWarning>
       <head><script dangerouslySetInnerHTML={{ __html: THEME_SCRIPT }} /></head>
       <body className="min-h-dvh font-sans">
         {children}

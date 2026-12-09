@@ -20,8 +20,11 @@ export function staticRecipes(): PlanRecipe[] {
 }
 
 /** Demo circulars for a ZIP → normalized PlanDeals + one store per chain. */
-export function demoMarket(zip = "60614") {
-  const circulars = buildDemoCirculars(zip);
+/** Demo circulars rotate weekly, so tests pin the week: otherwise a planner assertion can pass one Tuesday and fail the next. */
+export const DEMO_WEEK = new Date("2026-12-03T12:00:00Z");
+
+export function demoMarket(zip = "60614", now: Date = DEMO_WEEK) {
+  const circulars = buildDemoCirculars(zip, now);
   const deals: PlanDeal[] = [];
   const stores: PlanStore[] = [];
   circulars.forEach((c, ci) => {

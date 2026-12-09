@@ -260,6 +260,9 @@ async function main() {
       await page.waitForURL(/\/share\//, { timeout: 30000 });
       shareUrl = page.url();
       await page.getByText("RECEIPT FLEX").waitFor();
+      const receipt = page.getByRole("article", { name: "Receipt" });
+      await receipt.getByText("TOTAL", { exact: true }).waitFor();
+      await receipt.getByText(/^YOU SAVED \(\d+%\)$/).waitFor();
       await page.getByText(/\$64\.20/).first().waitFor();
     });
     await step("share image renders PNG", async () => { const u = new URL(shareUrl); const r = await ctx.request.get(`${base}/api/share/${u.pathname.split("/")[2]}/image`); if (r.status() !== 200 || !r.headers()["content-type"].includes("image/png")) throw new Error(`status ${r.status()}`); if ((await r.body()).length < 10000) throw new Error("png too small"); });
