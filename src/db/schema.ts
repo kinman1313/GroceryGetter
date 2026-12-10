@@ -403,6 +403,8 @@ export const shoppingListItems = sqliteTable(
     unitLabel: text("unit_label"), // "16 oz pkg"
     estPriceCents: integer("est_price_cents").notNull().default(0),
     retailPriceCents: integer("retail_price_cents").notNull().default(0),
+    /** "store": retailPriceCents is the store's own regular price from its ad. "typical": estimated from our typical U.S. price. */
+    retailBasis: text("retail_basis", { enum: ["store", "typical"] }).notNull().default("typical"),
     category: text("category").notNull().default("Other"),
     aisle: text("aisle").notNull().default("Other"),
     checked: integer("checked", { mode: "boolean" }).notNull().default(false),
@@ -444,6 +446,7 @@ export const sponsorships = sqliteTable("sponsorships", {
   brand: text("brand").notNull(),
   canonicalId: text("canonical_id").notNull().references(() => canonicalProducts.id),
   boostWeight: real("boost_weight").notNull().default(0.15), // added to recipe score when product within price parity
+  /** Retired and ignored: sponsors now need strict price parity (their own product must be the cheapest offer). */
   maxPricePremiumPct: real("max_price_premium_pct").notNull().default(0.05),
   cpmCents: integer("cpm_cents").notNull().default(0),
   startsAt: integer("starts_at").notNull(),

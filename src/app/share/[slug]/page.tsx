@@ -3,7 +3,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { tripBySlug } from "@/lib/services/trips";
 import { Brand, BrandMark } from "@/components/Brand";
-import { barcodeBars, qtyPrefix, tape, type ReceiptLine } from "@/lib/receipt";
+import { approx, barcodeBars, qtyPrefix, savingsEstimated, tape, type ReceiptLine } from "@/lib/receipt";
 import { ShareActions } from "@/components/ShareActions";
 import { getViewer } from "@/lib/auth";
 
@@ -32,6 +32,7 @@ export default async function SharePage({ params, searchParams }: { params: Prom
   const ordered = [...new Set(view.lines.map((l) => l.storeName))].flatMap((st) => view.lines.filter((l) => l.storeName === st));
   const multiStore = new Set(ordered.map((l) => l.storeName)).size > 1;
   const shown = ordered.slice(0, SHOWN_LINES), folded = ordered.slice(SHOWN_LINES);
+  const est = view.lines.length ? savingsEstimated(view.lines) : trip.savingsCents > 0;
   return (
     <main className="mx-auto max-w-2xl px-4 py-8 sm:px-6">
       <div className="flex items-center justify-between"><Brand /><Link href={viewer ? "/app" : "/signup"} className="btn-ghost btn-sm">{viewer ? "Open app" : "Try it free"}</Link></div>
@@ -56,11 +57,12 @@ export default async function SharePage({ params, searchParams }: { params: Prom
           </details>
         )}
         <div className="receipt-rule my-3" />
-        <div className="flex justify-between"><span>SHELF PRICE</span><span className="tabular-nums">{tape(trip.retailCents)}</span></div>
-        <div className="receipt-highlight -mx-2 my-0.5 flex justify-between rounded px-2 font-bold"><span>YOU SAVED ({pct}%)</span><span className="tabular-nums">{tape(trip.savingsCents)}-</span></div>
+        <div className="flex justify-between"><span>REG. PRICE</span><span className="tabular-nums">{approx(est)}{tape(trip.retailCents)}</span></div>
+        <div className="receipt-highlight -mx-2 my-0.5 flex justify-between rounded px-2 font-bold"><span>YOU SAVED ({pct}%)</span><span className="tabular-nums">{approx(est)}{tape(trip.savingsCents)}-</span></div>
         <div className="flex justify-between text-lg font-bold"><span>TOTAL</span><span className="tabular-nums">${tape(trip.totalCents)}</span></div>
         <div className="receipt-rule my-3" />
-        <div className="receipt-faded text-center text-xs tracking-wide">{trip.itemCount} ITEMS{trip.mealCount ? ` * ${trip.mealCount} MEALS` : ""}</div>
+        <div className="receipt-faded text-center text-xs tracking-wide">{trip.itemCount} ITEMS{trip.mealCount ? ` · ${trip.mealCount} MEALS` : ""}</div>
+        {est && <div className="receipt-faded mt-1 text-center text-[10px] leading-snug">~ ESTIMATED: THE STORE&apos;S AD DIDN&apos;T PRINT A REGULAR PRICE, SO WE USED A TYPICAL U.S. PRICE</div>}
         {view.meals.length > 0 && (
           <div className="mt-3">
             <div className="text-center text-xs font-bold tracking-[0.2em]">THE MENU</div>
@@ -94,7 +96,7 @@ function ReceiptLines({ lines, multiStore, continued }: { lines: ReceiptLine[]; 
           <div key={i}>
             {heading && <div className={`receipt-faded mb-1 text-xs font-bold uppercase tracking-wide ${i ? "mt-2" : ""}`}>{l.storeName}</div>}
             <div className="flex justify-between gap-3"><span className="min-w-0 truncate uppercase">{qtyPrefix(l.qty)}{l.label}</span><span className="tabular-nums">{tape(l.priceCents)}</span></div>
-            {saved > 0 && <div className="receipt-faded flex justify-between pl-4 text-xs"><span>YOU SAVED</span><span className="tabular-nums">{tape(saved)}-</span></div>}
+            {saved > 0 && <div className="receipt-faded flex justify-between pl-4 text-xs"><span>YOU SAVED</span><span className="tabular-nums">{approx(l.retailBasis !== "store")}{tape(saved)}-</span></div>}
           </div>
         );
       })}

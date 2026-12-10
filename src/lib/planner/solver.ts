@@ -1,7 +1,7 @@
 import type { MacroTargets } from "@/db/schema";
 import { DEFAULT_MACROS, addMacros, macrosFromNutrition, roundMacros, scaleMacros, EMPTY_MACROS } from "@/lib/nutrition";
 import { HEAVY_DISCOUNT } from "@/lib/normalize";
-import { bestDealsByChain, buildPriceIndex, rankChains, storeSubsets } from "./pricing";
+import { bestDealsByChain, buildPriceIndex, rankChains, regularUnitPrice, storeSubsets } from "./pricing";
 import { buildShoppingList, listTotals } from "./list";
 import type { ListLine, PlanCatalog, PlanInput, PlanRecipe, PlanResult, PlanStore, PlannedSlot, PriceIndex } from "./types";
 
@@ -224,9 +224,10 @@ export function evaluateRecipe(r: PlanRecipe, catalog: PlanCatalog, prices: Pric
     const offer = prices[item.id];
     const baseline = (item.baselinePricePerUnitMicros / 1_000_000) * 100;
     const unit = offer ? (offer.pricePerUnitMicros / 1_000_000) * 100 : baseline;
+    const regular = (regularUnitPrice(item, offer?.deal ?? null).micros / 1_000_000) * 100;
     const inPantry = (pantry[item.id] ?? 0) >= qty;
     const lineCost = inPantry ? 0 : unit * qty;
-    const lineRetail = inPantry ? 0 : baseline * qty;
+    const lineRetail = inPantry ? 0 : Math.max(regular, unit) * qty;
     cost += lineCost;
     retail += lineRetail;
     if (offer?.isDeal && !inPantry) {
@@ -301,7 +302,7 @@ export function solvePlan(input: PlanInput): PlanResult {
   // Recipes are chosen at normal plates; portions are enlarged afterwards, within budget (see below).
   const slotFor = (dayIndex: number, mealType: string, e: RecipeEval, portion = 1) => toSlot(dayIndex, mealType, e, people, portion);
 
-  const byChain = bestDealsByChain(input.deals);
+  const byChain = bestDealsByChain(input.deals, input.sponsorships);
   const ranked = rankChains(input.stores, byChain).slice(0, 7);
   const subsetCandidates: PlanStore[][] = ranked.length ? [...storeSubsets(ranked.map((r) => r.store), Math.max(1, c.maxStores))] : [[]];
   if (!ranked.length && input.stores.length) subsetCandidates[0] = [input.stores[0]];
@@ -466,7 +467,7 @@ export function describePlan(res: PlanResult, constraints: PlanInput["constraint
   parts.push(`${constraints.days} days of ${mealTypesFor(constraints.mealsPerDay).length} meals a day for ${people}${leftoverNightDay(constraints) >= 0 ? ", with the last dinner set aside as leftovers night," : ""} comes to ${(weekly / 100).toFixed(2)} dollars of groceries${res.staplesCents > 0 ? ` plus ${(res.staplesCents / 100).toFixed(2)} in pantry staples (oil, spices, grains) that will last for weeks` : ""}${res.overBudget ? `; counting the share of staples you use this week (${(res.weeklyCents / 100).toFixed(2)}) that runs over your ${(constraints.budgetCents / 100).toFixed(0)} dollar budget, so the plan leans on the cheapest proteins on sale` : `; ${(res.weeklyCents / 100).toFixed(2)} counts toward your ${(constraints.budgetCents / 100).toFixed(0)} dollar budget once staples are spread over the weeks they last`}.`);
   if (storeNames.length) parts.push(`Shop ${storeNames.length === 1 ? storeNames[0] : storeNames.slice(0, -1).join(", ") + " and " + storeNames.at(-1)} (${res.travelMiles} mi round trip total).`);
   if (topDeals.length) parts.push(`The menu leans on this week's steepest discounts: ${topDeals.map((d) => `${d.label} at ${d.storeName.split(" – ")[0]}`).join("; ")}.`);
-  parts.push(`${Math.round(res.dealCoveragePct * 100)}% of the basket is on sale, saving ${(res.savingsCents / 100).toFixed(2)} dollars (${Math.round(res.savingsPct * 100)}%) versus typical shelf prices.`);
+  parts.push(`${Math.round(res.dealCoveragePct * 100)}% of the basket is on sale, saving ${(res.savingsCents / 100).toFixed(2)} dollars (${Math.round(res.savingsPct * 100)}%) versus regular prices.`);
   const tips: string[] = [];
   const leftoverDay = leftoverNightDay(constraints);
   if (leftoverDay >= 0) tips.push("The last dinner of the week is leftovers night: nothing is planned or on the list for it, so eat up what's in the fridge.");

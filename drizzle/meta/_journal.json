@@ -36,6 +36,13 @@
       "when": 1796689748880,
       "tag": "0004_pro_trial",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "6",
+      "when": 1796943348212,
+      "tag": "0005_honest_savings",
+      "breakpoints": true
     }
   ]
 }

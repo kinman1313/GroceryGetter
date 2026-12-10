@@ -33,7 +33,7 @@ export function demoMarket(zip = "60614", now: Date = DEMO_WEEK) {
     for (const item of c.items) {
       const d = normalizeDeal(item);
       if (!d.canonicalId || d.pricePerUnitMicros == null || d.skip) continue;
-      deals.push({ id: `${c.externalId}:${item.externalId}`, source: "demo", chainSlug: chain.slug, chainName: chain.name, canonicalId: d.canonicalId, rawName: item.name, dealType: d.dealType, priceCents: d.priceCents, packageQty: d.packageQty, packageUnit: d.packageUnit, pricePerUnitMicros: d.pricePerUnitMicros, discountPct: d.discountPct ?? 0, qtyRequired: d.qtyRequired, conditions: d.conditions, matchConfidence: d.matchConfidence, imageUrl: null, status: "active" });
+      deals.push({ id: `${c.externalId}:${item.externalId}`, source: "demo", chainSlug: chain.slug, chainName: chain.name, canonicalId: d.canonicalId, rawName: item.name, dealType: d.dealType, priceCents: d.priceCents, packageQty: d.packageQty, packageUnit: d.packageUnit, pricePerUnitMicros: d.pricePerUnitMicros, discountPct: d.discountPct ?? 0, qtyRequired: d.qtyRequired, conditions: d.conditions, matchConfidence: d.matchConfidence, imageUrl: null, status: "active", originalPriceCents: d.originalPriceCents });
     }
   });
   return { deals, stores, circulars };

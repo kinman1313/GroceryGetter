@@ -1,0 +1,1 @@
+ALTER TABLE `shopping_list_items` ADD `retail_basis` text DEFAULT 'typical' NOT NULL;

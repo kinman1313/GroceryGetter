@@ -10,7 +10,6 @@ export const SponsorshipInput = z.object({
   brand: z.string().trim().min(1).max(80),
   canonicalId: z.string().refine((id) => Boolean(CATALOG_BY_ID[id]), "Unknown catalog product"),
   boostWeight: z.number().min(0).max(0.5).default(0.15),
-  maxPricePremiumPct: z.number().min(0).max(0.25).default(0.05),
   cpmCents: z.number().int().min(0).max(100000).default(0),
   startsAt: z.number().int(),
   endsAt: z.number().int(),

@@ -46,7 +46,7 @@ export async function loadActiveDeals(zip: string, chainSlugs?: string[]): Promi
   return rows.filter((d) => d.canonicalId && d.pricePerUnitMicros != null && d.status !== "dead").map((d) => ({
     id: d.id, source: d.source, chainSlug: d.chainSlug, chainName: d.chainName, canonicalId: d.canonicalId!, rawName: d.rawName, dealType: d.dealType, priceCents: d.priceCents,
     packageQty: d.packageQty, packageUnit: d.packageUnit, pricePerUnitMicros: d.pricePerUnitMicros!, discountPct: d.discountPct ?? 0, qtyRequired: d.qtyRequired,
-    conditions: d.conditions, matchConfidence: d.matchConfidence, imageUrl: d.imageUrl, status: d.status,
+    conditions: d.conditions, matchConfidence: d.matchConfidence, imageUrl: d.imageUrl, status: d.status, originalPriceCents: d.originalPriceCents,
   }));
 }
 
@@ -67,7 +67,7 @@ export async function loadSponsorships(): Promise<PlanSponsorship[]> {
   const db = await getDb();
   const now = Date.now();
   const rows = await db.select().from(schema.sponsorships).where(eq(schema.sponsorships.active, true));
-  return rows.filter((s) => s.startsAt <= now && s.endsAt >= now).map((s) => ({ id: s.id, brand: s.brand, sponsorName: s.sponsorName, canonicalId: s.canonicalId, boostWeight: s.boostWeight, maxPricePremiumPct: s.maxPricePremiumPct }));
+  return rows.filter((s) => s.startsAt <= now && s.endsAt >= now).map((s) => ({ id: s.id, brand: s.brand, sponsorName: s.sponsorName, canonicalId: s.canonicalId, boostWeight: s.boostWeight }));
 }
 
 export async function loadStoresForZip(zip: string, radiusMiles: number, excludedStoreIds: string[] = []): Promise<PlanStore[]> {
@@ -113,7 +113,7 @@ export async function generateMealPlan(opts: GenerateOptions): Promise<{ planId:
       const { slots, applied } = applyAiSwaps(result, ai.output, recipesById);
       if (applied > 0) {
         // Re-cost the swapped plan with the same stores; only keep it if still within budget + 3 %.
-        const byChain = bestDealsByChain(deals);
+        const byChain = bestDealsByChain(deals, sponsorships);
         const prices = buildPriceIndex(catalog, result.stores, byChain, sponsorships);
         const goals = mealCalorieGoals(c.mealsPerDay, c.macroTargets);
         const people = Math.max(1, c.householdSize);
@@ -164,7 +164,7 @@ async function persistPlan(opts: GenerateOptions, result: PlanResult): Promise<{
     }
     await tx.insert(schema.shoppingLists).values({ id: listId, householdId: opts.householdId, planId, name: `Week of ${new Date(now).toLocaleDateString("en-US", { month: "short", day: "numeric" })}`, status: "active", version: 1, createdBy: opts.userId, updatedAt: now });
     for (const l of result.list) {
-      await tx.insert(schema.shoppingListItems).values({ id: newId(), listId, canonicalId: l.canonicalId, dealId: l.dealId, storeId: l.storeId, storeName: l.storeName, label: l.label, detail: l.detail, qty: l.qty, unitLabel: l.unitLabel, estPriceCents: l.estPriceCents, retailPriceCents: l.retailPriceCents, category: l.category, aisle: l.aisle, checked: l.fromPantry, checkedBy: null, addedBy: opts.userId, sortOrder: l.sortOrder, updatedAt: now });
+      await tx.insert(schema.shoppingListItems).values({ id: newId(), listId, canonicalId: l.canonicalId, dealId: l.dealId, storeId: l.storeId, storeName: l.storeName, label: l.label, detail: l.detail, qty: l.qty, unitLabel: l.unitLabel, estPriceCents: l.estPriceCents, retailPriceCents: l.retailPriceCents, retailBasis: l.retailBasis, category: l.category, aisle: l.aisle, checked: l.fromPantry, checkedBy: null, addedBy: opts.userId, sortOrder: l.sortOrder, updatedAt: now });
     }
   });
   await recordImpressions(result.list.map((l) => l.sponsorshipId).filter((x): x is string => Boolean(x)));
