@@ -1,7 +1,7 @@
 "use client";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { Play, Upload, Plus, Trash2, Power } from "lucide-react";
+import { Play, Upload, Plus, Trash2, Power, History, Download } from "lucide-react";
 import type { Sponsorship } from "@/db/schema";
 import type { adminOverview } from "@/lib/services/admin";
 import { api, ApiError, fmtMoney, timeAgo } from "@/lib/client";
@@ -38,6 +38,23 @@ export function AdminConsole({ overview: o, sponsorships: initialSponsors, produ
         <h2 className="font-bold">Configuration</h2>
         <div className="mt-2 flex flex-wrap gap-2 text-xs">{Object.entries({ "Deal source": config.mode, Database: config.db, "AI planner": config.ai ? "on" : "off (deterministic)", Billing: config.billing === "stripe" ? "Stripe" : config.billing === "sandbox" ? "sandbox (free upgrades)" : "off (no Stripe keys)", Kroger: config.kroger ? "on" : "off", "Instacart API": config.instacart ? "on" : "link fallback" }).map(([k, v]) => <span key={k} className="chip"><b>{k}:</b>&nbsp;{v}</span>)}</div>
         <div className="mt-3 text-xs text-ink-soft">Funnel (7d): {Object.entries(o.funnel).sort((a, b) => b[1] - a[1]).map(([k, v]) => `${k} ${v}`).join(" · ") || "no events yet"}</div>
+      </Card>
+
+      <Card>
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div>
+            <h2 className="flex items-center gap-2 font-bold"><History className="h-4 w-4 text-leaf-700" />Price history</h2>
+            <p className="mt-1 text-xs text-ink-soft">Every real price from every ad, kept permanently (sample ads excluded). Regular prices are learned from it once a store has 3+ weeks of prices for a product.</p>
+          </div>
+          <a className="btn-secondary" href="/api/admin/price-history" download><Download className="h-4 w-4" />Download CSV</a>
+        </div>
+        <div className="mt-3 grid grid-cols-2 gap-3 md:grid-cols-4">
+          <Stat label="Prices recorded" value={o.priceHistory.observations.toLocaleString()} hint={`${o.priceHistory.matched.toLocaleString()} matched · ${o.priceHistory.withPrintedRegular.toLocaleString()} with a printed regular price`} />
+          <Stat label="Weeks" value={o.priceHistory.weeks} hint={o.priceHistory.firstWeek ? `${o.priceHistory.firstWeek} → ${o.priceHistory.lastWeek}` : "none yet"} />
+          <Stat label="Products" value={o.priceHistory.products} hint="catalog items with a price" />
+          <Stat label="Chains" value={o.priceHistory.chains} hint={`${o.priceHistory.regions} regions (ZIP3)`} />
+        </div>
+        {o.priceHistory.byChain.length > 0 && <div className="mt-3 flex flex-wrap gap-1.5 text-xs">{o.priceHistory.byChain.map((c) => <span key={c.chainName} className="chip">{c.chainName} · {c.observations.toLocaleString()} · {c.weeks} wk</span>)}</div>}
       </Card>
 
       <div className="grid gap-4 lg:grid-cols-2">

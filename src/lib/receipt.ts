@@ -1,9 +1,16 @@
 /** Pure helpers for the Receipt Flex receipt, shared by the share page and the PNG card. */
 
-/** retailBasis "typical" means the regular price is our estimate (the store's ad didn't print one): its saving prints with "~". */
-export type ReceiptLine = { label: string; qty: number; unitLabel: string | null; storeName: string; priceCents: number; retailCents: number; retailBasis: "store" | "typical" };
+/**
+ * retailBasis says where the regular price came from: "store" (printed in the ad) and "history" (learned from the store's
+ * own past prices) are the store's real prices; "typical" is our estimate, and its saving prints with "~".
+ */
+export type RetailBasis = "store" | "history" | "typical";
+export type ReceiptLine = { label: string; qty: number; unitLabel: string | null; storeName: string; priceCents: number; retailCents: number; retailBasis: RetailBasis };
 
-type ListItemLike = { label: string; qty: number; unitLabel: string | null; storeName: string | null; estPriceCents: number; retailPriceCents: number; checked: boolean; retailBasis?: "store" | "typical" | null };
+/** A saving measured against our typical-price estimate rather than the store's own prices. */
+export const isEstimate = (basis: RetailBasis) => basis === "typical";
+
+type ListItemLike = { label: string; qty: number; unitLabel: string | null; storeName: string | null; estPriceCents: number; retailPriceCents: number; checked: boolean; retailBasis?: RetailBasis | null };
 
 /** The items a trip counted, using the same rule as completeTrip: checked items, or every item if none were checked; pantry items never count. */
 export function receiptLines(items: ListItemLike[]): ReceiptLine[] {
@@ -11,12 +18,12 @@ export function receiptLines(items: ListItemLike[]): ReceiptLine[] {
   const bought = notPantry.filter((i) => i.checked);
   return (bought.length ? bought : notPantry).map((i) => ({
     label: i.label, qty: i.qty, unitLabel: i.unitLabel, storeName: (i.storeName ?? "").split(" – ")[0] || "Any store",
-    priceCents: i.estPriceCents, retailCents: Math.max(i.retailPriceCents, i.estPriceCents), retailBasis: i.retailBasis === "store" ? "store" : "typical",
+    priceCents: i.estPriceCents, retailCents: Math.max(i.retailPriceCents, i.estPriceCents), retailBasis: i.retailBasis === "store" || i.retailBasis === "history" ? i.retailBasis : "typical",
   }));
 }
 
 /** True when any saving on the receipt is measured against an estimated regular price, so the total saving is approximate too. */
-export const savingsEstimated = (lines: ReceiptLine[]) => lines.some((l) => l.retailCents > l.priceCents && l.retailBasis !== "store");
+export const savingsEstimated = (lines: ReceiptLine[]) => lines.some((l) => l.retailCents > l.priceCents && isEstimate(l.retailBasis));
 
 /** "~" before an amount measured against an estimated regular price. */
 export const approx = (estimated: boolean) => (estimated ? "~" : "");

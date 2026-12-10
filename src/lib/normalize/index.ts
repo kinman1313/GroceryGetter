@@ -18,6 +18,8 @@ export type NormalizedDeal = {
   dealType: DealType;
   priceCents: number | null;
   originalPriceCents: number | null;
+  /** The store's regular package price learned from its own past prices; set by applyLearnedRegular. */
+  historyRegularCents: number | null;
   qtyRequired: number;
   packageQty: number | null;
   packageUnit: string | null;
@@ -55,6 +57,7 @@ export function normalizeDeal(raw: RawDealInput): NormalizedDeal {
     dealType: price.dealType,
     priceCents: price.effectiveCents,
     originalPriceCents: price.originalCents,
+    historyRegularCents: null,
     qtyRequired: price.qtyRequired,
     packageQty: null,
     packageUnit: null,
@@ -121,6 +124,21 @@ export function normalizeDeal(raw: RawDealInput): NormalizedDeal {
   base.matchConfidence = round(confidence, 3);
   base.dealScore = round(Math.max(0, base.discountPct) * base.matchConfidence, 4);
   return base;
+}
+
+/**
+ * Measure a deal against the store's regular price learned from its own history (src/lib/prices/history.ts) when
+ * the ad printed no regular price of its own. A printed price always wins. Returns a new object.
+ */
+export function applyLearnedRegular(n: NormalizedDeal, learnedPerUnitMicros: number | null): NormalizedDeal {
+  if (learnedPerUnitMicros == null || n.priceCents == null || n.priceCents <= 0 || !n.packageQty || n.pricePerUnitMicros == null || n.discountPct == null) return n;
+  if (storeRegularCents(n.priceCents, n.originalPriceCents) != null) return n;
+  if (learnedPerUnitMicros <= n.pricePerUnitMicros) return n;
+  // Same ratio as unit prices, applied to the package price, so it does not depend on the parsed size.
+  const historyRegularCents = Math.round((n.priceCents * learnedPerUnitMicros) / n.pricePerUnitMicros);
+  if (storeRegularCents(n.priceCents, historyRegularCents) == null) return n;
+  const discountPct = round(Math.min(0.95, 1 - n.priceCents / historyRegularCents), 4);
+  return { ...n, historyRegularCents, discountPct, dealScore: round(Math.max(0, discountPct) * n.matchConfidence, 4) };
 }
 
 const round = (n: number, d: number) => Math.round(n * 10 ** d) / 10 ** d;

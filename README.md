@@ -93,7 +93,11 @@ tests/            normalization (real corpus), planner, list builder, flyer pars
 
 **Freshness.** Deals are refreshed when older than 20 h, by cron on Tuesday night, or on demand (admin / Refresh button). When live circulars arrive for a ZIP that was running on demo data, demo deals and stores are retired for that ZIP.
 
-**Honesty rules baked in.** A unit price is published only when the package size is known or safely inferable; items whose implied price is implausible are kept at shelf price with no discount claim. Sponsored products never beat a cheaper alternative. Savings on share cards are computed from the user's own list.
+**Honesty rules baked in.** A unit price is published only when the package size is known or safely inferable; items whose implied price is implausible are kept at shelf price with no discount claim. A sponsor appears only when its own product is already the cheapest option. Savings on share cards are computed from the user's own list.
+
+**Regular prices, and where they come from.** Savings are measured against, in order: the regular price the store printed in this week's ad; the regular price learned from that store's own past prices (`src/lib/prices/history.ts`: the median of regular prices it printed in earlier ads, else the highest price it charged in at least 3 of the last 26 weeks, for the same product in a similar package size, in the same ZIP3 region); or our typical U.S. price. Only the last is an estimate, and receipts mark it with "~".
+
+**Price history is kept permanently.** Deals are purged two weeks after their ad ends, but every real price (never sample ads, never non-food) is also written to `price_observations`, one row per ad item per ZIP per circular week, with the raw ad text so it can be re-matched later. Prices that shoppers vote down are flagged and ignored. Admins can see its size in the console and download it all as CSV from `/api/admin/price-history`.
 
 ## License
 

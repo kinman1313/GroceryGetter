@@ -88,7 +88,7 @@ export function buildShoppingList(slots: PlannedSlot[], catalog: PlanCatalog, pr
       const bits = [`${Math.round(deal.discountPct * 100)}% off`, fmtUnitPrice(deal.pricePerUnitMicros, item.baseUnit)];
       if (deal.dealType === "bogo") bits.unshift("BOGO");
       const regEach = item.baseUnit === "oz" && unit === "lb" ? `${fmtCents(Math.round(regularCents * 16))}/lb` : fmtCents(Math.round(regularCents * (deal.packageQty && deal.packageQty > 0 ? deal.packageQty : item.typicalPackageQty)));
-      bits.push(regular.basis === "store" ? `reg. ${regEach}` : `vs ~${regEach} typical`);
+      bits.push(regular.basis === "store" ? `reg. ${regEach}` : regular.basis === "history" ? `vs ${regEach} at this store lately` : `vs ~${regEach} typical`);
       if (deal.conditions.loyaltyRequired) bits.push(store?.loyaltyProgram ? `needs ${store.loyaltyProgram}` : "needs loyalty card");
       if (deal.conditions.digitalCouponRequired) bits.push("clip digital coupon");
       if (deal.conditions.limit) bits.push(`limit ${deal.conditions.limit}`);
