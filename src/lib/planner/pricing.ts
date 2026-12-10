@@ -3,12 +3,14 @@ import type { Offer, PlanCatalog, PlanDeal, PlanSponsorship, PlanStore, PriceInd
 
 /**
  * The regular (non-sale) unit price that savings are measured against: the store's own regular price when its
- * ad printed one, otherwise our typical U.S. price for the product. Sample (demo) ads never count as the store's.
+ * ad printed one; else the regular price learned from the store's own past prices; else our typical U.S. price. Sample (demo) ads never count as the store's.
  */
 export function regularUnitPrice(item: { baselinePricePerUnitMicros: number }, deal: PlanDeal | null): { micros: number; basis: RetailBasis } {
   if (deal && deal.source !== "demo" && deal.priceCents != null && deal.priceCents > 0) {
     const reg = storeRegularCents(deal.priceCents, deal.originalPriceCents ?? null);
     if (reg != null) return { micros: Math.round((deal.pricePerUnitMicros * reg) / deal.priceCents), basis: "store" };
+    const learned = storeRegularCents(deal.priceCents, deal.historyRegularCents ?? null);
+    if (learned != null) return { micros: Math.round((deal.pricePerUnitMicros * learned) / deal.priceCents), basis: "history" };
   }
   return { micros: item.baselinePricePerUnitMicros, basis: "typical" };
 }

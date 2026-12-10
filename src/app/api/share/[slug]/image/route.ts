@@ -4,7 +4,7 @@ import satori from "satori";
 import { Resvg } from "@resvg/resvg-js";
 import { route } from "@/lib/api";
 import { tripBySlug } from "@/lib/services/trips";
-import { approx, barcodeBars, fit, qtyPrefix, savingsEstimated, tape, topLines } from "@/lib/receipt";
+import { approx, isEstimate, barcodeBars, fit, qtyPrefix, savingsEstimated, tape, topLines } from "@/lib/receipt";
 import type { ReactNode } from "react";
 
 export const runtime = "nodejs";
@@ -68,7 +68,7 @@ export const GET = route<{ slug: string }>(async (_req, { params }) => {
     const saved = l.retailCents - l.priceCents;
     return [
       row(fit(qtyPrefix(l.qty) + l.label, COLS - 9), tape(l.priceCents)),
-      saved > 0 ? row("   YOU SAVED", `${approx(l.retailBasis !== "store")}${tape(saved)}-`, { fontSize: 17, color: FADED }) : null,
+      saved > 0 ? row("   YOU SAVED", `${approx(isEstimate(l.retailBasis))}${tape(saved)}-`, { fontSize: 17, color: FADED }) : null,
     ];
   });
 

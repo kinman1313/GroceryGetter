@@ -46,7 +46,7 @@ export async function loadActiveDeals(zip: string, chainSlugs?: string[]): Promi
   return rows.filter((d) => d.canonicalId && d.pricePerUnitMicros != null && d.status !== "dead").map((d) => ({
     id: d.id, source: d.source, chainSlug: d.chainSlug, chainName: d.chainName, canonicalId: d.canonicalId!, rawName: d.rawName, dealType: d.dealType, priceCents: d.priceCents,
     packageQty: d.packageQty, packageUnit: d.packageUnit, pricePerUnitMicros: d.pricePerUnitMicros!, discountPct: d.discountPct ?? 0, qtyRequired: d.qtyRequired,
-    conditions: d.conditions, matchConfidence: d.matchConfidence, imageUrl: d.imageUrl, status: d.status, originalPriceCents: d.originalPriceCents,
+    conditions: d.conditions, matchConfidence: d.matchConfidence, imageUrl: d.imageUrl, status: d.status, originalPriceCents: d.originalPriceCents, historyRegularCents: d.historyRegularCents,
   }));
 }
 

@@ -61,7 +61,7 @@ export async function addListItem(householdId: string, userId: string, input: { 
   const qty = input.qty ?? 1;
   let est = input.estPriceCents ?? (c ? Math.round((c.baselinePricePerUnit * c.typicalPackageQty) * 100 * qty) : 0);
   let retail = est;
-  let retailBasis: "store" | "typical" = "typical";
+  let retailBasis: "store" | "history" | "typical" = "typical";
   let detail = "Added by hand";
   let dealId: string | null = null;
   let unitLabel = c ? `${c.typicalPackageQty} ${c.baseUnit}` : "ea";
@@ -73,9 +73,11 @@ export async function addListItem(householdId: string, userId: string, input: { 
       if (deal.priceCents != null) est = Math.round(deal.priceCents * qty);
       const canon = deal.canonicalId ? CATALOG_BY_ID[deal.canonicalId] : null;
       if (canon && deal.packageQty) unitLabel = `${Math.round(deal.packageQty * 100) / 100} ${deal.packageUnit}`;
-      // Savings against the store's own regular price when its ad printed one; else the typical price for the package.
+      // Savings against the store's own regular price when its ad printed one; else one learned from its past prices; else the typical price.
       const storeReg = deal.source !== "demo" ? storeRegularCents(deal.priceCents, deal.originalPriceCents) : null;
+      const learnedReg = deal.source !== "demo" ? storeRegularCents(deal.priceCents, deal.historyRegularCents) : null;
       if (storeReg != null) { retail = Math.round(storeReg * qty); retailBasis = "store"; }
+      else if (learnedReg != null) { retail = Math.round(learnedReg * qty); retailBasis = "history"; }
       else if (canon && deal.packageQty) retail = Math.round(canon.baselinePricePerUnit * deal.packageQty * 100 * qty);
       else retail = est;
       retail = Math.max(retail, est);

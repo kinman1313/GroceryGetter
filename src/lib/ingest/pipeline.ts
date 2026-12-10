@@ -2,7 +2,9 @@ import { and, desc, eq, gte, inArray, lt, sql } from "drizzle-orm";
 import { getDb, schema } from "@/db";
 import { env } from "@/lib/env";
 import { newId } from "@/lib/ids";
-import { normalizeDeal } from "@/lib/normalize";
+import { applyLearnedRegular, normalizeDeal, type NormalizedDeal } from "@/lib/normalize";
+import { learnRegularPrice } from "@/lib/prices/history";
+import { loadHistory, recordObservations, rejectObservations, weekKeyOf } from "@/lib/prices/store";
 import { geocodeZip, type GeoPoint } from "./geocode";
 import { discoverOsmStores, discoverChainStores, ensureChainStoreNear, storesNear } from "./stores";
 import { resolveChain } from "./chains";
@@ -148,11 +150,27 @@ export async function upsertCircular(c: RawCircular, center: GeoPoint, logger: L
   if (existing) await db.update(schema.circulars).set(circularRow).where(eq(schema.circulars.id, circularId));
   else await db.insert(schema.circulars).values({ id: circularId, ...circularRow });
 
-  const rows: DealInsert[] = [];
-  let matched = 0;
+  const normalized: { item: (typeof c.items)[number]; n: NormalizedDeal }[] = [];
   for (const item of c.items) {
     const n = normalizeDeal({ name: item.name, currentPrice: item.currentPrice, originalPrice: item.originalPrice, prePriceText: item.prePriceText, postPriceText: item.postPriceText, saleStory: item.saleStory, disclaimer: item.disclaimer, flippCategory: item.flippCategory });
-    if (n.skip) continue;
+    if (!n.skip) normalized.push({ item, n });
+  }
+  // Where the ad printed no regular price, measure against the regular price learned from this store's own earlier
+  // prices (never for sample ads, whose prices are made up).
+  const weekKey = weekKeyOf(c.validFrom);
+  const history = c.source === "demo" ? new Map() : await loadHistory(chain.slug, center.zip, normalized.map((x) => x.n.canonicalId).filter((id): id is string => Boolean(id)), weekKey);
+  let learned = 0;
+
+  const rows: DealInsert[] = [];
+  let matched = 0;
+  for (const { item, n: raw } of normalized) {
+    let n = raw;
+    const past = n.canonicalId ? history.get(n.canonicalId) : undefined;
+    if (past?.length && n.pricePerUnitMicros != null) {
+      const reg = learnRegularPrice({ weekKey: weekKeyOf(item.validFrom ?? c.validFrom), pricePerUnitMicros: n.pricePerUnitMicros, packageQty: n.packageQty, packageUnit: n.packageUnit }, past);
+      n = applyLearnedRegular(n, reg?.micros ?? null);
+      if (n.historyRegularCents != null) learned++;
+    }
     if (n.canonicalId) matched++;
     rows.push({
       id: newId(),
@@ -175,6 +193,7 @@ export async function upsertCircular(c: RawCircular, center: GeoPoint, logger: L
       dealType: n.dealType,
       priceCents: n.priceCents,
       originalPriceCents: n.originalPriceCents,
+      historyRegularCents: n.historyRegularCents,
       qtyRequired: n.qtyRequired,
       packageQty: n.packageQty,
       packageUnit: n.packageUnit,
@@ -197,13 +216,20 @@ export async function upsertCircular(c: RawCircular, center: GeoPoint, logger: L
         circularId: ex("circular_id"), chainSlug: ex("chain_slug"), chainName: ex("chain_name"), rawName: ex("raw_name"), rawPriceText: ex("raw_price_text"),
         prePriceText: ex("pre_price_text"), postPriceText: ex("post_price_text"), saleStory: ex("sale_story"), imageUrl: ex("image_url"), flippCategory: ex("flipp_category"),
         canonicalId: ex("canonical_id"), matchConfidence: ex("match_confidence"), category: ex("category"), dealType: ex("deal_type"), priceCents: ex("price_cents"),
-        originalPriceCents: ex("original_price_cents"), qtyRequired: ex("qty_required"), packageQty: ex("package_qty"), packageUnit: ex("package_unit"),
+        originalPriceCents: ex("original_price_cents"), historyRegularCents: ex("history_regular_cents"), qtyRequired: ex("qty_required"), packageQty: ex("package_qty"), packageUnit: ex("package_unit"),
         pricePerUnitMicros: ex("price_per_unit_micros"), discountPct: ex("discount_pct"), dealScore: ex("deal_score"), conditions: ex("conditions"),
         validFrom: ex("valid_from"), validTo: ex("valid_to"), isFood: ex("is_food"),
       },
     });
   }
-  logger(`${chain.name}: ${rows.length} deals (${matched} matched to catalog)`);
+  // Keep every real price permanently: deals are purged two weeks after their ad ends, the history is not.
+  const observed = await recordObservations(rows.map((r) => ({
+    source: r.source, externalId: r.externalId, zip: r.zip, chainSlug: r.chainSlug, chainName: r.chainName, rawName: r.rawName, rawPriceText: r.rawPriceText ?? null,
+    canonicalId: r.canonicalId ?? null, matchConfidence: r.matchConfidence ?? 0, dealType: r.dealType ?? "regular", priceCents: r.priceCents ?? null,
+    originalPriceCents: r.originalPriceCents ?? null, qtyRequired: r.qtyRequired ?? 1, packageQty: r.packageQty ?? null, packageUnit: r.packageUnit ?? null,
+    pricePerUnitMicros: r.pricePerUnitMicros ?? null, conditions: r.conditions, validFrom: r.validFrom, validTo: r.validTo, isFood: r.isFood ?? true,
+  })));
+  logger(`${chain.name}: ${rows.length} deals (${matched} matched to catalog, ${learned} priced against this store's history, ${observed} prices recorded)`);
   return { items: c.items.length, upserted: rows.length, matched };
 }
 
@@ -250,6 +276,8 @@ export async function housekeeping(): Promise<{ deletedDeals: number; deletedCir
   const runs = await db.delete(schema.ingestionRuns).where(lt(schema.ingestionRuns.startedAt, Date.now() - 30 * 86400000)).returning({ id: schema.ingestionRuns.id });
   const killed = await db.update(schema.deals).set({ status: "dead" })
     .where(and(eq(schema.deals.status, "suspect"), sql`${schema.deals.deadVotes} + ${schema.deals.soldOutVotes} >= 3 AND ${schema.deals.deadVotes} + ${schema.deals.soldOutVotes} > ${schema.deals.verifiedVotes} * 2`))
-    .returning({ id: schema.deals.id });
+    .returning({ id: schema.deals.id, source: schema.deals.source, externalId: schema.deals.externalId, zip: schema.deals.zip, validFrom: schema.deals.validFrom });
+  // Prices shoppers reported wrong must not teach us a store's regular price.
+  await rejectObservations(killed);
   return { deletedDeals, deletedCirculars: oldCirculars.length, deletedRuns: runs.length, killed: killed.length };
 }

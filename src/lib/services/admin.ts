@@ -1,6 +1,7 @@
 import { desc, gte, sql } from "drizzle-orm";
 import { getDb, schema } from "@/db";
 import { affiliateSummary } from "./cart";
+import { priceHistoryStats } from "@/lib/prices/store";
 
 export async function adminOverview() {
   const db = await getDb();
@@ -23,5 +24,6 @@ export async function adminOverview() {
     funnel: Object.fromEntries(funnel.map((f) => [f.name, Number(f.n)])),
     votes: { total: Number(votes.total), day: Number(votes.day ?? 0) },
     affiliate: await affiliateSummary(),
+    priceHistory: await priceHistoryStats(),
   };
 }

@@ -215,6 +215,8 @@ export const deals = sqliteTable(
     dealType: text("deal_type").$type<DealType>().notNull().default("regular"),
     priceCents: integer("price_cents"), // effective price per package (or per lb when per_lb)
     originalPriceCents: integer("original_price_cents"),
+    /** The store's regular package price learned from its own past prices (see src/lib/prices/history.ts), when the ad printed none. */
+    historyRegularCents: integer("history_regular_cents"),
     qtyRequired: integer("qty_required").notNull().default(1),
     packageQty: real("package_qty"), // size in base unit per package
     packageUnit: text("package_unit"), // oz | floz | ct | lb(converted to oz)
@@ -236,6 +238,48 @@ export const deals = sqliteTable(
     index("deals_zip_valid_idx").on(t.zip, t.validTo),
     index("deals_canon_idx").on(t.canonicalId),
     index("deals_chain_idx").on(t.chainSlug),
+  ],
+);
+
+/**
+ * Every real shelf or sale price we have seen, kept permanently (deals themselves are purged two weeks after their
+ * ad ends). One row per ad item per ZIP per circular week. Sample (demo) ads are never recorded. This is the price
+ * history that regular prices are learned from, and a dataset in its own right.
+ */
+export const priceObservations = sqliteTable(
+  "price_observations",
+  {
+    id: text("id").primaryKey(),
+    source: text("source").notNull(), // flipp | kroger | pdf
+    externalId: text("external_id").notNull(),
+    zip: text("zip").notNull(),
+    region: text("region").notNull(), // first three ZIP digits
+    weekKey: text("week_key").notNull(), // circular week start, YYYY-MM-DD
+    chainSlug: text("chain_slug").notNull(),
+    chainName: text("chain_name").notNull(),
+    rawName: text("raw_name").notNull(),
+    rawPriceText: text("raw_price_text"),
+    canonicalId: text("canonical_id"), // null when unmatched; raw_name allows re-matching later
+    matchConfidence: real("match_confidence").notNull().default(0),
+    dealType: text("deal_type").notNull(),
+    priceCents: integer("price_cents"), // effective price per package
+    originalPriceCents: integer("original_price_cents"), // regular price the ad printed, if believable
+    qtyRequired: integer("qty_required").notNull().default(1),
+    packageQty: real("package_qty"),
+    packageUnit: text("package_unit"),
+    pricePerUnitMicros: integer("price_per_unit_micros"),
+    regularPerUnitMicros: integer("regular_per_unit_micros"), // printed regular price per unit
+    loyaltyRequired: integer("loyalty_required", { mode: "boolean" }).notNull().default(false),
+    rejected: integer("rejected", { mode: "boolean" }).notNull().default(false), // shoppers reported the price wrong
+    validFrom: integer("valid_from").notNull(),
+    validTo: integer("valid_to").notNull(),
+    firstSeenAt: integer("first_seen_at").notNull(),
+    lastSeenAt: integer("last_seen_at").notNull(),
+  },
+  (t) => [
+    uniqueIndex("price_obs_unique_idx").on(t.source, t.externalId, t.zip, t.weekKey),
+    index("price_obs_lookup_idx").on(t.chainSlug, t.region, t.canonicalId, t.weekKey),
+    index("price_obs_week_idx").on(t.weekKey),
   ],
 );
 
@@ -403,8 +447,8 @@ export const shoppingListItems = sqliteTable(
     unitLabel: text("unit_label"), // "16 oz pkg"
     estPriceCents: integer("est_price_cents").notNull().default(0),
     retailPriceCents: integer("retail_price_cents").notNull().default(0),
-    /** "store": retailPriceCents is the store's own regular price from its ad. "typical": estimated from our typical U.S. price. */
-    retailBasis: text("retail_basis", { enum: ["store", "typical"] }).notNull().default("typical"),
+    /** What retailPriceCents is: "store" = the regular price the store printed in this ad; "history" = learned from this store's own past prices; "typical" = estimated from our typical U.S. price. */
+    retailBasis: text("retail_basis", { enum: ["store", "history", "typical"] }).notNull().default("typical"),
     category: text("category").notNull().default("Other"),
     aisle: text("aisle").notNull().default("Other"),
     checked: integer("checked", { mode: "boolean" }).notNull().default(false),
