@@ -1,3 +1,4 @@
+import { storeRegularCents } from "@/lib/normalize";
 import { and, asc, desc, eq, sql } from "drizzle-orm";
 import { getDb, schema } from "@/db";
 import type { ShoppingList, ShoppingListItem } from "@/db/schema";
@@ -60,6 +61,7 @@ export async function addListItem(householdId: string, userId: string, input: { 
   const qty = input.qty ?? 1;
   let est = input.estPriceCents ?? (c ? Math.round((c.baselinePricePerUnit * c.typicalPackageQty) * 100 * qty) : 0);
   let retail = est;
+  let retailBasis: "store" | "typical" = "typical";
   let detail = "Added by hand";
   let dealId: string | null = null;
   let unitLabel = c ? `${c.typicalPackageQty} ${c.baseUnit}` : "ea";
@@ -70,7 +72,12 @@ export async function addListItem(householdId: string, userId: string, input: { 
       storeName = storeName ?? deal.chainName;
       if (deal.priceCents != null) est = Math.round(deal.priceCents * qty);
       const canon = deal.canonicalId ? CATALOG_BY_ID[deal.canonicalId] : null;
-      if (canon && deal.packageQty) { unitLabel = `${Math.round(deal.packageQty * 100) / 100} ${deal.packageUnit}`; retail = Math.round(canon.baselinePricePerUnit * deal.packageQty * 100 * qty); } else retail = est;
+      if (canon && deal.packageQty) unitLabel = `${Math.round(deal.packageQty * 100) / 100} ${deal.packageUnit}`;
+      // Savings against the store's own regular price when its ad printed one; else the typical price for the package.
+      const storeReg = deal.source !== "demo" ? storeRegularCents(deal.priceCents, deal.originalPriceCents) : null;
+      if (storeReg != null) { retail = Math.round(storeReg * qty); retailBasis = "store"; }
+      else if (canon && deal.packageQty) retail = Math.round(canon.baselinePricePerUnit * deal.packageQty * 100 * qty);
+      else retail = est;
       retail = Math.max(retail, est);
       const bits = ["From this week's ad"]; if (deal.discountPct && deal.discountPct > 0) bits.push(`${Math.round(deal.discountPct * 100)}% off`); if (deal.conditions.loyaltyRequired) bits.push("with card"); if (deal.conditions.digitalCouponRequired) bits.push("digital coupon"); if (deal.conditions.limit) bits.push(`limit ${deal.conditions.limit}`);
       detail = bits.join(" · ");
@@ -78,7 +85,7 @@ export async function addListItem(householdId: string, userId: string, input: { 
   }
   const [row] = await db.insert(schema.shoppingListItems).values({
     id: newId(), listId: list.id, canonicalId: c?.id ?? null, dealId, storeId: input.storeId ?? null, storeName: storeName ?? "Any store", label, detail,
-    qty, unitLabel, estPriceCents: est, retailPriceCents: retail, category: c?.category ?? "Other", aisle: c?.aisle ?? "Other",
+    qty, unitLabel, estPriceCents: est, retailPriceCents: retail, retailBasis, category: c?.category ?? "Other", aisle: c?.aisle ?? "Other",
     checked: false, checkedBy: null, addedBy: userId, sortOrder: Number(max) + 1, updatedAt: Date.now(),
   }).returning();
   await bump(list.id);

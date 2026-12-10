@@ -31,6 +31,15 @@ export type NormalizedDeal = {
 
 export const HEAVY_DISCOUNT = 0.2; // >= 20% below baseline counts as "heavily discounted"
 
+/**
+ * The store's regular price for this item, from the ad's "was"/"reg." price, when it is believable: above the
+ * sale price and no more than 10× it (beyond that the two numbers describe different packages).
+ */
+export function storeRegularCents(effectiveCents: number | null, originalCents: number | null): number | null {
+  if (effectiveCents == null || effectiveCents <= 0 || originalCents == null) return null;
+  return originalCents > effectiveCents && originalCents <= effectiveCents * 10 ? originalCents : null;
+}
+
 export function normalizeDeal(raw: RawDealInput): NormalizedDeal {
   raw = { ...raw, name: raw.name ?? "" };
   const price = parsePrice(raw);
@@ -80,19 +89,24 @@ export function normalizeDeal(raw: RawDealInput): NormalizedDeal {
 
   let effective = price.effectiveCents;
   if (effective == null && price.dealType === "percent_off" && price.percentOff != null) {
-    // Estimate from baseline for "% off" items with no printed price.
-    const baselineCents = canonical.baselinePricePerUnit * size.qty * 100;
-    effective = Math.round(baselineCents * (1 - price.percentOff));
+    // "% off" with no printed price: apply it to the store's own regular price when the ad gives one, else to the typical price.
+    const regularCents = price.originalCents ?? canonical.baselinePricePerUnit * size.qty * 100;
+    effective = Math.round(regularCents * (1 - price.percentOff));
     base.priceCents = effective;
   }
   if (effective == null || size.qty <= 0) return base;
 
   const perUnit = effective / 100 / size.qty; // dollars per base unit
-  const discount = 1 - perUnit / canonical.baselinePricePerUnit;
+  // Against the typical U.S. price: used to catch wrong matches and wrong sizes, whatever the store says.
+  const typicalDiscount = 1 - perUnit / canonical.baselinePricePerUnit;
+  // The discount we publish is against the store's own regular price when the ad prints one (same package,
+  // so it does not depend on the size we parsed); otherwise against the typical price.
+  const storeRegular = storeRegularCents(effective, price.originalCents);
+  const discount = storeRegular != null ? 1 - effective / storeRegular : typicalDiscount;
   // If we had to assume the package size and the implied unit price is more than double the
   // baseline, the assumption is wrong (multipack, bulk bag, prepared dish). Keep the shelf price
   // but refuse to publish a unit price or discount we cannot stand behind.
-  if (size.raw === "assumed" && discount < -1) {
+  if (size.raw === "assumed" && typicalDiscount < -1) {
     base.notes.push("unit price unknown (package size not stated)");
     base.matchConfidence = round(match!.confidence * 0.3, 3);
     return base;
@@ -102,8 +116,8 @@ export function normalizeDeal(raw: RawDealInput): NormalizedDeal {
 
   let confidence = match!.confidence * (0.6 + 0.4 * sizeConfidence) * (0.7 + 0.3 * price.confidence);
   // Implausible unit prices indicate a mismatch (wrong product or size): penalize.
-  if (discount < -0.75) confidence *= 0.5;
-  if (discount > 0.85) confidence *= 0.6;
+  if (typicalDiscount < -0.75) confidence *= 0.5;
+  if (typicalDiscount > 0.85) confidence *= 0.6;
   base.matchConfidence = round(confidence, 3);
   base.dealScore = round(Math.max(0, base.discountPct) * base.matchConfidence, 4);
   return base;

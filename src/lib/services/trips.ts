@@ -27,7 +27,7 @@ export async function tripBySlug(slug: string): Promise<ShareView | null> {
   const headline = trip.mealCount
     ? `I just bought ${days} days of groceries for ${people} for $${(trip.totalCents / 100).toFixed(2)}.`
     : `I just saved $${(trip.savingsCents / 100).toFixed(2)} on groceries with this week's circulars.`;
-  const sub = trip.mealCount ? `Here is the exact meal plan. Saved $${(trip.savingsCents / 100).toFixed(2)} (${trip.retailCents ? Math.round((trip.savingsCents / trip.retailCents) * 100) : 0}%) vs shelf prices${trip.storeNames.length ? ` at ${trip.storeNames.slice(0, 2).join(" & ")}` : ""}.` : `${trip.itemCount} items${trip.storeNames.length ? ` from ${trip.storeNames.slice(0, 2).join(" & ")}` : ""}.`;
+  const sub = trip.mealCount ? `Here is the exact meal plan. Saved $${(trip.savingsCents / 100).toFixed(2)} (${trip.retailCents ? Math.round((trip.savingsCents / trip.retailCents) * 100) : 0}%) vs regular prices${trip.storeNames.length ? ` at ${trip.storeNames.slice(0, 2).join(" & ")}` : ""}.` : `${trip.itemCount} items${trip.storeNames.length ? ` from ${trip.storeNames.slice(0, 2).join(" & ")}` : ""}.`;
   return { trip, householdName: h?.name ?? "A GroceryGetter household", meals, headline, sub, lines };
 }
 

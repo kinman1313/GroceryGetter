@@ -87,7 +87,7 @@ export function PlanBoard({ initial, profile, aiAvailable }: Props) {
       {leftoverPending && <Alert tone="info">{leftoverNight ? "Leftovers night is on." : "Leftovers night is off."} Regenerate to apply it to this week&apos;s plan.</Alert>}
       <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
         <Stat label="This week's groceries" value={fmtMoney(s.weeklyCents)} hint={over ? <span className="text-tomato-600">{fmtMoney(s.weeklyCents - c.budgetCents)} over your {fmtMoney(c.budgetCents)} budget</span> : `${fmtMoney(c.budgetCents - s.weeklyCents)} under budget`} tone={over ? "red" : "green"} />
-        <Stat label="Saved vs shelf price" value={fmtMoney(s.savingsCents)} hint={`${fmtPercent(s.savingsPct)} off · ${fmtPercent(s.dealCoveragePct)} of the basket is on sale`} tone="green" />
+        <Stat label="Saved vs regular price" value={fmtMoney(s.savingsCents)} hint={`${fmtPercent(s.savingsPct)} off · ${fmtPercent(s.dealCoveragePct)} of the basket is on sale`} tone="green" />
         <Stat label="Cart total incl. staples" value={fmtMoney(s.totalCents)} hint={s.staplesCents ? `${fmtMoney(s.staplesCents)} of pantry staples that last weeks` : "no staples to buy"} />
         <Stat label="Per plate" value={fmtMoney(Math.round(s.weeklyCents / Math.max(1, plan.slots.reduce((a, x) => a + x.servings, 0))))} hint={`${plan.slots.length} meals · ${fmtServings(plan.slots.reduce((a, x) => a + x.servings, 0))} servings`} />
       </div>

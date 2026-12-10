@@ -49,7 +49,7 @@ export default async function Pricing() {
         <h2 className="text-xl font-bold">Questions</h2>
         <Faq q="Where do the prices come from?" a="From the retailers' own published weekly circulars (the same ads you'd see in the app or mailer), read every Tuesday night so Wednesday's new week is ready in the morning. Live retailer APIs are used where they exist. Prices can differ in store; the community flags dead deals." />
         <Faq q="What counts as a deal?" a="We compute the effective price per ounce or per count for each item, including BOGO and 'N for $X' math, and compare it against that product's typical price. 20% or more below typical is a deal; the planner only cooks with those." />
-        <Faq q="Do you sell my data?" a="No. We make money from Pro, from affiliate commissions when you choose to send your list to Instacart, Walmart or Kroger, and from brands that pay to appear in plans only when their product is at price parity with the best deal." />
+        <Faq q="Do you sell my data?" a="No. We make money from Pro, from affiliate commissions when you choose to send your list to Instacart, Walmart or Kroger, and from brands that pay to appear in plans, but only when their own product is already the cheapest option, so you never pay more for an ad." />
       </div>
     </main>
   );

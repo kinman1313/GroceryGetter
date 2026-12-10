@@ -10,7 +10,12 @@ export type PlanDeal = {
   id: string; source: string; chainSlug: string; chainName: string; canonicalId: string; rawName: string; dealType: DealType;
   priceCents: number | null; packageQty: number | null; packageUnit: string | null; pricePerUnitMicros: number; discountPct: number;
   qtyRequired: number; conditions: DealConditions; matchConfidence: number; imageUrl: string | null; status: "active" | "suspect" | "dead";
+  /** The store's own regular price for the same item, from the ad ("reg. $3.99"), when it printed one. */
+  originalPriceCents?: number | null;
 };
+
+/** Where a line's regular price comes from: the store's own ad, or our typical U.S. price (an estimate). */
+export type RetailBasis = "store" | "typical";
 
 export type PlanStore = { id: string; chainSlug: string; chainName: string; name: string; distanceMiles: number; loyaltyProgram: string | null; locationPrecision: "exact" | "zip_centroid"; source: string };
 
@@ -22,7 +27,7 @@ export type PlanRecipe = {
 
 export type PantryStock = Record<string, number>; // canonicalId -> qty in base units (Infinity = plenty)
 
-export type PlanSponsorship = { id: string; brand: string; sponsorName: string; canonicalId: string; boostWeight: number; maxPricePremiumPct: number };
+export type PlanSponsorship = { id: string; brand: string; sponsorName: string; canonicalId: string; boostWeight: number };
 
 export type PlanInput = {
   constraints: PlanConstraints;
@@ -51,12 +56,14 @@ export type PlannedSlot = {
 
 export type ListLine = {
   canonicalId: string; label: string; detail: string; qty: number; unitLabel: string; estPriceCents: number; retailPriceCents: number;
+  /** Whether retailPriceCents is the store's own regular price or an estimate from the typical price. */
+  retailBasis: RetailBasis;
   category: string; aisle: string; storeId: string | null; storeName: string; dealId: string | null; sortOrder: number; fromPantry: boolean;
   /** Long-lived pantry staple (oil, spices, rice): bought this week but used over many weeks. */
   isStaple: boolean;
   /** Share of the purchased quantity this plan actually consumes (0..1). */
   usedFraction: number;
-  /** Sponsorship that won this line at price parity, if any. */
+  /** Sponsorship shown on this line because the sponsor's own product is the cheapest offer, if any. */
   sponsorshipId: string | null;
 };
 

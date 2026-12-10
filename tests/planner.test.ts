@@ -29,17 +29,40 @@ describe("pricing index", () => {
     expect(Object.keys(idx).length).toBe(Object.keys(catalog).length);
     const withDeal = Object.values(idx).filter((o) => o.isDeal);
     expect(withDeal.length).toBeGreaterThan(30);
-    for (const o of withDeal) expect(o.pricePerUnitMicros).toBeLessThanOrEqual(catalog[o.deal!.canonicalId].baselinePricePerUnitMicros * 0.8 + 1);
+    // "Heavily discounted" is measured against the store's own regular price when the ad printed one, else the typical price.
+    for (const o of withDeal) {
+      const d = o.deal!;
+      expect(d.discountPct).toBeGreaterThanOrEqual(0.2);
+      if (d.originalPriceCents && d.priceCents && d.originalPriceCents > d.priceCents) expect(d.discountPct).toBeCloseTo(1 - d.priceCents / d.originalPriceCents, 3);
+      else expect(o.pricePerUnitMicros).toBeLessThanOrEqual(catalog[d.canonicalId].baselinePricePerUnitMicros * 0.8 + 1);
+    }
     for (const o of Object.values(idx).filter((x) => !x.isDeal)) expect(o.deal == null || o.deal.discountPct < 0.2).toBe(true);
   });
-  it("only admits a sponsored product within the price-parity window", () => {
-    const byChain = bestDealsByChain(deals);
+  describe("sponsorships need strict price parity", () => {
     const target = deals.filter((d) => d.discountPct >= 0.3)[0];
-    const sponsor = { id: "sp1", brand: "BrandX", sponsorName: "X Foods", canonicalId: target.canonicalId, boostWeight: 0.2, maxPricePremiumPct: 0.05 };
-    const idx = buildPriceIndex(catalog, stores, byChain, [sponsor]);
-    const offer = idx[target.canonicalId];
-    // sponsorship is tied to the product; it may or may not attach depending on parity, but never raises the price beyond the window
-    if (offer.sponsored) expect(offer.pricePerUnitMicros).toBeLessThanOrEqual(Math.min(...deals.filter((d) => d.canonicalId === target.canonicalId).map((d) => d.pricePerUnitMicros)) * 1.05 + 1);
+    const best = () => buildPriceIndex(catalog, stores, bestDealsByChain(deals), [])[target.canonicalId];
+    const sponsor = (brand: string) => ({ id: "sp1", brand, sponsorName: "X Foods", canonicalId: target.canonicalId, boostWeight: 0.2 });
+    it("never attaches to another brand's deal, even a cheap one", () => {
+      const offer = buildPriceIndex(catalog, stores, bestDealsByChain(deals), [sponsor("BrandX")])[target.canonicalId];
+      expect(offer.sponsored).toBeNull();
+      expect(offer.pricePerUnitMicros).toBe(best().pricePerUnitMicros);
+    });
+    it("attaches when the cheapest offer is the sponsor's own product, without changing the price", () => {
+      const cheapest = best();
+      const brand = cheapest.deal!.rawName.split(/\s+/)[0];
+      const offer = buildPriceIndex(catalog, stores, bestDealsByChain(deals), [sponsor(brand)])[target.canonicalId];
+      expect(offer.sponsored?.brand).toBe(brand);
+      expect(offer.pricePerUnitMicros).toBe(cheapest.pricePerUnitMicros);
+    });
+    it("wins an exact price tie, never a near one", () => {
+      const cheapest = best().deal!;
+      const twin = (name: string, cents: number) => ({ ...cheapest, id: `${cheapest.id}-${name}`, rawName: `BrandX ${name}`, pricePerUnitMicros: cents });
+      const tie = buildPriceIndex(catalog, stores, bestDealsByChain([...deals, twin("tie", cheapest.pricePerUnitMicros)], [sponsor("BrandX")]), [sponsor("BrandX")])[target.canonicalId];
+      expect(tie.sponsored?.brand).toBe("BrandX");
+      expect(tie.pricePerUnitMicros).toBe(cheapest.pricePerUnitMicros);
+      const dearer = buildPriceIndex(catalog, stores, bestDealsByChain([...deals, twin("dearer", cheapest.pricePerUnitMicros + 1)], [sponsor("BrandX")]), [sponsor("BrandX")])[target.canonicalId];
+      expect(dearer.sponsored).toBeNull();
+    });
   });
   it("ranks chains by deal value and enumerates bounded store subsets", () => {
     const ranked = rankChains(stores, bestDealsByChain(deals));

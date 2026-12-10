@@ -4,7 +4,7 @@ import satori from "satori";
 import { Resvg } from "@resvg/resvg-js";
 import { route } from "@/lib/api";
 import { tripBySlug } from "@/lib/services/trips";
-import { barcodeBars, fit, qtyPrefix, tape, topLines } from "@/lib/receipt";
+import { approx, barcodeBars, fit, qtyPrefix, savingsEstimated, tape, topLines } from "@/lib/receipt";
 import type { ReactNode } from "react";
 
 export const runtime = "nodejs";
@@ -57,6 +57,8 @@ export const GET = route<{ slug: string }>(async (_req, { params }) => {
   const pct = trip.retailCents ? Math.round((trip.savingsCents / trip.retailCents) * 100) : 0;
   const date = new Date(trip.completedAt).toLocaleDateString("en-US", { month: "2-digit", day: "2-digit", year: "numeric" });
   const shown = topLines(view.lines, SHOWN);
+  // Old trips (before line items were kept) have no lines: their savings were always against typical prices.
+  const est = view.lines.length ? savingsEstimated(view.lines) : trip.savingsCents > 0;
   const more = trip.itemCount - shown.length;
   const stores = trip.storeNames.length ? trip.storeNames.slice(0, 2).map((n) => fit(storeName(n), COLS)) : ["YOUR LOCAL STORES"];
   const dinners = view.meals.filter((m) => m.mealType === "dinner").map((m) => m.name);
@@ -66,7 +68,7 @@ export const GET = route<{ slug: string }>(async (_req, { params }) => {
     const saved = l.retailCents - l.priceCents;
     return [
       row(fit(qtyPrefix(l.qty) + l.label, COLS - 9), tape(l.priceCents)),
-      saved > 0 ? row("   YOU SAVED", `${tape(saved)}-`, { fontSize: 17, color: FADED }) : null,
+      saved > 0 ? row("   YOU SAVED", `${approx(l.retailBasis !== "store")}${tape(saved)}-`, { fontSize: 17, color: FADED }) : null,
     ];
   });
 
@@ -82,12 +84,12 @@ export const GET = route<{ slug: string }>(async (_req, { params }) => {
       ...items,
       more > 0 ? h("div", { width: "100%", fontSize: 17, color: FADED, marginTop: 2 }, `+ ${more} MORE ITEM${more === 1 ? "" : "S"}`) : null,
       rule(),
-      row("SHELF PRICE", tape(trip.retailCents)),
+      row("REG. PRICE", `${approx(est)}${tape(trip.retailCents)}`),
       // A highlighter swipe over the line worth bragging about.
-      row(`YOU SAVED (${pct}%)`, `${tape(trip.savingsCents)}-`, { fontWeight: 700, background: "rgba(255, 221, 64, 0.75)", margin: "2px -8px", padding: "0 8px", borderRadius: 4, transform: "rotate(-0.6deg)" }),
+      row(`YOU SAVED (${pct}%)`, `${approx(est)}${tape(trip.savingsCents)}-`, { fontWeight: 700, background: "rgba(255, 221, 64, 0.75)", margin: "2px -8px", padding: "0 8px", borderRadius: 4, transform: "rotate(-0.6deg)" }),
       row("TOTAL", `$${tape(trip.totalCents)}`, { fontSize: 27, fontWeight: 700, marginTop: 4 }),
       rule(),
-      h("div", { fontSize: 17, color: FADED, letterSpacing: 1 }, `${trip.itemCount} ITEMS${trip.mealCount ? `  *  ${trip.mealCount} MEALS` : ""}`),
+      h("div", { fontSize: 17, color: FADED, letterSpacing: 1 }, `${trip.itemCount} ITEMS${trip.mealCount ? ` · ${trip.mealCount} MEALS` : ""}${est ? " · ~ EST." : ""}`),
       h("div", { marginTop: 10, height: 54, alignItems: "stretch" }, ...barcodeBars(trip.shareSlug).map((w, i) => h("div", { width: w * 2, background: i % 2 ? "transparent" : INK }))),
       h("div", { marginTop: 8, fontSize: 17, letterSpacing: 2 }, "*** THANK YOU ***"),
     ),

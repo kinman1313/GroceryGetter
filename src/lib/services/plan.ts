@@ -73,7 +73,7 @@ export async function swapSlot(householdId: string, userId: string, slotId: stri
   const planStores = stores.filter((s) => plan.summary.storeIds.includes(s.id));
   const deals = await loadActiveDeals(c.zip, planStores.map((s) => s.chainSlug));
   const pantry = await loadPantry(householdId, catalog);
-  const prices = buildPriceIndex(catalog, planStores.length ? planStores : stores.slice(0, 1), bestDealsByChain(deals), sponsorships);
+  const prices = buildPriceIndex(catalog, planStores.length ? planStores : stores.slice(0, 1), bestDealsByChain(deals, sponsorships), sponsorships);
   const recipesById = new Map(recipes.map((r) => [r.id, r]));
   const used = new Map<string, number>();
   for (const s of view.slots) used.set(s.recipeId, (used.get(s.recipeId) ?? 0) + 1);
@@ -126,7 +126,7 @@ async function rebuildListFromPlan(planId: string, householdId: string, userId: 
   await db.transaction(async (tx) => {
     await tx.delete(schema.shoppingListItems).where(and(eq(schema.shoppingListItems.listId, plan.listId!), inArray(schema.shoppingListItems.id, existing.filter((i) => !isManual(i)).map((i) => i.id))));
     for (const l of lines) {
-      await tx.insert(schema.shoppingListItems).values({ id: newId(), listId: plan.listId!, canonicalId: l.canonicalId, dealId: l.dealId, storeId: l.storeId, storeName: l.storeName, label: l.label, detail: l.detail, qty: l.qty, unitLabel: l.unitLabel, estPriceCents: l.estPriceCents, retailPriceCents: l.retailPriceCents, category: l.category, aisle: l.aisle, checked: l.fromPantry || checkedByCanonical.has(l.canonicalId), checkedBy: checkedByCanonical.get(l.canonicalId) ?? null, addedBy: userId, sortOrder: l.sortOrder, updatedAt: now });
+      await tx.insert(schema.shoppingListItems).values({ id: newId(), listId: plan.listId!, canonicalId: l.canonicalId, dealId: l.dealId, storeId: l.storeId, storeName: l.storeName, label: l.label, detail: l.detail, qty: l.qty, unitLabel: l.unitLabel, estPriceCents: l.estPriceCents, retailPriceCents: l.retailPriceCents, retailBasis: l.retailBasis, category: l.category, aisle: l.aisle, checked: l.fromPantry || checkedByCanonical.has(l.canonicalId), checkedBy: checkedByCanonical.get(l.canonicalId) ?? null, addedBy: userId, sortOrder: l.sortOrder, updatedAt: now });
     }
     let order = lines.length;
     for (const m of manual) await tx.update(schema.shoppingListItems).set({ sortOrder: order++ }).where(eq(schema.shoppingListItems.id, m.id));

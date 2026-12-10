@@ -1,10 +1,34 @@
-import { HEAVY_DISCOUNT } from "@/lib/normalize";
-import type { Offer, PlanCatalog, PlanDeal, PlanSponsorship, PlanStore, PriceIndex } from "./types";
+import { HEAVY_DISCOUNT, storeRegularCents } from "@/lib/normalize";
+import type { Offer, PlanCatalog, PlanDeal, PlanSponsorship, PlanStore, PriceIndex, RetailBasis } from "./types";
+
+/**
+ * The regular (non-sale) unit price that savings are measured against: the store's own regular price when its
+ * ad printed one, otherwise our typical U.S. price for the product. Sample (demo) ads never count as the store's.
+ */
+export function regularUnitPrice(item: { baselinePricePerUnitMicros: number }, deal: PlanDeal | null): { micros: number; basis: RetailBasis } {
+  if (deal && deal.source !== "demo" && deal.priceCents != null && deal.priceCents > 0) {
+    const reg = storeRegularCents(deal.priceCents, deal.originalPriceCents ?? null);
+    if (reg != null) return { micros: Math.round((deal.pricePerUnitMicros * reg) / deal.priceCents), basis: "store" };
+  }
+  return { micros: item.baselinePricePerUnitMicros, basis: "typical" };
+}
+
+/** Whether a deal is for the sponsor's own product: its ad text names the brand as a whole word. */
+export function dealIsBrand(deal: PlanDeal | null, brand: string): boolean {
+  const b = brand.trim().toLowerCase();
+  if (!deal || !b) return false;
+  const escaped = b.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  return new RegExp(`(^|[^a-z0-9])${escaped}($|[^a-z0-9])`).test(deal.rawName.toLowerCase());
+}
 
 export const MIN_DEAL_CONFIDENCE = 0.5;
 
-/** Best usable deal per (chain, canonical) — lowest unit price among confident, live deals. */
-export function bestDealsByChain(deals: PlanDeal[]): Map<string, Map<string, PlanDeal>> {
+/**
+ * Best usable deal per (chain, canonical) — lowest unit price among confident, live deals. On an exact price tie,
+ * a sponsor's own product wins (the shopper pays the same either way).
+ */
+export function bestDealsByChain(deals: PlanDeal[], sponsorships: PlanSponsorship[] = []): Map<string, Map<string, PlanDeal>> {
+  const brandByCanon = new Map(sponsorships.map((s) => [s.canonicalId, s.brand]));
   const out = new Map<string, Map<string, PlanDeal>>();
   for (const d of deals) {
     if (d.status === "dead" || d.matchConfidence < MIN_DEAL_CONFIDENCE || d.pricePerUnitMicros == null || d.pricePerUnitMicros <= 0) continue;
@@ -14,7 +38,9 @@ export function bestDealsByChain(deals: PlanDeal[]): Map<string, Map<string, Pla
     const prev = m.get(d.canonicalId);
     // Suspect (community-flagged) deals lose to clean ones unless dramatically cheaper.
     const score = (x: PlanDeal) => x.pricePerUnitMicros * (x.status === "suspect" ? 1.15 : 1);
-    if (!prev || score(d) < score(prev)) m.set(d.canonicalId, d);
+    const brand = brandByCanon.get(d.canonicalId);
+    const tieToSponsor = prev != null && score(d) === score(prev) && brand != null && dealIsBrand(d, brand) && !dealIsBrand(prev, brand);
+    if (!prev || score(d) < score(prev) || tieToSponsor) m.set(d.canonicalId, d);
   }
   return out;
 }
@@ -32,11 +58,14 @@ export function buildPriceIndex(catalog: PlanCatalog, stores: PlanStore[], byCha
     let best: Offer = { pricePerUnitMicros: item.baselinePricePerUnitMicros, deal: null, store: null, isDeal: false, sponsored: null };
     for (const [chain, store] of storeByChain) {
       const d = byChain.get(chain)?.get(item.id);
-      if (d && d.pricePerUnitMicros < best.pricePerUnitMicros) best = { pricePerUnitMicros: d.pricePerUnitMicros, deal: d, store, isDeal: d.discountPct >= HEAVY_DISCOUNT, sponsored: null };
+      const sp = sponsorByCanon.get(item.id);
+      const tieToSponsor = d != null && best.deal != null && d.pricePerUnitMicros === best.pricePerUnitMicros && sp != null && dealIsBrand(d, sp.brand) && !dealIsBrand(best.deal, sp.brand);
+      if (d && (d.pricePerUnitMicros < best.pricePerUnitMicros || tieToSponsor)) best = { pricePerUnitMicros: d.pricePerUnitMicros, deal: d, store, isDeal: d.discountPct >= HEAVY_DISCOUNT, sponsored: null };
     }
     const sp = sponsorByCanon.get(item.id);
-    // Sponsored products only get a boost when they are within price parity of the alternative (never pay more for an ad).
-    if (sp && best.pricePerUnitMicros <= item.baselinePricePerUnitMicros * (1 + sp.maxPricePremiumPct)) best = { ...best, sponsored: sp };
+    // Strict price parity: a sponsor is shown only when the cheapest offer on the list IS the sponsor's own product,
+    // so a shopper never pays a cent more because of an ad.
+    if (sp && best.deal && dealIsBrand(best.deal, sp.brand)) best = { ...best, sponsored: sp };
     idx[item.id] = best;
   }
   return idx;
