@@ -51,6 +51,7 @@ export default async function Pricing() {
         <Faq q="What counts as a deal?" a="We compute the effective price per ounce or per count for each item, including BOGO and 'N for $X' math, and compare it against the store's own regular price: the one printed in the ad, or one we've learned from that store's past prices. When we have neither yet, we use the product's typical U.S. price and mark the saving with ~. 20% or more below regular is a deal; the planner only cooks with those." />
         <Faq q="Do you sell my data?" a="No. We make money from Pro, from affiliate commissions when you choose to send your list to Instacart, Walmart or Kroger, and from brands that pay to appear in plans, but only when their own product is already the cheapest option, so you never pay more for an ad." />
       </div>
+      <p className="mx-auto mt-12 max-w-2xl text-center text-xs text-ink-soft">Pro renews monthly at the price shown at checkout until you cancel; cancel any time in Settings and keep Pro to the end of the period. See the <Link href="/terms#pro" className="underline">Terms of Service</Link> and <Link href="/privacy" className="underline">Privacy Policy</Link>.</p>
     </main>
   );
 }

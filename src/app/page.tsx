@@ -72,7 +72,7 @@ export default async function Landing() {
           <Link href={v ? "/app" : "/signup"} className="btn-banner btn-lg">Get started<ArrowRight className="h-4 w-4" /></Link>
         </div>
       </section>
-      <footer className="border-t border-line py-8 text-center text-xs text-ink-soft">© {new Date().getFullYear()} GroceryGetter · Prices come from retailers&apos; published weekly ads and can change in store. · <Link href="/pricing" className="underline">Pricing</Link></footer>
+      <footer className="border-t border-line py-8 text-center text-xs text-ink-soft">© {new Date().getFullYear()} GroceryGetter · Prices come from retailers&apos; published weekly ads and can change in store. · <Link href="/pricing" className="underline">Pricing</Link> · <Link href="/privacy" className="underline">Privacy</Link> · <Link href="/terms" className="underline">Terms</Link></footer>
     </main>
   );
 }

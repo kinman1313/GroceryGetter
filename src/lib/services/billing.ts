@@ -61,6 +61,27 @@ export async function createPortal(user: User): Promise<{ url: string }> {
 }
 
 /**
+ * Account deletion: cancel every live subscription now, so a deleted account is never billed again.
+ * Throws if Stripe can't be reached, so the account isn't deleted while a subscription would keep charging.
+ */
+export async function cancelSubscriptionsForDeletion(user: Pick<User, "stripeCustomerId">): Promise<number> {
+  if (!user.stripeCustomerId || billingMode() !== "stripe") return 0;
+  const s = stripe();
+  let cancelled = 0;
+  try {
+    for await (const sub of s.subscriptions.list({ customer: user.stripeCustomerId, status: "all", limit: 100 })) {
+      if (["canceled", "incomplete_expired"].includes(sub.status)) continue;
+      await s.subscriptions.cancel(sub.id, { invoice_now: false, prorate: false });
+      cancelled++;
+    }
+  } catch (err) {
+    if ((err as { code?: string })?.code === "resource_missing") return cancelled; // customer already gone in Stripe
+    throw new UserError(502, "We couldn't cancel your subscription with Stripe. Please try again, or cancel it in Manage subscription first.");
+  }
+  return cancelled;
+}
+
+/**
  * Idempotent webhook processing: subscription lifecycle → users.plan. An event is recorded as handled
  * only after it was applied, so a failure returns 500 and Stripe's retry gets another go.
  */

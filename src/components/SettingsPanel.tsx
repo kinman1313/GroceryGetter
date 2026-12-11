@@ -1,4 +1,5 @@
 "use client";
+import Link from "next/link";
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Save, CreditCard, KeyRound, Trash2, Store, MapPin, Dumbbell, Salad, Palette } from "lucide-react";
@@ -109,7 +110,7 @@ export function SettingsPanel({ profile, user, billing, cards, loyaltyChains, kr
 
       <Card as="section" className="border-tomato-100">
         <h2 className="flex items-center gap-2 font-bold text-tomato-600"><Trash2 className="h-4 w-4" />Delete account</h2>
-        <p className="mt-1 text-sm text-ink-soft">Removes your account, profile and pantry. Household lists stay with remaining members.</p>
+        <p className="mt-1 text-sm text-ink-soft">Removes your account, profile, photo and history, and cancels any Pro subscription right away. If you&apos;re the last member, the household&apos;s lists, pantry and plans go too; otherwise they stay with the others. <Link href="/privacy#retention" className="underline">What gets deleted</Link></p>
         <button className="btn-ghost mt-3 text-tomato-600" disabled={busy === "del"} onClick={() => { if (confirm("Delete your account permanently?")) run("del", async () => { await api("/api/account/delete", { method: "POST" }); router.push("/"); router.refresh(); }); }}>Delete my account</button>
       </Card>
     </div>
