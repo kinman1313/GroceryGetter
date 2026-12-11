@@ -63,6 +63,8 @@ All settings live in `.env` (see `.env.example`). Everything is optional except 
 | `ANTHROPIC_API_KEY`, `ANTHROPIC_MODEL` | Enables the AI refinement pass (`claude-opus-5-5` by default); the deterministic planner runs without it |
 | `BILLING_SANDBOX` | Free instant "sandbox" upgrades. On by default locally and on Vercel previews, **off on Vercel production** (Pro shows "coming soon" until Stripe is set). `1` forces on, `0` forces off |
 | `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, `STRIPE_PRICE_ID_PRO_MONTHLY` | Real billing. Webhook endpoint: `/api/billing/webhook` (`checkout.session.completed`, `customer.subscription.*`) |
+| `STRIPE_PRICE_ID_PRO_YEARLY` | Optional yearly Pro price ($49.99/yr). When set, pricing and Settings offer it alongside monthly |
+| `NEXT_PUBLIC_SUPPORT_EMAIL`, `NEXT_PUBLIC_GOVERNING_LAW_STATE` | Contact address shown on /privacy and /terms (default support@yourgrocerygetter.com); governing-law state for the Terms (sentence omitted when unset) |
 | `INSTACART_API_KEY`, `INSTACART_AFFILIATE_ID`, `WALMART_AFFILIATE_ID` | Cart handoff / affiliate attribution |
 
 ## Deploying to Vercel + Turso
