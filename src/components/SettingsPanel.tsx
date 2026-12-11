@@ -8,6 +8,7 @@ import { api, ApiError, fmtMoney } from "@/lib/client";
 import { Alert, Card, Spinner, Toggle, cn } from "./ui";
 import { Stepper } from "./OnboardingWizard";
 import { UpgradeButton } from "./UpgradeButton";
+import { PRO_YEARLY_LABEL, PRO_YEARLY_SAVINGS_DOLLARS } from "@/lib/pricing";
 import { ProfileCard } from "./ProfileCard";
 import { LoyaltyWallet } from "./LoyaltyWallet";
 import { ThemePicker } from "./Theme";
@@ -16,9 +17,9 @@ import { DIET_OPTIONS, ALLERGEN_OPTIONS } from "@/data/recipes";
 import { suggestMacros } from "@/lib/nutrition";
 
 type StoreRow = { id: string; chainSlug: string; name: string; chainName: string; distanceMiles: number; hasCircular: boolean; excluded: boolean; address: string | null };
-type Props = { profile: Profile; user: { email: string; name: string; avatarUrl: string | null; plan: string; planSource: string; isPro: boolean; trialDaysLeft: number | null; trialEndsLabel: string | null }; billing: "stripe" | "sandbox" | "off"; cards: LoyaltyCardView[]; loyaltyChains: { slug: string; name: string; program: string }[]; kroger: "off" | "available" | "connected" };
+type Props = { profile: Profile; user: { email: string; name: string; avatarUrl: string | null; plan: string; planSource: string; isPro: boolean; trialDaysLeft: number | null; trialEndsLabel: string | null }; billing: "stripe" | "sandbox" | "off"; yearly?: boolean; cards: LoyaltyCardView[]; loyaltyChains: { slug: string; name: string; program: string }[]; kroger: "off" | "available" | "connected" };
 
-export function SettingsPanel({ profile, user, billing, cards, loyaltyChains, kroger }: Props) {
+export function SettingsPanel({ profile, user, billing, yearly = false, cards, loyaltyChains, kroger }: Props) {
   const router = useRouter();
   const [p, setP] = useState(profile);
   const [dislikes, setDislikes] = useState(profile.dislikes.join(", "));
@@ -92,6 +93,7 @@ export function SettingsPanel({ profile, user, billing, cards, loyaltyChains, kr
         {user.trialDaysLeft != null && <p className="mt-1 text-xs text-ink-soft">No card needed for the trial. Subscribe now and the trial days you have left stay free; billing starts when the trial ends.</p>}
         <div className="mt-3 flex flex-wrap gap-2">
           {(!user.isPro || user.trialDaysLeft != null) && billing !== "off" && <UpgradeButton label={user.trialDaysLeft != null ? "Keep Pro after the trial · $5/mo" : undefined} />}
+          {(!user.isPro || user.trialDaysLeft != null) && yearly && <UpgradeButton interval="year" variant="secondary" label={`Yearly · ${PRO_YEARLY_LABEL} (save $${PRO_YEARLY_SAVINGS_DOLLARS})`} />}
           {(!user.isPro || user.trialDaysLeft != null) && billing === "off" && <span className="text-sm text-ink-soft">Pro checkout opens soon.</span>}
           {user.isPro && billing === "stripe" && user.planSource === "stripe" && <button className="btn-secondary" disabled={busy === "portal"} onClick={() => run("portal", async () => { const r = await api<{ url: string }>("/api/billing/portal", { method: "POST" }); window.location.href = r.url; })}>{busy === "portal" ? <Spinner /> : null}Manage subscription</button>}
           {user.isPro && user.planSource === "sandbox" && <button className="btn-secondary" disabled={busy === "cancel"} onClick={() => run("cancel", async () => { await api("/api/billing/sandbox", { method: "POST", json: { action: "cancel" } }); return "Downgraded to Free"; })}>Cancel Pro (sandbox)</button>}

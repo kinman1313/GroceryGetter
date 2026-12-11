@@ -5,7 +5,7 @@ import { Sparkles } from "lucide-react";
 import { api, ApiError } from "@/lib/client";
 import { Spinner, cn } from "./ui";
 
-export function UpgradeButton({ className, label = "Upgrade to Pro · $5/mo", signedIn = true }: { className?: string; label?: string; signedIn?: boolean }) {
+export function UpgradeButton({ className, label = "Upgrade to Pro · $5/mo", signedIn = true, interval = "month", variant = "primary" }: { className?: string; label?: string; signedIn?: boolean; interval?: "month" | "year"; variant?: "primary" | "secondary" }) {
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const router = useRouter();
@@ -13,13 +13,13 @@ export function UpgradeButton({ className, label = "Upgrade to Pro · $5/mo", si
     if (!signedIn) { router.push("/signup?next=/pricing"); return; }
     setBusy(true); setErr(null);
     try {
-      const r = await api<{ url: string; sandbox?: boolean }>("/api/billing/checkout", { method: "POST" });
+      const r = await api<{ url: string; sandbox?: boolean }>("/api/billing/checkout", { method: "POST", json: { interval } });
       if (r.url.startsWith("http")) window.location.href = r.url; else { router.push(r.url); router.refresh(); }
     } catch (e) { setErr(e instanceof ApiError ? e.message : "Checkout failed"); setBusy(false); }
   }
   return (
     <div>
-      <button onClick={go} disabled={busy} className={cn("btn-primary", className)}>{busy ? <Spinner /> : <Sparkles className="h-4 w-4" />}{label}</button>
+      <button onClick={go} disabled={busy} className={cn(variant === "primary" ? "btn-primary" : "btn-secondary", className)}>{busy ? <Spinner /> : <Sparkles className="h-4 w-4" />}{label}</button>
       {err && <p className="mt-2 text-xs text-tomato-600">{err}</p>}
     </div>
   );

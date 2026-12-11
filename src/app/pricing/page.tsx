@@ -3,7 +3,8 @@ import { Check } from "lucide-react";
 import { Brand } from "@/components/Brand";
 import { UpgradeButton } from "@/components/UpgradeButton";
 import { getViewer } from "@/lib/auth";
-import { PRO_FEATURES, billingMode } from "@/lib/services/billing";
+import { PRO_FEATURES, billingMode, yearlyAvailable } from "@/lib/services/billing";
+import { PRO_YEARLY_LABEL as yearlyPrice, PRO_YEARLY_SAVINGS_DOLLARS } from "@/lib/pricing";
 
 export const metadata = { title: "Pricing" };
 export const dynamic = "force-dynamic";
@@ -14,6 +15,13 @@ export default async function Pricing() {
   const v = await getViewer();
   const mode = billingMode();
   const sandbox = mode === "sandbox";
+  const yearly = yearlyAvailable(mode);
+  const buy = (monthlyLabel: string) => (
+    <div className="space-y-2">
+      <UpgradeButton className="w-full" label={monthlyLabel} />
+      {yearly && <UpgradeButton className="w-full" interval="year" variant="secondary" label={`Go yearly · ${yearlyPrice}/yr (save $${PRO_YEARLY_SAVINGS_DOLLARS})`} />}
+    </div>
+  );
   return (
     <main className="mx-auto max-w-5xl px-4 py-8 sm:px-6">
       <div className="flex items-center justify-between"><Brand /><Link href={v ? "/app" : "/login"} className="btn-ghost">{v ? "Open app" : "Sign in"}</Link></div>
@@ -32,16 +40,17 @@ export default async function Pricing() {
           <div className="absolute right-4 top-4 badge-amber">Most popular</div>
           <div className="text-sm font-bold uppercase tracking-wide text-leaf-700">Pro</div>
           <div className="mt-2 flex items-baseline gap-1"><span className="text-4xl font-bold">$5</span><span className="text-ink-soft">/ month</span></div>
+          {yearly && <p className="mt-1 text-sm">or <b>{yearlyPrice} / year</b> <span className="badge-green">save ${PRO_YEARLY_SAVINGS_DOLLARS}</span></p>}
           <p className="mt-1 text-xs font-semibold text-leaf-700">First 4 weeks free for new accounts · no card needed</p>
           <p className="mt-1 text-xs text-ink-soft">Cancel any time. Everything in Free, plus:</p>
           <ul className="mt-6 space-y-2.5 text-sm">{PRO_FEATURES.map((f) => <li key={f} className="flex gap-2"><Check className="mt-0.5 h-4 w-4 shrink-0 text-leaf-600" />{f}</li>)}</ul>
           <div className="mt-8">{v?.trial ? (
             <div className="space-y-2">
               <p className="text-center text-sm">You&apos;re on your free trial: <b>{v.trial.daysLeft} day{v.trial.daysLeft === 1 ? "" : "s"} left</b>.</p>
-              {mode === "off" ? <Link href="/app/plan" className="btn-primary w-full">Open your plan</Link> : <UpgradeButton className="w-full" label="Keep Pro after the trial · $5/mo" />}
+              {mode === "off" ? <Link href="/app/plan" className="btn-primary w-full">Open your plan</Link> : buy("Keep Pro after the trial · $5/mo")}
               {mode !== "off" && <p className="text-center text-xs text-ink-soft">Your remaining trial days stay free; billing starts when the trial ends.</p>}
             </div>
-          ) : v?.isPro ? <Link href="/app/plan" className="btn-primary w-full">You&apos;re on Pro · open your plan</Link> : !v ? <Link href="/signup" className="btn-primary w-full">Start your 4 free weeks</Link> : mode === "off" ? <button className="btn-primary w-full" disabled>Pro is coming soon</button> : <UpgradeButton className="w-full" signedIn={Boolean(v)} label={v ? "Upgrade to Pro · $5/mo" : "Sign up and go Pro"} />}</div>
+          ) : v?.isPro ? <Link href="/app/plan" className="btn-primary w-full">You&apos;re on Pro · open your plan</Link> : !v ? <Link href="/signup" className="btn-primary w-full">Start your 4 free weeks</Link> : mode === "off" ? <button className="btn-primary w-full" disabled>Pro is coming soon</button> : buy("Upgrade to Pro · $5/mo")}</div>
           {sandbox && <p className="mt-3 text-center text-xs text-ink-soft">Billing is in sandbox mode on this deployment: upgrading is instant and free.</p>}
         </div>
       </div>
@@ -51,7 +60,7 @@ export default async function Pricing() {
         <Faq q="What counts as a deal?" a="We compute the effective price per ounce or per count for each item, including BOGO and 'N for $X' math, and compare it against the store's own regular price: the one printed in the ad, or one we've learned from that store's past prices. When we have neither yet, we use the product's typical U.S. price and mark the saving with ~. 20% or more below regular is a deal; the planner only cooks with those." />
         <Faq q="Do you sell my data?" a="No. We make money from Pro, from affiliate commissions when you choose to send your list to Instacart, Walmart or Kroger, and from brands that pay to appear in plans, but only when their own product is already the cheapest option, so you never pay more for an ad." />
       </div>
-      <p className="mx-auto mt-12 max-w-2xl text-center text-xs text-ink-soft">Pro renews monthly at the price shown at checkout until you cancel; cancel any time in Settings and keep Pro to the end of the period. See the <Link href="/terms#pro" className="underline">Terms of Service</Link> and <Link href="/privacy" className="underline">Privacy Policy</Link>.</p>
+      <p className="mx-auto mt-12 max-w-2xl text-center text-xs text-ink-soft">Pro renews at the end of each month, or each year on the yearly plan, at the price shown at checkout until you cancel. Cancel any time in Settings and keep Pro to the end of the period you paid for. See the <Link href="/terms#pro" className="underline">Terms of Service</Link> and <Link href="/privacy" className="underline">Privacy Policy</Link>.</p>
     </main>
   );
 }

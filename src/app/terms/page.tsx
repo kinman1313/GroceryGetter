@@ -2,6 +2,7 @@ import Link from "next/link";
 import { LegalPage } from "@/components/LegalPage";
 import { GOVERNING_LAW_STATE, SUPPORT_EMAIL } from "@/lib/legal";
 import { PRO_TRIAL_DAYS } from "@/lib/auth/access";
+import { PRO_YEARLY_LABEL } from "@/lib/pricing";
 
 export const metadata = { title: "Terms of Service", description: "The terms for using GroceryGetter, including the free trial, the Pro subscription and cancelling." };
 
@@ -45,10 +46,11 @@ export default function Terms() {
           body: <ul>
             <li><b>Free plan.</b> Deals, unit prices, the shared list and the pantry are free.</li>
             <li><b>Free trial.</b> New accounts get Pro free for {trialWeeks} weeks ({PRO_TRIAL_DAYS} days), with no card needed. When the trial ends, Pro features stop unless you subscribe. Nothing is charged unless you subscribe.</li>
-            <li><b>Pro subscription.</b> Pro costs the price shown at checkout (currently $5 per month, plus any applicable tax), billed monthly in advance through Stripe. If you subscribe during your trial, your first charge is on the day the trial ends.</li>
-            <li><b>Automatic renewal.</b> Your subscription renews every month and you authorize us, through Stripe, to charge your payment method each month until you cancel.</li>
+            <li><b>Pro subscription.</b> Pro costs the price shown at checkout, plus any applicable tax: currently $5 per month on the monthly plan, or {PRO_YEARLY_LABEL} per year on the yearly plan, where offered. You pay in advance for each month or year through Stripe. If you subscribe during your trial, your first charge is on the day the trial ends.</li>
+            <li><b>Automatic renewal.</b> Your subscription renews automatically at the end of each billing period (every month, or every year on the yearly plan), and you authorize us, through Stripe, to charge your payment method for each new period until you cancel. Before a yearly plan renews, we&apos;ll email you a reminder with the date and amount.</li>
             <li><b>Cancelling.</b> Cancel any time in Settings → Manage subscription. Cancellation takes effect at the end of the current billing period, and you keep Pro until then. Deleting your account also cancels your subscription.</li>
-            <li><b>Refunds.</b> Payments are non-refundable and we don&apos;t give credits for partial months, except where the law requires it. If something went wrong, email {mail} and we&apos;ll look at it.</li>
+            <li><b>Switching plans.</b> You can switch between monthly and yearly in Settings → Manage subscription. Stripe credits the unused part of your current plan toward the new one.</li>
+            <li><b>Refunds.</b> Payments are non-refundable and we don&apos;t give credits for partial periods, except where the law requires it or as described above for switching plans. If something went wrong, email {mail} and we&apos;ll look at it.</li>
             <li><b>Failed payments.</b> If a payment fails, Stripe will retry it. If it still can&apos;t be collected, your account returns to the Free plan.</li>
             <li><b>Price changes.</b> We&apos;ll give you at least 30 days&apos; notice of a price change, which applies from your next billing period after the notice. You can cancel before it takes effect.</li>
           </ul>,
