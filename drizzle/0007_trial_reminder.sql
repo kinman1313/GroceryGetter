@@ -1,0 +1,1 @@
+ALTER TABLE `users` ADD `trial_reminder_sent_at` integer;
