@@ -69,6 +69,9 @@ export async function deleteAccount(userId: string) {
   const db = await getDb();
   const [user] = await db.select().from(schema.users).where(eq(schema.users.id, userId)).limit(1);
   if (!user) return;
+  // Stop billing first: if Stripe can't be reached the account stays, rather than a card being charged for nothing.
+  const { cancelSubscriptionForDeletedAccount } = await import("./billing");
+  await cancelSubscriptionForDeletedAccount(user);
   await db.transaction(async (tx) => {
     if (user.householdId) {
       const members = await tx.select().from(schema.householdMembers).where(eq(schema.householdMembers.householdId, user.householdId));

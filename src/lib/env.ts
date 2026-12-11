@@ -21,6 +21,10 @@ export const env = {
   get appUrl() {
     return (process.env.NEXT_PUBLIC_APP_URL || (process.env.VERCEL_URL ? `https://${process.env.VERCEL_URL}` : "http://localhost:3000")).replace(/\/$/, "");
   },
+  /** Where the legal pages tell people to write. Set SUPPORT_EMAIL once the domain has a mailbox. */
+  get supportEmail() {
+    return process.env.SUPPORT_EMAIL || "support@yourgrocerygetter.com";
+  },
   get cronSecret() {
     return process.env.CRON_SECRET || "";
   },

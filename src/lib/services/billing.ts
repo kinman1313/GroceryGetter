@@ -119,6 +119,26 @@ export async function handleStripeEvent(rawBody: string, signature: string | nul
   return { received: true, type: event.type };
 }
 
+/**
+ * Deleting an account must also stop its Stripe subscription, or Stripe keeps charging a card for an
+ * account that no longer exists. Cancels right away; a subscription Stripe already ended (or never
+ * knew) is fine. Any other Stripe failure stops the deletion so the user can try again.
+ */
+export async function cancelSubscriptionForDeletedAccount(user: Pick<User, "stripeSubscriptionId">): Promise<"none" | "canceled" | "already_ended"> {
+  const id = user.stripeSubscriptionId;
+  if (!id || !env.stripe.enabled) return "none";
+  const s = stripe();
+  try {
+    const sub = await s.subscriptions.retrieve(id);
+    if (sub.status === "canceled" || sub.status === "incomplete_expired") return "already_ended";
+    await s.subscriptions.cancel(id);
+    return "canceled";
+  } catch (e) {
+    if ((e as { code?: string })?.code === "resource_missing") return "already_ended";
+    throw new UserError(502, "We couldn't cancel your Pro subscription with Stripe, so your account was not deleted. Please try again in a minute.");
+  }
+}
+
 /** Sandbox billing when Stripe keys are absent: instant upgrade/cancel so the product is fully usable. */
 export async function sandboxSetPlan(user: User, action: "subscribe" | "cancel") {
   const db = await getDb();

@@ -2,6 +2,7 @@ import Link from "next/link";
 import { Check } from "lucide-react";
 import { Brand } from "@/components/Brand";
 import { UpgradeButton } from "@/components/UpgradeButton";
+import { LegalFooter } from "@/components/LegalPage";
 import { getViewer } from "@/lib/auth";
 import { PRO_FEATURES, billingMode } from "@/lib/services/billing";
 
@@ -51,6 +52,7 @@ export default async function Pricing() {
         <Faq q="What counts as a deal?" a="We compute the effective price per ounce or per count for each item, including BOGO and 'N for $X' math, and compare it against the store's own regular price: the one printed in the ad, or one we've learned from that store's past prices. When we have neither yet, we use the product's typical U.S. price and mark the saving with ~. 20% or more below regular is a deal; the planner only cooks with those." />
         <Faq q="Do you sell my data?" a="No. We make money from Pro, from affiliate commissions when you choose to send your list to Instacart, Walmart or Kroger, and from brands that pay to appear in plans, but only when their own product is already the cheapest option, so you never pay more for an ad." />
       </div>
+      <LegalFooter />
     </main>
   );
 }
