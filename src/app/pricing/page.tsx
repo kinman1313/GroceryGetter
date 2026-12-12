@@ -4,7 +4,9 @@ import { Brand } from "@/components/Brand";
 import { UpgradeButton } from "@/components/UpgradeButton";
 import { getViewer } from "@/lib/auth";
 import { PRO_FEATURES, billingMode, yearlyAvailable } from "@/lib/services/billing";
-import { PRO_YEARLY_LABEL as yearlyPrice, PRO_YEARLY_SAVINGS_DOLLARS } from "@/lib/pricing";
+import { PRO_PRICE_CENTS, PRO_YEARLY_LABEL as yearlyPrice, PRO_YEARLY_SAVINGS_DOLLARS } from "@/lib/pricing";
+
+const fmtPrice = `$${PRO_PRICE_CENTS / 100}`;
 import { SPONSORSHIP_POLICY } from "@/lib/legal";
 
 export const metadata = { title: "Pricing" };
@@ -28,7 +30,7 @@ export default async function Pricing() {
       <div className="flex items-center justify-between"><Brand /><Link href={v ? "/app" : "/login"} className="btn-ghost">{v ? "Open app" : "Sign in"}</Link></div>
       <div className="mx-auto mt-12 max-w-2xl text-center">
         <h1 className="text-4xl font-bold tracking-tight">See what Pro saves you before you pay.</h1>
-        <p className="mt-4 text-ink-soft">The deals are free for everyone. Pro adds the brain: a weekly meal plan built from those deals, tuned to your macros, with the list already sorted by store and aisle. Every new account gets <b>4 weeks of Pro free</b>, no card needed. Savings are estimates measured against each store&apos;s regular price, and we can&apos;t guarantee what you will save.</p>
+        <p className="mt-4 text-ink-soft">The deals are free for everyone. Pro adds the brain: a weekly meal plan built from those deals, tuned to your macros, with the list already sorted by store and aisle. Every new account gets <b>4 weeks of Pro free</b>, no card needed; after that Pro is {fmtPrice} a month, or you stay on the free plan. Savings are estimates measured against each store&apos;s regular price, and we can&apos;t guarantee what you will save.</p>
       </div>
       <div className="mt-12 grid gap-6 md:grid-cols-2">
         <div className="card p-8">

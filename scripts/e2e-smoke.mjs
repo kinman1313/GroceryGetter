@@ -60,7 +60,9 @@ async function main() {
   try {
     await step("landing renders", async () => { await page.goto(base); await page.getByRole("heading", { level: 1 }).waitFor(); });
     await step("pricing renders", async () => { await page.goto(`${base}/pricing`); await page.getByText("See what Pro saves you before you pay").waitFor(); await page.getByText("can't guarantee what you will save").waitFor(); });
-    await step("login offers a way back in", async () => { await page.goto(`${base}/login`); const l = page.getByTestId("login-recovery").getByRole("link"); await l.waitFor(); if (!(await l.getAttribute("href"))?.startsWith("mailto:")) throw new Error("no recovery link"); });
+    await step("login offers a way back in", async () => { await page.goto(`${base}/login`); const l = page.getByTestId("login-recovery").getByRole("link", { name: /forgot your password/i }); await l.waitFor(); if ((await l.getAttribute("href")) !== "/forgot-password") throw new Error("no recovery link"); });
+    await step("forgot-password gives the same answer for any email", async () => { await page.goto(`${base}/forgot-password`); await page.getByLabel(/email/i).fill("nobody-here@example.com"); await page.getByRole("button", { name: /reset link/i }).click(); await page.getByTestId("forgot-sent").waitFor(); const t = await page.getByTestId("forgot-sent").innerText(); if (!/If that email has an account/.test(t)) throw new Error(t); });
+    await step("reset page rejects a bad link", async () => { await page.goto(`${base}/reset-password?token=${"x".repeat(43)}`); await page.getByLabel(/new password/i).fill("Newpass12345"); await page.getByRole("button", { name: /save new password/i }).click(); await page.getByText(/invalid or has expired/i).waitFor(); });
     await step("signup explains the 28-day trial", async () => { await page.goto(`${base}/signup`); const t = await page.getByTestId("signup-trial-note").innerText(); if (!/28 days/.test(t) || !/no card/i.test(t)) throw new Error(t); });
     await step("signup", async () => {
       await page.goto(`${base}/signup`);

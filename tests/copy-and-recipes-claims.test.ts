@@ -50,6 +50,6 @@ describe("what the pages promise", () => {
   });
   it("the landing button does not promise deals before it asks for an account", () => {
     const home = src("src/app/page.tsx");
-    expect(home).toMatch(/Start free to see deals near me/);
+    expect(home).toMatch(/Sign up free to see deals near me/);
   });
 });
