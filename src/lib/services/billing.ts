@@ -53,6 +53,9 @@ export async function createCheckout(user: User, interval: BillingInterval = "mo
     success_url: `${env.appUrl}/app?upgraded=1`,
     cancel_url: `${env.appUrl}/pricing?canceled=1`,
     allow_promotion_codes: true,
+    custom_text: {
+      submit: { message: `By subscribing you agree to our Terms of Service (${env.appUrl}/terms) and Privacy Policy (${env.appUrl}/privacy).` },
+    },
     client_reference_id: user.id,
     subscription_data: { metadata: { userId: user.id }, ...(trialEnd ? { trial_end: trialEnd } : {}) },
   });

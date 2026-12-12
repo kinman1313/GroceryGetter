@@ -57,6 +57,13 @@
       "when": 1797031543615,
       "tag": "0007_trial_reminder",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "6",
+      "when": 1797070977548,
+      "tag": "0008_deal_size_text",
+      "breakpoints": true
     }
   ]
 }

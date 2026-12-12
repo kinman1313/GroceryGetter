@@ -8,9 +8,10 @@ import { loadHistory, recordObservations, rejectObservations, weekKeyOf } from "
 import { geocodeZip, type GeoPoint } from "./geocode";
 import { discoverOsmStores, discoverChainStores, ensureChainStoreNear, storesNear } from "./stores";
 import { resolveChain } from "./chains";
-import { fetchFlippCirculars } from "./flipp";
+import { enrichFlippSizes, fetchFlippCirculars } from "./flipp";
 import { buildDemoCirculars } from "./demo";
-import { fetchKrogerCirculars } from "./kroger";
+import { fetchKroger } from "./kroger";
+import { applyShelfRegular, indexShelf, type ShelfPrice } from "@/lib/prices/shelf";
 import type { Logger, RawCircular } from "./types";
 
 export type IngestSource = "flipp" | "demo" | "kroger";
@@ -35,7 +36,8 @@ const locks = new Map<string, Promise<IngestionResult>>();
 function defaultSources(): IngestSource[] {
   const mode = env.dealSourceMode;
   const s: IngestSource[] = mode === "demo" ? ["demo"] : mode === "live" ? ["flipp"] : ["flipp", "demo"];
-  if (env.kroger.enabled && mode !== "demo") s.splice(1, 0, "kroger");
+  // Kroger first: its shelf prices give the Kroger-family weekly ads that follow a real regular price.
+  if (env.kroger.enabled && mode !== "demo") s.unshift("kroger");
   return s;
 }
 
@@ -71,6 +73,7 @@ async function runIngestionInner(opts: { zip: string; trigger: IngestTrigger; so
     }
 
     let liveCirculars = 0;
+    let shelf = new Map<string, ShelfPrice[]>();
     for (const source of sources) {
       if (source === "demo" && liveCirculars > 0 && env.dealSourceMode === "both") {
         logger("Live circulars found; skipping demo fallback");
@@ -78,8 +81,20 @@ async function runIngestionInner(opts: { zip: string; trigger: IngestTrigger; so
       }
       let circulars: RawCircular[] = [];
       try {
-        if (source === "flipp") circulars = await fetchFlippCirculars(opts.zip, { log: logger });
-        else if (source === "kroger") circulars = await fetchKrogerCirculars(opts.zip, radius, logger);
+        if (source === "flipp") {
+          circulars = await fetchFlippCirculars(opts.zip, { log: logger });
+          try {
+            await enrichFlippSizes(circulars, await knownSizeText(opts.zip, circulars), { log: logger });
+          } catch (e) {
+            logger(`Flipp size lookup failed: ${(e as Error).message}`);
+          }
+        }
+        else if (source === "kroger") {
+          const pull = await fetchKroger(opts.zip, radius, logger);
+          circulars = pull.circulars;
+          shelf = indexShelf(pull.shelf);
+          if (pull.shelf.length) logger(`Kroger: ${pull.shelf.length} shelf prices to measure Kroger-family ads against`);
+        }
         else circulars = buildDemoCirculars(opts.zip);
       } catch (e) {
         const msg = `${source}: ${(e as Error).message}`;
@@ -89,7 +104,7 @@ async function runIngestionInner(opts: { zip: string; trigger: IngestTrigger; so
       }
       if (source !== "demo") liveCirculars += circulars.length;
       for (const c of circulars) {
-        const stats = await upsertCircular(c, center, logger);
+        const stats = await upsertCircular(c, center, logger, { shelf });
         result.circularsSeen++;
         result.itemsSeen += stats.items;
         result.dealsUpserted += stats.upserted;
@@ -138,7 +153,7 @@ async function runIngestionInner(opts: { zip: string; trigger: IngestTrigger; so
 type DealInsert = typeof schema.deals.$inferInsert;
 
 /** Normalize and upsert one circular with its items. Also guarantees a store row for the chain. */
-export async function upsertCircular(c: RawCircular, center: GeoPoint, logger: Logger = () => {}): Promise<{ items: number; upserted: number; matched: number }> {
+export async function upsertCircular(c: RawCircular, center: GeoPoint, logger: Logger = () => {}, opts: { shelf?: Map<string, ShelfPrice[]> } = {}): Promise<{ items: number; upserted: number; matched: number }> {
   const db = await getDb();
   const chain = resolveChain(c.chainLabel);
   await ensureChainStoreNear(center, chain, c.source, { flippMerchantId: c.flippMerchantId ?? undefined, krogerLocationId: c.krogerLocationId ?? undefined, logoUrl: c.logoUrl ?? undefined });
@@ -152,7 +167,7 @@ export async function upsertCircular(c: RawCircular, center: GeoPoint, logger: L
 
   const normalized: { item: (typeof c.items)[number]; n: NormalizedDeal }[] = [];
   for (const item of c.items) {
-    const n = normalizeDeal({ name: item.name, currentPrice: item.currentPrice, originalPrice: item.originalPrice, prePriceText: item.prePriceText, postPriceText: item.postPriceText, saleStory: item.saleStory, disclaimer: item.disclaimer, flippCategory: item.flippCategory });
+    const n = normalizeDeal({ name: item.name, currentPrice: item.currentPrice, originalPrice: item.originalPrice, prePriceText: item.prePriceText, postPriceText: item.postPriceText, saleStory: item.saleStory, disclaimer: item.disclaimer, flippCategory: item.flippCategory, sizeText: item.sizeText });
     if (!n.skip) normalized.push({ item, n });
   }
   // Where the ad printed no regular price, measure against the regular price learned from this store's own earlier
@@ -160,11 +175,17 @@ export async function upsertCircular(c: RawCircular, center: GeoPoint, logger: L
   const weekKey = weekKeyOf(c.validFrom);
   const history = c.source === "demo" ? new Map() : await loadHistory(chain.slug, center.zip, normalized.map((x) => x.n.canonicalId).filter((id): id is string => Boolean(id)), weekKey);
   let learned = 0;
+  let shelfPriced = 0;
 
   const rows: DealInsert[] = [];
   let matched = 0;
   for (const { item, n: raw } of normalized) {
     let n = raw;
+    if (opts.shelf?.size && c.source !== "demo") {
+      const withShelf = applyShelfRegular(n, chain.slug, opts.shelf);
+      if (withShelf !== n) shelfPriced++;
+      n = withShelf;
+    }
     const past = n.canonicalId ? history.get(n.canonicalId) : undefined;
     if (past?.length && n.pricePerUnitMicros != null) {
       const reg = learnRegularPrice({ weekKey: weekKeyOf(item.validFrom ?? c.validFrom), pricePerUnitMicros: n.pricePerUnitMicros, packageQty: n.packageQty, packageUnit: n.packageUnit }, past);
@@ -187,6 +208,7 @@ export async function upsertCircular(c: RawCircular, center: GeoPoint, logger: L
       saleStory: item.saleStory ?? null,
       imageUrl: item.imageUrl ?? null,
       flippCategory: item.flippCategory ?? null,
+      sizeText: item.sizeText ?? null,
       canonicalId: n.canonicalId,
       matchConfidence: n.matchConfidence,
       category: n.category,
@@ -215,6 +237,8 @@ export async function upsertCircular(c: RawCircular, center: GeoPoint, logger: L
       set: {
         circularId: ex("circular_id"), chainSlug: ex("chain_slug"), chainName: ex("chain_name"), rawName: ex("raw_name"), rawPriceText: ex("raw_price_text"),
         prePriceText: ex("pre_price_text"), postPriceText: ex("post_price_text"), saleStory: ex("sale_story"), imageUrl: ex("image_url"), flippCategory: ex("flipp_category"),
+        // Fine print looked up earlier is kept when this pull did not look it up again.
+        sizeText: sql.raw("coalesce(excluded.size_text, deals.size_text)"),
         canonicalId: ex("canonical_id"), matchConfidence: ex("match_confidence"), category: ex("category"), dealType: ex("deal_type"), priceCents: ex("price_cents"),
         originalPriceCents: ex("original_price_cents"), historyRegularCents: ex("history_regular_cents"), qtyRequired: ex("qty_required"), packageQty: ex("package_qty"), packageUnit: ex("package_unit"),
         pricePerUnitMicros: ex("price_per_unit_micros"), discountPct: ex("discount_pct"), dealScore: ex("deal_score"), conditions: ex("conditions"),
@@ -229,8 +253,22 @@ export async function upsertCircular(c: RawCircular, center: GeoPoint, logger: L
     originalPriceCents: r.originalPriceCents ?? null, qtyRequired: r.qtyRequired ?? 1, packageQty: r.packageQty ?? null, packageUnit: r.packageUnit ?? null,
     pricePerUnitMicros: r.pricePerUnitMicros ?? null, conditions: r.conditions, validFrom: r.validFrom, validTo: r.validTo, isFood: r.isFood ?? true,
   })));
-  logger(`${chain.name}: ${rows.length} deals (${matched} matched to catalog, ${learned} priced against this store's history, ${observed} prices recorded)`);
+  logger(`${chain.name}: ${rows.length} deals (${matched} matched to catalog,${shelfPriced ? ` ${shelfPriced} priced against the store's shelf price,` : ""} ${learned} priced against this store's history, ${observed} prices recorded)`);
   return { items: c.items.length, upserted: rows.length, matched };
+}
+
+/** Fine print already looked up for these Flipp items in this ZIP, so a refresh does not fetch it again. */
+async function knownSizeText(zip: string, circulars: RawCircular[]): Promise<Map<string, string>> {
+  const ids = [...new Set(circulars.flatMap((c) => c.items.map((i) => i.externalId)))];
+  const out = new Map<string, string>();
+  if (!ids.length) return out;
+  const db = await getDb();
+  for (let i = 0; i < ids.length; i += 300) {
+    const rows = await db.select({ externalId: schema.deals.externalId, sizeText: schema.deals.sizeText }).from(schema.deals)
+      .where(and(eq(schema.deals.source, "flipp"), eq(schema.deals.zip, zip), inArray(schema.deals.externalId, ids.slice(i, i + 300))));
+    for (const r of rows) if (r.sizeText != null) out.set(r.externalId, r.sizeText);
+  }
+  return out;
 }
 
 /** Deals whose circular expired are no longer offered; they stay for history until housekeeping. */

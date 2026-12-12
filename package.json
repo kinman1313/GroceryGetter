@@ -21,7 +21,8 @@
     "setup": "npm run db:migrate && npm run db:seed",
     "postinstall": "node scripts/postinstall.mjs",
     "db:sql": "tsx scripts/sql.ts",
-    "plan": "tsx scripts/plan.ts"
+    "plan": "tsx scripts/plan.ts",
+    "coverage": "tsx scripts/coverage.ts"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.17.0",

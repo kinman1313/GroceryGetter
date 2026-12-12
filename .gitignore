@@ -19,3 +19,4 @@ data/*.png
 
 # Personal chat-handoff notes (active-memory); keep out of the repo
 handoff*.md
+.coverage/

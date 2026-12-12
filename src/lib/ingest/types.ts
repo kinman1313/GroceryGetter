@@ -15,6 +15,8 @@ export type RawCircular = {
 
 export type RawCircularItem = RawDealInput & {
   externalId: string;
+  /** Size-bearing fine print (Flipp item description); "" when looked up and none found. */
+  sizeText?: string | null;
   imageUrl?: string | null;
   validFrom?: number | null;
   validTo?: number | null;
