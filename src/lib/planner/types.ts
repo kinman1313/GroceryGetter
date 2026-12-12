@@ -83,6 +83,8 @@ export type PlanResult = {
   macrosPerPersonPerDay: MacroTargets;
   /** Round-trip miles to stores with a confirmed location. Stores known only by ZIP are listed in unlocatedStoreNames, never counted as 0 miles. */
   travelMiles: number; unlocatedStoreNames: string[]; budgetCents: number; overBudget: boolean;
+  /** The household chose a hard cap on the register total, and whether this plan came in at or under it. Always true when the cap is off. */
+  hardCap: boolean; capMet: boolean;
   explanation: string; tips: string[]; aiModel: string | null;
   candidatesBySlot: Record<string, string[]>; // "day:meal" -> alternative recipe ids
   objective: number;

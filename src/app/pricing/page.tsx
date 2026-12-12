@@ -27,8 +27,8 @@ export default async function Pricing() {
     <main className="mx-auto max-w-5xl px-4 py-8 sm:px-6">
       <div className="flex items-center justify-between"><Brand /><Link href={v ? "/app" : "/login"} className="btn-ghost">{v ? "Open app" : "Sign in"}</Link></div>
       <div className="mx-auto mt-12 max-w-2xl text-center">
-        <h1 className="text-4xl font-bold tracking-tight">Pays for itself on the first trip.</h1>
-        <p className="mt-4 text-ink-soft">The deals are free for everyone. Pro adds the brain: a weekly meal plan built from those deals, tuned to your macros, with the list already sorted by store and aisle. Every new account gets <b>4 weeks of Pro free</b>, no card needed.</p>
+        <h1 className="text-4xl font-bold tracking-tight">See what Pro saves you before you pay.</h1>
+        <p className="mt-4 text-ink-soft">The deals are free for everyone. Pro adds the brain: a weekly meal plan built from those deals, tuned to your macros, with the list already sorted by store and aisle. Every new account gets <b>4 weeks of Pro free</b>, no card needed. Savings are estimates measured against each store&apos;s regular price, and we can&apos;t guarantee what you will save.</p>
       </div>
       <div className="mt-12 grid gap-6 md:grid-cols-2">
         <div className="card p-8">

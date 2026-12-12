@@ -24,6 +24,10 @@ const CREATIVITY_JITTER = 0.35; // random spread in slot scoring, so regeneratin
 export const WEEKEND_DINNER_MAX_MINUTES = 180;
 const WEEKEND_SPECIAL_BONUS = 0.4; // greedy nudge toward a "special" (steak, roast) on a weekend dinner
 const WEEKEND_SPECIAL_CREDIT_CENTS = 450; // once a week: what one weekend special is worth against the grocery bill
+/** Hard cap: per cent the register total exceeds the cap. Large enough that no calorie or variety gain outweighs getting under it. */
+const HARD_CAP_WEIGHT = 40;
+/** Under a hard cap, portions may shrink to this fraction of a plate, but only after cheaper recipes have been tried. */
+export const MIN_HARD_CAP_PORTION = 0.75;
 const CASH_OVER_WEIGHT = 0.6; // per cent the register total exceeds the cap (this week's own cost over budget weighs 2.5)
 const WEEKEND_SPECIAL_BUDGET_SHARE = 0.15; // and, while the week fits the budget, its cost up to this share of the budget counts as free
 /** What one weekend special is worth in the objective: a fixed credit plus its own cost, capped by the budget share. */
@@ -51,6 +55,7 @@ export function idealPortion(kcalPerServing: number, mealGoalKcal: number): numb
 export function portionLabel(portion: number): string {
   const whole = Math.floor(portion + 1e-9);
   const frac = Math.round((portion - whole) * 4);
+  if (whole === 0 && frac > 0) return `${["", "¼", "½", "¾"][frac]}×`;
   return `${whole}${["", "¼", "½", "¾"][frac] ?? ""}×`;
 }
 
@@ -184,6 +189,8 @@ export function recipeSafeFor(r: Pick<PlanRecipe, "name" | "description" | "diet
 
 /** Weeks start on Sunday, so day 0 and day 6 are the weekend. */
 export const isWeekendDay = (dayIndex: number) => dayIndex === 0 || dayIndex === 6;
+/** True when the household chose a hard cap: the amount due at the register is a limit, not a goal. */
+export const hardCapOn = (c: { hardCap?: boolean }) => c.hardCap === true;
 export const weekendSpecialsOn = (c: { weekendSpecials?: boolean }) => c.weekendSpecials !== false;
 
 /** Minutes a recipe ties you to the kitchen: a slow cooker only counts its hands-on prep. */
@@ -406,6 +413,49 @@ export function solvePlan(rawInput: PlanInput): PlanResult {
       }
       if (!improved) break;
     }
+    // Hard cap: if the register total is still over, swap in cheaper recipes first (cheapest few per meal, true
+    // package-rounded cost each step), then, only if that is not enough, trim plates a quarter at a time down to
+    // MIN_HARD_CAP_PORTION. Nothing here runs unless the household turned the hard cap on.
+    if (hardCapOn(c) && current.totalCents > c.budgetCents) {
+      for (let guard = 0; guard < slots.length * 3 && current.totalCents > c.budgetCents; guard++) {
+        let bestTrial: { i: number; slot: PlannedSlot; res: PlanResult } | null = null;
+        for (let i = 0; i < slots.length; i++) {
+          if (pinned.has(`${slots[i].dayIndex}:${slots[i].mealType}`)) continue;
+          const portion = slots[i].servings / people;
+          const cheapest = byMeal[slots[i].mealType].slice().sort((a, b) => a.costCentsPerServing - b.costCentsPerServing).slice(0, 8);
+          for (const alt of cheapest) {
+            if (alt.recipe.id === slots[i].recipe.id) continue;
+            if (slots.filter((x) => x.recipe.id === alt.recipe.id).length >= limits[slots[i].mealType]) continue;
+            if (!fitsSlotTime(alt.recipe, c, slots[i].dayIndex, slots[i].mealType)) continue;
+            const trialSlot = slotFor(slots[i].dayIndex, slots[i].mealType, alt, portion);
+            const trial = slots.slice(); trial[i] = trialSlot;
+            const res = assemble(trial, subset, prices, input, candidatesBySlot, ctx, recent);
+            if (res.totalCents < (bestTrial?.res.totalCents ?? current.totalCents)) bestTrial = { i, slot: trialSlot, res };
+          }
+        }
+        if (!bestTrial) break;
+        slots[bestTrial.i] = bestTrial.slot;
+        current = bestTrial.res;
+      }
+      // Still over: smaller plates, most expensive calories first.
+      for (let guard = 0; guard < slots.length * 4 && current.totalCents > c.budgetCents; guard++) {
+        let bestTrial: { i: number; slot: PlannedSlot; res: PlanResult } | null = null;
+        for (let i = 0; i < slots.length; i++) {
+          if (pinned.has(`${slots[i].dayIndex}:${slots[i].mealType}`)) continue;
+          const portion = slots[i].servings / people;
+          if (portion - PORTION_STEP < MIN_HARD_CAP_PORTION - 1e-9) continue;
+          const e = evals.get(slots[i].recipe.id);
+          if (!e) continue;
+          const trialSlot = slotFor(slots[i].dayIndex, slots[i].mealType, e, portion - PORTION_STEP);
+          const trial = slots.slice(); trial[i] = trialSlot;
+          const res = assemble(trial, subset, prices, input, candidatesBySlot, ctx, recent);
+          if (res.totalCents < (bestTrial?.res.totalCents ?? current.totalCents)) bestTrial = { i, slot: trialSlot, res };
+        }
+        if (!bestTrial) break;
+        slots[bestTrial.i] = bestTrial.slot;
+        current = bestTrial.res;
+      }
+    }
     // Alternatives offered to the AI review and the UI: only recipes that would not break the repeat limit
     // on the final plan, topped up from the whole filtered library so every slot keeps real choices.
     const finalUses = new Map<string, number>();
@@ -437,7 +487,7 @@ export function solvePlan(rawInput: PlanInput): PlanResult {
       const s = slots[best];
       trial[best] = slotFor(s.dayIndex, s.mealType, evals.get(s.recipe.id)!, s.servings / people + PORTION_STEP);
       const res = assemble(trial, subset, prices, input, finalCandidates, ctx, recent);
-      if (res.weeklyCents > c.budgetCents) { blocked.add(best); continue; }
+      if ((hardCapOn(c) ? res.totalCents : res.weeklyCents) > c.budgetCents) { blocked.add(best); continue; }
       slots[best] = trial[best];
       current = { ...res, candidatesBySlot: finalCandidates };
     }
@@ -449,7 +499,7 @@ export function solvePlan(rawInput: PlanInput): PlanResult {
 
 function toSlot(dayIndex: number, mealType: string, e: RecipeEval, people: number, portion = 1): PlannedSlot {
   const servings = people * portion;
-  const why = portion > 1 ? `${e.why} Served at ${portionLabel(portion)} portions to reach your calorie goal.` : e.why;
+  const why = portion > 1 ? `${e.why} Served at ${portionLabel(portion)} portions to reach your calorie goal.` : portion < 1 ? `${e.why} Served at ${portionLabel(portion)} portions to stay under your hard cap.` : e.why;
   return { dayIndex, mealType, recipe: e.recipe, servings, costCents: Math.round(e.costCentsPerServing * servings), retailCents: Math.round(e.retailCentsPerServing * servings), dealCoveragePct: e.dealShare, macrosPerServing: e.macrosPerServing, why };
 }
 
@@ -467,19 +517,21 @@ function assemble(slots: PlannedSlot[], stores: PlanStore[], prices: PriceIndex,
   const travelCents = Math.round(planningMiles * TRAVEL_CENTS_PER_MILE) + Math.max(0, stores.length - 1) * EXTRA_STORE_CENTS;
   const perPersonDay = planMacrosPerPersonDay(slots, c);
   const macroPen = macroPenalty(perPersonDay, ctx.macroTargets);
-  const over = Math.max(0, weekCost - c.budgetCents);
   // The cap is also checked against what the shopper hands over at the register (staples bought in full count in full).
   const cashOver = Math.max(0, totalCents - c.budgetCents);
+  const hard = hardCapOn(c);
+  // Hard cap: the register total is the limit. Otherwise the budget is about this week's food and the register total only nudges.
+  const over = hard ? cashOver : Math.max(0, weekCost - c.budgetCents);
   const dealLines = list.filter((l) => !l.fromPantry);
   const dealCoveragePct = dealLines.length ? dealLines.filter((l) => l.dealId).reduce((s, l) => s + l.estPriceCents, 0) / Math.max(1, totalCents) : 0;
   const cuisines = new Set(slots.filter((s) => MAIN_MEALS.has(s.mealType)).map((s) => s.recipe.cuisine)).size;
   // One weekend special (a steak or a roast) is worth a few dollars of the bill; the budget still wins.
   const specials = weekendSpecialsOn(c) ? slots.filter((s) => s.mealType === "dinner" && isWeekendDay(s.dayIndex) && isSpecial(s.recipe)) : [];
   const special = !specials.length ? 0 : over > 0 ? WEEKEND_SPECIAL_CREDIT_CENTS : weekendSpecialCreditCents(Math.max(...specials.map((s) => s.costCents)), c.budgetCents);
-  const objective = weekCost + travelCents + over * 2.5 + cashOver * CASH_OVER_WEIGHT + macroPen * 4000 - dealCoveragePct * 1500 + varietyPenaltyCents(slots, input.catalog, recent) - cuisines * CUISINE_SPREAD_CENTS - special;
+  const objective = weekCost + travelCents + over * 2.5 + cashOver * (hard ? HARD_CAP_WEIGHT : CASH_OVER_WEIGHT) + macroPen * 4000 - dealCoveragePct * 1500 + varietyPenaltyCents(slots, input.catalog, recent) - cuisines * CUISINE_SPREAD_CENTS - special;
   return {
     slots, list, stores, totalCents, retailCents, savingsCents, staplesCents, weeklyCents: Math.round(weekCost), savingsPct: retailCents > 0 ? savingsCents / retailCents : 0, dealCoveragePct,
-    macrosPerPersonPerDay: roundMacros(perPersonDay), travelMiles: Math.round(travelMiles * 10) / 10, unlocatedStoreNames: unlocated.map((st) => st.name), budgetCents: c.budgetCents, overBudget: over > 0,
+    macrosPerPersonPerDay: roundMacros(perPersonDay), travelMiles: Math.round(travelMiles * 10) / 10, unlocatedStoreNames: unlocated.map((st) => st.name), budgetCents: c.budgetCents, overBudget: over > 0, hardCap: hard, capMet: !hard || cashOver === 0,
     explanation: "", tips: [], aiModel: null, candidatesBySlot, objective,
   };
 }

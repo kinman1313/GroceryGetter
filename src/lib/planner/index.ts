@@ -8,7 +8,7 @@ import { storesNear } from "@/lib/ingest/stores";
 import { geocodeZip } from "@/lib/ingest/geocode";
 import { ensureFreshDeals } from "@/lib/ingest/pipeline";
 import { roundMacros } from "@/lib/nutrition";
-import { solvePlan, describePlan, evaluateRecipe, idealPortion, mealCalorieGoals, planMacrosPerPersonDay, recipeAllowed, recipeSafeFor, safeDeals } from "./solver";
+import { solvePlan, describePlan, evaluateRecipe, idealPortion, mealCalorieGoals, planMacrosPerPersonDay, recipeAllowed, recipeSafeFor, safeDeals, hardCapOn } from "./solver";
 import { buildPriceIndex, bestDealsByChain } from "./pricing";
 import { buildShoppingList, listTotals, reconcileShoppingList } from "./list";
 import { enrichWithClaude, applyAiSwaps } from "./ai";
@@ -131,9 +131,11 @@ export async function generateMealPlan(opts: GenerateOptions): Promise<{ planId:
         });
         const list = buildShoppingList(recosted, catalog, prices, pantry, result.stores);
         const t = listTotals(list);
-        if (t.totalCents - t.staplesCents <= Math.max(c.budgetCents * 1.03, result.totalCents - result.staplesCents)) {
+        // A hard cap is measured at the register: a swap may not push the amount due over the cap (or above what the plan already cost).
+        const swapFits = hardCapOn(c) ? t.totalCents <= Math.max(c.budgetCents, result.totalCents) : t.totalCents - t.staplesCents <= Math.max(c.budgetCents * 1.03, result.totalCents - result.staplesCents);
+        if (swapFits) {
           const weeklyCents = Math.round(list.reduce((s, l) => s + (l.isStaple ? l.estPriceCents * Math.max(0.25, l.usedFraction) : l.estPriceCents), 0));
-          result = { ...result, slots: recosted, list, ...t, weeklyCents, savingsPct: t.retailCents ? t.savingsCents / t.retailCents : 0, overBudget: weeklyCents > c.budgetCents, macrosPerPersonPerDay: roundMacros(planMacrosPerPersonDay(recosted, c)), dealCoveragePct: list.filter((l) => l.dealId).reduce((s, l) => s + l.estPriceCents, 0) / Math.max(1, t.totalCents) };
+          result = { ...result, slots: recosted, list, ...t, weeklyCents, savingsPct: t.retailCents ? t.savingsCents / t.retailCents : 0, overBudget: hardCapOn(c) ? t.totalCents > c.budgetCents : weeklyCents > c.budgetCents, capMet: !hardCapOn(c) || t.totalCents <= c.budgetCents, macrosPerPersonPerDay: roundMacros(planMacrosPerPersonDay(recosted, c)), dealCoveragePct: list.filter((l) => l.dealId).reduce((s, l) => s + l.estPriceCents, 0) / Math.max(1, t.totalCents) };
         } else {
           // swaps rejected: keep notes only
           result = { ...result, slots: result.slots.map((s) => ({ ...s, why: slots.find((x) => x.dayIndex === s.dayIndex && x.mealType === s.mealType && x.recipe.id === s.recipe.id)?.why ?? s.why })) };
@@ -146,6 +148,14 @@ export async function generateMealPlan(opts: GenerateOptions): Promise<{ planId:
     }
   }
   result = { ...result, explanation: narrative.explanation, tips: narrative.tips, aiModel };
+  // Hard cap: say plainly whether the amount due at the register came in under it. Never show a clean result when it did not.
+  if (hardCapOn(c)) {
+    const money = (cents: number) => `$${(cents / 100).toFixed(2)}`;
+    const capTip = result.capMet
+      ? `Hard cap met: ${money(result.totalCents)} due at checkout against your ${money(c.budgetCents)} cap.`
+      : `Hard cap not met: the cheapest plan we could build comes to ${money(result.totalCents)} at checkout, ${money(result.totalCents - c.budgetCents)} over your ${money(c.budgetCents)} cap${result.staplesCents > 0 ? `, and ${money(result.staplesCents)} of that is one-time staples (oil, spices, rice) you keep for later weeks` : ""}. Raise the cap, stock a few staples first, or turn the hard cap off to see the best-value plan.`;
+    result = { ...result, tips: [capTip, ...result.tips] };
+  }
   // The list must cover the menu with the food the recipes name. Say so plainly if it does not, rather than show a clean total.
   const unreconciled = reconcileShoppingList(result.slots, result.list, catalog, pantry, new Map(deals.map((d) => [d.id, d.rawName])));
   if (unreconciled.length) {
@@ -166,7 +176,7 @@ async function persistPlan(opts: GenerateOptions, result: PlanResult): Promise<{
   const now = Date.now();
   const summary: PlanSummary = {
     totalCents: result.totalCents, retailCents: result.retailCents, savingsCents: result.savingsCents, savingsPct: result.savingsPct, dealCoveragePct: result.dealCoveragePct, staplesCents: result.staplesCents, weeklyCents: result.weeklyCents,
-    macrosPerPersonPerDay: result.macrosPerPersonPerDay, storeIds: result.stores.map((s) => s.id), storeNames: result.stores.map((s) => s.name), travelMiles: result.travelMiles, unlocatedStoreNames: result.unlocatedStoreNames,
+    macrosPerPersonPerDay: result.macrosPerPersonPerDay, storeIds: result.stores.map((s) => s.id), storeNames: result.stores.map((s) => s.name), travelMiles: result.travelMiles, unlocatedStoreNames: result.unlocatedStoreNames, hardCap: result.hardCap, capMet: result.capMet,
     explanation: result.explanation, tips: result.tips, aiModel: result.aiModel,
   };
   await db.transaction(async (tx) => {

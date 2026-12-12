@@ -20,5 +20,6 @@ export const SPONSORSHIP_POLICY = {
   terms: "Brands can pay to have their product considered for plans. A sponsored product appears only when it is already the lowest-priced option we found for that item, and it is always labeled \"Sponsored\". A sponsorship can make a recipe slightly more likely to be picked, but it never changes a price we show.",
   privacy: "Brands that sponsor a product receive only aggregate counts of how often it appeared in plans. They never receive your personal information or anything about your household.",
   pricingFaq: "No. We make money from Pro, from brands that pay to have a product considered for plans (labeled \"Sponsored\", and only when it is already the lowest-priced option we found), and from affiliate commissions on some Instacart and Walmart orders you start from your list. Sending a list to Kroger earns us nothing. Sponsors and retailers never see who you are.",
+  privacyShort: "we don't show ad-network ads, and the only paid placement is a product a brand sponsors: it is labeled \"Sponsored\" and shown only when it is already the lowest-priced option we found",
   listCommission: "We may earn a commission on some Instacart and Walmart orders; it never changes the prices we show.",
 } as const;

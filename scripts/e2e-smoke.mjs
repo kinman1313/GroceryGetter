@@ -59,7 +59,9 @@ async function main() {
   const api = apiFrom(page);
   try {
     await step("landing renders", async () => { await page.goto(base); await page.getByRole("heading", { level: 1 }).waitFor(); });
-    await step("pricing renders", async () => { await page.goto(`${base}/pricing`); await page.getByText("Pays for itself").waitFor(); });
+    await step("pricing renders", async () => { await page.goto(`${base}/pricing`); await page.getByText("See what Pro saves you before you pay").waitFor(); await page.getByText("can't guarantee what you will save").waitFor(); });
+    await step("login offers a way back in", async () => { await page.goto(`${base}/login`); const l = page.getByTestId("login-recovery").getByRole("link"); await l.waitFor(); if (!(await l.getAttribute("href"))?.startsWith("mailto:")) throw new Error("no recovery link"); });
+    await step("signup explains the 28-day trial", async () => { await page.goto(`${base}/signup`); const t = await page.getByTestId("signup-trial-note").innerText(); if (!/28 days/.test(t) || !/no card/i.test(t)) throw new Error(t); });
     await step("signup", async () => {
       await page.goto(`${base}/signup`);
       await page.getByLabel(/name/i).fill("Smoke Tester");

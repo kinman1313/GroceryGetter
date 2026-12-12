@@ -20,6 +20,7 @@ export const ProfileInput = z.object({
   maxPrepMinutes: z.number().int().min(10).max(180).optional(),
   leftoverNight: z.boolean().optional(),
   weekendSpecials: z.boolean().optional(),
+  hardCap: z.boolean().optional(),
   excludedStoreIds: z.array(z.string()).max(50).optional(),
   onboarded: z.boolean().optional(),
 });
