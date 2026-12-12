@@ -4,7 +4,9 @@ out
 dist
 coverage
 .env
-.env.*.local
+.env*.local
+.env.production
+.env.development
 data/*.db
 data/*.db-journal
 data/*.db-wal
