@@ -2,7 +2,7 @@ import Link from "next/link";
 import { ArrowRight, CalendarDays, Camera, ListChecks, Sparkles, Tag } from "lucide-react";
 import { requireViewer, PRO_TRIAL_DAYS } from "@/lib/auth";
 import { nearbyContext, dealStats, topDealsByProduct } from "@/lib/services/deals";
-import { activePlan } from "@/lib/services/plan";
+import { safeActivePlan } from "@/lib/services/plan";
 import { activeList } from "@/lib/services/lists";
 import { pendingReceipt, receiptSavings } from "@/lib/services/receipts";
 import { ReceiptScanner } from "@/components/ReceiptScanner";
@@ -17,7 +17,9 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
   const sp = await searchParams;
   const zip = v.profile.zip!;
   const ctx = await nearbyContext({ userId: v.user.id, zip, radiusMiles: v.profile.radiusMiles, known: v.profile, excludedStoreIds: v.profile.excludedStoreIds });
-  const [stats, top, plan, list, pending, real] = await Promise.all([dealStats(ctx), topDealsByProduct(ctx, 8), activePlan(v.household.id), activeList(v.household.id), pendingReceipt(v.household.id), receiptSavings(v.household.id)]);
+  // The allergen check can rewrite the plan and its list, so it finishes before the list is read.
+  const plan = await safeActivePlan(v.household.id, v.user.id);
+  const [stats, top, list, pending, real] = await Promise.all([dealStats(ctx), topDealsByProduct(ctx, 8), activeList(v.household.id), pendingReceipt(v.household.id), receiptSavings(v.household.id)]);
   // Back from the store (items checked off, or sent to a cart): the moment to snap the receipt.
   const shopping = Boolean(list?.items.some((i) => i.storeName !== "Pantry" && (i.checked || i.cartStatus)));
   const listOpen = list ? list.items.filter((i) => !i.checked).length : 0;

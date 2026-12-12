@@ -1,4 +1,5 @@
 import { and, eq, gte, lte } from "drizzle-orm";
+import { env } from "@/lib/env";
 import { getDb, schema } from "@/db";
 import { fetchJson } from "@/lib/http";
 import { boundingBox, haversineMiles } from "@/lib/geo";
@@ -162,6 +163,8 @@ export async function storesNear(center: { lat: number; lng: number }, radiusMil
     gte(schema.stores.lng, box.minLng), lte(schema.stores.lng, box.maxLng),
   ));
   return rows
+    // Sample stores (ValueMart, Fresh Fields...) only exist for demo ads, which the live site never shows.
+    .filter((s) => s.source !== "demo" || env.demoDealsAllowed)
     .map((s) => ({ ...s, distanceMiles: haversineMiles(center.lat, center.lng, s.lat, s.lng) }))
     .filter((s) => s.distanceMiles <= radiusMiles)
     .sort((a, b) => a.distanceMiles - b.distanceMiles);

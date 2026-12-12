@@ -63,7 +63,7 @@ export function AdminConsole({ overview: o, sponsorships: initialSponsors, produ
           <p className="mt-1 text-xs text-ink-soft">Fetches circulars for a ZIP now (the Tuesday-night cron does this for every active ZIP).</p>
           <form className="mt-3 flex flex-wrap items-center gap-2" onSubmit={(e) => { e.preventDefault(); run("ingest", async () => { const r = await api<{ status: string; circulars: number; deals: number; matched: number; error: string | null; log: string[] }>("/api/admin/ingest", { method: "POST", json: { zip, sources } }); setLog(r.log); return `${r.status}: ${r.circulars} circulars, ${r.deals} deals, ${r.matched} matched${r.error ? ` · ${r.error}` : ""}`; }); }}>
             <input className="input w-28 tracking-widest" placeholder="ZIP" value={zip} onChange={(e) => setZip(e.target.value.replace(/\D/g, "").slice(0, 5))} />
-            {["flipp", "kroger", "demo"].map((s) => <button type="button" key={s} className={cn("chip", sources.includes(s) && "chip-on")} onClick={() => setSources(sources.includes(s) ? sources.filter((x) => x !== s) : [...sources, s])}>{s}</button>)}
+            {(config.mode === "live" ? ["flipp", "kroger"] : ["flipp", "kroger", "demo"]).map((s) => <button type="button" key={s} className={cn("chip", sources.includes(s) && "chip-on")} onClick={() => setSources(sources.includes(s) ? sources.filter((x) => x !== s) : [...sources, s])}>{s}</button>)}
             <button className="btn-primary" disabled={busy === "ingest" || zip.length !== 5}>{busy === "ingest" ? <Spinner /> : <Play className="h-4 w-4" />}Run</button>
           </form>
           {log && <pre className="mt-3 max-h-64 overflow-auto rounded-xl bg-[#0b120e] p-3 text-[11px] leading-relaxed text-[#dfe7e2]">{log.join("\n")}</pre>}

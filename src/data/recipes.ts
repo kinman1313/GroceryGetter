@@ -3,6 +3,8 @@
  * (oz for weight, floz for liquids, ct for count items) for the full recipe at `servings`.
  * Diet / allergen tags are derived automatically from ingredients in `deriveRecipeTags`.
  */
+import { ALLERGEN_FREE_TAG, ALLERGEN_IDS, recipeAllergens } from "./allergens";
+
 export type RecipeIngredientSpec = { id: string; qty: number; optional?: boolean; note?: string };
 export type RecipeSpec = {
   id: string;
@@ -87,7 +89,7 @@ export const RECIPES: RecipeSpec[] = [
   r("chicken_caesar_salad", "Chicken Caesar Salad", "🥗", "American", "lunch", 10, 15, "Crisp romaine, grilled chicken, parmesan and croutons made from leftover bread.", ["quick"],
     [i("chicken_breast", 20), i("lettuce", 2), i("parmesan", 2), i("vinegar_dressing", 4, false, "Caesar dressing"), i("bread", 4), i("olive_oil", 1), i("lemons_limes", 1)],
     ["Cube bread, toss with oil, toast 10 minutes for croutons.", "Season and pan-sear chicken; slice.", "Toss romaine with dressing, lemon, parmesan, chicken and croutons."]),
-  r("chickpea_salad_sandwiches", "Smashed Chickpea Salad Sandwiches", "🥙", "Mediterranean", "lunch", 10, 0, "A tuna-salad texture from chickpeas, celery, lemon and mayo.", ["quick", "meal_prep"],
+  r("chickpea_salad_sandwiches", "Smashed Chickpea Salad Sandwiches", "🥙", "Mediterranean", "lunch", 10, 0, "A deli-salad texture from chickpeas, celery, lemon and mayo.", ["quick", "meal_prep"],
     [i("canned_beans", 30, false, "chickpeas"), i("condiments", 2, false, "mayo + mustard"), i("celery", 0.3), i("onions", 1), i("lemons_limes", 1), i("bread", 8), i("lettuce", 0.3), i("spices", 0.03)],
     ["Drain and smash chickpeas with a fork.", "Mix with mayo, mustard, lemon, celery and onion; season.", "Serve on bread with lettuce."]),
   r("ham_cheese_pinwheels", "Ham & Cheese Pinwheels with Veggies", "🍥", "American", "lunch", 10, 0, "Kid-approved rolled tortillas with carrots and cucumber on the side.", ["kid_friendly", "quick", "meal_prep"],
@@ -625,10 +627,14 @@ export const RECIPES: RecipeSpec[] = [
 ];
 
 /* ------------------------------ tag derivation ------------------------------ */
-export const GLUTEN_IDS = new Set(["pasta", "bread", "tortillas", "buns", "bagels_muffins", "flour", "crackers", "cereal", "soy_sauce", "frozen_pizza", "frozen_breakfast", "frozen_chicken_nuggets", "frozen_fish", "canned_soup", "granola_bars", "oats", "frozen_meals"]);
+export { GLUTEN_IDS } from "./allergens";
 export const MEAT_TAGS = new Set(["poultry", "beef", "pork", "red_meat"]);
-export const ALLERGEN_TAG_MAP: Record<string, string> = { dairy: "dairy", egg: "egg", nut: "nuts", soy: "soy", seafood: "fish" };
 
+/**
+ * Diet and allergen tags. Diet tags (vegetarian, vegan...) look at the required ingredients. Allergen-free
+ * tags are a safety promise, so they also count optional ingredients and hidden sources named in notes
+ * (Worcestershire and Caesar dressing carry anchovy, mayo is egg); see `recipeAllergens`.
+ */
 export function deriveRecipeTags(
   recipe: RecipeSpec,
   catalog: Record<string, { tags: string[]; id: string }>,
@@ -636,19 +642,14 @@ export function deriveRecipeTags(
 ): string[] {
   const req = recipe.ingredients.filter((x) => !x.optional).map((x) => catalog[x.id]).filter(Boolean);
   const has = (t: string) => req.some((c) => c.tags.includes(t));
-  const hasId = (ids: Set<string>) => req.some((c) => ids.has(c.id));
   const tags = new Set(recipe.tags);
+  const contains = recipeAllergens(recipe, catalog);
   const meat = req.some((c) => c.tags.some((t) => MEAT_TAGS.has(t)) && !c.tags.includes("vegetarian"));
-  const seafood = has("seafood");
+  const seafood = has("seafood") || contains.has("fish");
   if (!meat && !seafood) tags.add("vegetarian");
   if (!meat) tags.add("pescatarian");
   if (!meat && !seafood && !has("dairy") && !has("egg") && !req.some((c) => c.id === "honey")) tags.add("vegan");
-  if (!hasId(GLUTEN_IDS)) tags.add("gluten_free");
-  if (!has("dairy")) tags.add("dairy_free");
-  if (!has("nut")) tags.add("nut_free");
-  if (!has("soy")) tags.add("soy_free");
-  if (!has("egg")) tags.add("egg_free");
-  if (!seafood) tags.add("fish_free");
+  for (const a of ALLERGEN_IDS) if (!contains.has(a)) tags.add(ALLERGEN_FREE_TAG[a]);
   if (recipe.prepMinutes + recipe.cookMinutes <= 30) tags.add("quick");
   if (macrosPerServing) {
     if (macrosPerServing.proteinG >= 28) tags.add("high_protein");

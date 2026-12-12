@@ -2,6 +2,7 @@ import { route, body, json } from "@/lib/api";
 import { requireViewer } from "@/lib/auth";
 import { ProfileInput, updateProfile } from "@/lib/services/profile";
 import { ensureFreshDeals } from "@/lib/ingest/pipeline";
+import { recipeNames, repairPlanAllergens } from "@/lib/services/plan";
 
 export const GET = route(async () => {
   const v = await requireViewer();
@@ -17,5 +18,14 @@ export const PUT = route(async (req) => {
     const r = await ensureFreshDeals(profile.zip, profile.radiusMiles, { force: zipChanged, trigger: "lazy" });
     ingest = { fresh: r.fresh, ran: r.ran };
   }
-  return json({ profile, ingest });
+  // A new allergy takes effect on this week's plan right away: unsafe meals are swapped out now.
+  let allergenFix: { replaced: string[]; removed: string[] } | null = null;
+  if (patch.allergens) {
+    const r = await repairPlanAllergens(v.household.id, v.user.id);
+    if (r.replaced.length || r.removed.length) {
+      const names = await recipeNames([...r.replaced.map((x) => x.from), ...r.removed]);
+      allergenFix = { replaced: r.replaced.map((x) => names[x.from] ?? x.from), removed: r.removed.map((id) => names[id] ?? id) };
+    }
+  }
+  return json({ profile, ingest, allergenFix });
 });

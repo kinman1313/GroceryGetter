@@ -58,7 +58,8 @@ All settings live in `.env` (see `.env.example`). Everything is optional except 
 | `NEXT_PUBLIC_APP_URL` | Public base URL for share links, Stripe and OAuth redirects |
 | `CRON_SECRET` | Bearer token Vercel sends to `/api/cron/*` |
 | `ADMIN_EMAILS` | Comma-separated emails that get the admin role (and Pro) on signup |
-| `DEAL_SOURCE_MODE` | `both` (default: live, demo fallback), `live`, or `demo` |
+| `DEAL_SOURCE_MODE` | `both` (default: live, demo fallback), `live`, or `demo`. Ignored on the live site: sample (demo) ads are never created or shown on Vercel production or against a remote Turso database |
+| `ALLOW_DEMO_DEALS` | Outside Vercel production only: `1` forces sample ads on, `0` off (default: on for a local SQLite file, off for a remote database) |
 | `KROGER_CLIENT_ID/SECRET` | Kroger Developer app: shelf prices for Kroger banners + customer cart handoff |
 | `ANTHROPIC_API_KEY`, `ANTHROPIC_MODEL` | Enables the AI refinement pass (`claude-opus-5-5` by default); the deterministic planner runs without it |
 | `BILLING_SANDBOX` | Free instant "sandbox" upgrades. On by default locally and on Vercel previews, **off on Vercel production** (Pro shows "coming soon" until Stripe is set). `1` forces on, `0` forces off |

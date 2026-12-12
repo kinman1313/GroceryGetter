@@ -21,6 +21,7 @@
     "setup": "npm run db:migrate && npm run db:seed",
     "postinstall": "node scripts/postinstall.mjs",
     "db:sql": "tsx scripts/sql.ts",
+    "db:purge-demo": "tsx scripts/purge-demo.ts",
     "plan": "tsx scripts/plan.ts",
     "coverage": "tsx scripts/coverage.ts"
   },

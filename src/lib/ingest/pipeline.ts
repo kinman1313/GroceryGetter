@@ -1,4 +1,4 @@
-import { and, desc, eq, gte, inArray, lt, sql } from "drizzle-orm";
+import { and, desc, eq, gte, inArray, lt, ne, sql } from "drizzle-orm";
 import { after } from "next/server";
 import { getDb, schema } from "@/db";
 import { env } from "@/lib/env";
@@ -65,7 +65,9 @@ async function runIngestionInner(opts: { zip: string; trigger: IngestTrigger; so
   const db = await getDb();
   const log: string[] = [];
   const logger: Logger = (m) => { log.push(`${new Date().toISOString().slice(11, 19)} ${m}`); opts.onLog?.(m); };
-  const sources = orderSources(opts.sources?.length ? opts.sources : defaultSources());
+  // Sample circulars are never written where they could reach real shoppers (see env.demoDealsAllowed).
+  const sources = orderSources(opts.sources?.length ? opts.sources : defaultSources()).filter((src) => src !== "demo" || env.demoDealsAllowed);
+  if (!sources.length) throw new Error("Sample (demo) circulars are disabled on the live site; pick a live source.");
   const radius = Math.max(1, Math.min(25, opts.radiusMiles ?? 5));
   const runId = newId();
   const startedAt = Date.now();
@@ -135,7 +137,7 @@ async function runIngestionInner(opts: { zip: string; trigger: IngestTrigger; so
         if (found.length) await db.update(schema.stores).set({ active: false, updatedAt: Date.now() }).where(eq(schema.stores.id, ph.id));
       }
     }
-    if (liveCirculars > 0) {
+    if (liveCirculars > 0 || !env.demoDealsAllowed) {
       await db.update(schema.deals).set({ status: "dead" }).where(and(eq(schema.deals.zip, opts.zip), eq(schema.deals.source, "demo"), eq(schema.deals.status, "active")));
       await db.update(schema.stores).set({ active: false, updatedAt: Date.now() }).where(and(eq(schema.stores.source, "demo"), eq(schema.stores.zip, opts.zip)));
     }
@@ -308,7 +310,7 @@ export async function ensureFreshDeals(zip: string, radiusMiles = 5, opts: { for
   const db = await getDb();
   const now = Date.now();
   const [recent] = await db.select({ fetchedAt: schema.circulars.fetchedAt }).from(schema.circulars)
-    .where(and(eq(schema.circulars.zip, zip), gte(schema.circulars.validTo, now))).orderBy(desc(schema.circulars.fetchedAt)).limit(1);
+    .where(and(eq(schema.circulars.zip, zip), gte(schema.circulars.validTo, now), ...(env.demoDealsAllowed ? [] : [ne(schema.circulars.source, "demo")]))).orderBy(desc(schema.circulars.fetchedAt)).limit(1);
   if (!opts.force && recent && now - recent.fetchedAt < FRESH_MS) return { fresh: true, ran: false };
   const [lastRun] = await db.select({ status: schema.ingestionRuns.status, startedAt: schema.ingestionRuns.startedAt }).from(schema.ingestionRuns)
     .where(eq(schema.ingestionRuns.zip, zip)).orderBy(desc(schema.ingestionRuns.startedAt)).limit(1);
