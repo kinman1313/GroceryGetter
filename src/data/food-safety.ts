@@ -16,7 +16,7 @@ export const CUT_REST_MINUTES = 3;
 /** Raw protein catalog ids and the USDA category each falls under. */
 export const RAW_PROTEIN_KIND: Record<string, SafetyKind> = {
   beef_steak: "cut", beef_chuck_roast: "cut", beef_stew_meat: "cut", lamb: "cut",
-  pork_chops: "cut", pork_loin: "cut", pork_shoulder: "cut", pork_ribs: "cut",
+  pork_chops: "cut", pork_loin: "cut", pork_shoulder: "cut", pork_belly: "cut", pork_ribs: "cut",
   ground_beef: "ground", ground_pork: "ground", sausage: "ground",
   chicken_breast: "poultry", chicken_thighs: "poultry", chicken_drumsticks: "poultry", chicken_wings: "poultry", whole_chicken: "poultry",
   turkey_breast: "poultry", ground_turkey: "poultry", ground_chicken: "poultry", chicken_sausage: "poultry",
@@ -28,7 +28,7 @@ export const RAW_PROTEIN_KIND: Record<string, SafetyKind> = {
  * pre-cooked or heated per the package. Anything in the catalog's Meat & Seafood aisle must be in one list
  * or the other (a test enforces it), so a new raw item cannot slip past the safety step.
  */
-export const READY_TO_EAT_PROTEIN = new Set(["bacon", "hot_dogs", "deli_turkey", "deli_ham", "rotisserie_chicken", "frozen_fish", "canned_tuna", "canned_salmon"]);
+export const READY_TO_EAT_PROTEIN = new Set(["bacon", "hot_dogs", "deli_turkey", "deli_ham", "rotisserie_chicken", "frozen_fish", "canned_tuna", "canned_salmon", "ham_whole", "turkey_bacon", "crab", "smoked_salmon", "canned_chicken"]);
 
 export function safetyKindsFor(ingredientIds: string[]): SafetyKind[] {
   const kinds = new Set<SafetyKind>();
