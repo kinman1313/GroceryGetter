@@ -2,6 +2,7 @@ import Link from "next/link";
 import { ArrowRight, Check, MapPin, Receipt, Sparkles, Users, Scale, RefreshCw } from "lucide-react";
 import { Brand, BrandMark } from "@/components/Brand";
 import { ThemeToggle } from "@/components/Theme";
+import { ReceiptDemo } from "@/components/ReceiptDemo";
 import { getViewer } from "@/lib/auth";
 
 export const dynamic = "force-dynamic";
@@ -26,8 +27,8 @@ export default async function Landing() {
         </nav>
       </header>
 
-      <section className="mx-auto grid max-w-6xl items-center gap-10 px-4 py-12 sm:px-6 lg:grid-cols-2 lg:py-20">
-        <div className="fade-up">
+      <section className="mx-auto grid max-w-6xl grid-cols-1 items-center gap-10 px-4 py-12 sm:px-6 lg:grid-cols-2 lg:py-20">
+        <div className="fade-up min-w-0">
           <BrandMark size={128} className="mb-5 shadow-lg shadow-leaf-900/20" />
           <span className="badge-green">The Inflation Buster</span>
           <h1 className="mt-4 text-4xl font-bold leading-tight tracking-tight sm:text-5xl">Eat for your macros. Pay the discount price. Every week.</h1>
@@ -83,30 +84,6 @@ function Feature({ icon: Icon, title, body }: { icon: typeof Scale; title: strin
       <div className="mb-3 inline-flex h-10 w-10 items-center justify-center rounded-xl bg-citrus-100 text-citrus-600"><Icon className="h-5 w-5" /></div>
       <h3 className="font-bold">{title}</h3>
       <p className="mt-2 text-sm text-ink-soft">{body}</p>
-    </div>
-  );
-}
-
-function ReceiptDemo() {
-  const lines = [
-    ["Chicken thighs, 5 lb family pack", "Jewel-Osco", "$4.95", "-45%"],
-    ["Eggs, 18 ct", "ALDI", "$2.19", "-38%"],
-    ["Broccoli crowns, 2 lb", "Tony's Fresh", "$1.78", "-41%"],
-    ["Brown rice, 2 lb", "Meijer", "$2.29", "-30%"],
-    ["Greek yogurt, 32 oz", "Jewel-Osco", "$3.99", "-33%"],
-    ["Ground turkey, 1 lb · BOGO", "Mariano's", "$2.75", "-50%"],
-  ];
-  return (
-    <div className="receipt fade-up mx-auto w-full max-w-md" style={{ animationDelay: "120ms" }}>
-      <div className="flex items-center justify-between text-xs text-ink-soft"><span>RECEIPT FLEX · WEEK OF DEC 3</span><span>CHICAGO 60614</span></div>
-      <div className="mt-3 text-2xl font-bold leading-tight">I bought 7 days of groceries for a family of 4 for <span className="text-leaf-700">$71.58</span>.</div>
-      <div className="mt-4 space-y-1.5 border-t border-dashed border-line pt-3 text-sm">
-        {lines.map(([n, s, p, d]) => <div key={n} className="flex items-baseline gap-2"><span className="flex-1 truncate">{n}<span className="ml-1 text-xs text-ink-soft">· {s}</span></span><span className="badge-green">{d}</span><span className="w-14 text-right tabular-nums">{p}</span></div>)}
-        <div className="text-center text-xs text-ink-soft">+ 23 more items</div>
-      </div>
-      <div className="mt-3 flex justify-between border-t border-dashed border-line pt-3 text-sm"><span>Shelf price</span><span className="tabular-nums line-through">$118.40</span></div>
-      <div className="flex justify-between text-sm font-bold"><span>Saved</span><span className="tabular-nums text-leaf-700">$46.82 (40%)</span></div>
-      <div className="mt-3 text-center text-[10px] uppercase tracking-widest text-ink-soft">grocerygetter · 2 stores · 1.8 mi</div>
     </div>
   );
 }
