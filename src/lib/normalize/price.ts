@@ -152,10 +152,56 @@ export function parsePrice(input: RawPriceInput): ParsedPrice {
   if (conditions.limit) notes.push(`limit ${conditions.limit}`);
   if (conditions.minQty && conditions.minQty > 1 && qtyRequired < conditions.minQty) qtyRequired = conditions.minQty;
 
+  // Most ads print no "was" price, but many state the regular price in words. Recover it only from wording that
+  // pins it to this item at this price; anything hedged ("save up to", "with coupon", "when you buy 4") is left alone.
+  let originalCents = original;
+  // Only when the ad's price field carries the price: a price fished out of "save up to $4.02" is an upper bound.
+  if (originalCents == null && printed != null && printed > 0 && input.currentPrice != null && input.currentPrice > 0) {
+    const derived = regularFromAdText({ pre, post, story, disc, printed, dealType });
+    if (derived != null) {
+      originalCents = derived.cents;
+      notes.push(`regular ${(derived.cents / 100).toFixed(2)} (${derived.basis})`);
+    }
+  }
+
   if (effective != null && (effective <= 0 || effective > 50000)) {
     effective = null;
     confidence = 0.2;
   }
 
-  return { effectiveCents: effective, printedCents: printed, originalCents: original, dealType, qtyRequired, perPound, percentOff, conditions, notes, skip, confidence };
+  return { effectiveCents: effective, printedCents: printed, originalCents, dealType, qtyRequired, perPound, percentOff, conditions, notes, skip, confidence };
+}
+
+const HEDGED = /\bup to\b|as low as|starting at|coupon|when you (?:buy|spend|purchase)|must buy|\bspend\b|on (?:your )?(?:next )?purchase|\bany \d|\bon \d|\bmix\b|\bor more\b|per transaction|in a single|participating|rebate|gift card|points/;
+
+/**
+ * The regular price of one package stated in an ad's own words, given the printed price of one package:
+ * - "Reg. $4.99" / "Regular price $4.99" / "Was $4.99"
+ * - Buy-one-get-one and buy-X-get-Y deals: the printed price is what one costs normally
+ * - "-25%" or "25% off" next to a printed sale price: regular = price / (1 − 25%)
+ * - "Save $1.50" next to a printed sale price: regular = price + $1.50
+ * Returns null when the wording is hedged or the deal is a multi-buy (where the saving is spread over several items).
+ */
+export function regularFromAdText(a: { pre: string; post: string; story: string; disc: string; printed: number; dealType: DealType }): { cents: number; basis: string } | null {
+  const pre = a.pre.toLowerCase(), post = a.post.toLowerCase(), story = a.story.toLowerCase(), disc = a.disc.toLowerCase();
+  const all = `${pre} | ${post} | ${story} | ${disc}`;
+  const ok = (cents: number | null, basis: string) => (cents != null && cents > a.printed && cents <= a.printed * 10 ? { cents, basis } : null);
+
+  const reg = all.match(/\b(?:reg\.?|regular(?: price)?|was|orig\.?|originally)\s*:?\s*\$\s*(\d+(?:\.\d{1,2})?)/);
+  if (reg && !/\bup to\b|when you (?:buy|spend)/.test(all)) return ok(Math.round(parseFloat(reg[1]) * 100), "ad says regular price");
+
+  // The printed price is what one package costs; the free (or discounted) one is the deal.
+  if (a.dealType === "bogo" || a.dealType === "buy_x_get_y") return a.printed > 0 ? { cents: a.printed, basis: "buy-one-get-one shelf price" } : null;
+  if (a.dealType !== "regular" && a.dealType !== "per_lb") return null;
+
+  const promo = `${pre} | ${story}`;
+  if (HEDGED.test(promo) || HEDGED.test(post)) return null;
+  const pct = promo.match(/(?:^|[\s|(])-\s*(\d{1,2})\s*%|(\d{1,2})\s*%\s*off\b/);
+  if (pct && !/of equal|lesser|bogo|buy/.test(promo)) {
+    const p = parseInt(pct[1] ?? pct[2], 10) / 100;
+    if (p >= 0.05 && p <= 0.75) return ok(Math.round(a.printed / (1 - p)), "ad's percent off");
+  }
+  const save = promo.match(/\bsave\s*\$\s*(\d+(?:\.\d{1,2})?)/);
+  if (save) return ok(a.printed + Math.round(parseFloat(save[1]) * 100), "ad's dollar savings");
+  return null;
 }

@@ -1,0 +1,1 @@
+ALTER TABLE `deals` ADD `size_text` text;

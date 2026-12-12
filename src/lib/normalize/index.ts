@@ -7,6 +7,8 @@ import type { DealConditions, DealType } from "@/db/schema";
 export type RawDealInput = RawPriceInput & {
   name: string;
   flippCategory?: string | null;
+  /** Fine print that may state the package size ("12-16 oz, Select Varieties") when the name does not. */
+  sizeText?: string | null;
 };
 
 export type NormalizedDeal = {
@@ -72,6 +74,11 @@ export function normalizeDeal(raw: RawDealInput): NormalizedDeal {
 
   const sizes = extractSizes(raw.name);
   let size = pickSize(sizes, canonical.baseUnit, canonical.gramsPerBaseUnit);
+  if (!size && raw.sizeText) {
+    // The fine print can describe several products ("2 lb or Peanuts, 12 oz"): trust it a little less than the name.
+    const fine = sizeFromFinePrint(raw.sizeText, canonical);
+    if (fine) size = fine;
+  }
   let sizeConfidence = size?.confidence ?? 0;
   if (price.perPound && canonical.baseUnit === "oz") {
     size = { qty: 16, unit: "oz", raw: "per lb", confidence: 1 };
@@ -139,6 +146,22 @@ export function applyLearnedRegular(n: NormalizedDeal, learnedPerUnitMicros: num
   if (storeRegularCents(n.priceCents, historyRegularCents) == null) return n;
   const discountPct = round(Math.min(0.95, 1 - n.priceCents / historyRegularCents), 4);
   return { ...n, historyRegularCents, discountPct, dealScore: round(Math.max(0, discountPct) * n.matchConfidence, 4) };
+}
+
+/**
+ * Package size from an ad's fine print. Money and dates are dropped first ("$20 savings valid 12/01/26"), and fine
+ * print that names conflicting sizes in the product's unit ("2 lb or Peanuts, 12 oz") is not used at all.
+ */
+export function sizeFromFinePrint(text: string, canonical: Pick<CatalogItem, "baseUnit" | "gramsPerBaseUnit">) {
+  const clean = text.replace(/\$\s*\d+(?:\.\d+)?/g, " ").replace(/\b\d{1,2}\/\d{1,2}(?:\/\d{2,4})?\b/g, " ");
+  const sizes = extractSizes(clean);
+  const same = sizes.filter((x) => x.unit === canonical.baseUnit || (canonical.baseUnit !== "ct" && x.unit !== "ct"));
+  if (same.length > 1) {
+    const qs = same.map((x) => x.qty);
+    if (Math.max(...qs) / Math.min(...qs) > 1.5) return null;
+  }
+  const fine = pickSize(sizes, canonical.baseUnit, canonical.gramsPerBaseUnit);
+  return fine ? { ...fine, raw: `${fine.raw} (fine print)`, confidence: fine.confidence * 0.85 } : null;
 }
 
 const round = (n: number, d: number) => Math.round(n * 10 ** d) / 10 ** d;

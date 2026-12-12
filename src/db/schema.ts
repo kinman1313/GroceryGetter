@@ -209,6 +209,8 @@ export const deals = sqliteTable(
     saleStory: text("sale_story"),
     imageUrl: text("image_url"),
     flippCategory: text("flipp_category"),
+    /** The ad's fine print with the package size (Flipp item description), when the name has none. "" = looked, none found. */
+    sizeText: text("size_text"),
     canonicalId: text("canonical_id").references(() => canonicalProducts.id),
     matchConfidence: real("match_confidence").notNull().default(0),
     category: text("category").notNull().default("Other"),

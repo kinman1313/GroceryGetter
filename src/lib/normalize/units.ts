@@ -61,20 +61,19 @@ export function extractSizes(text: string): ParsedSize[] {
 /** Choose the best size for a canonical base unit, converting when sensible. */
 export function pickSize(sizes: ParsedSize[], wantUnit: BaseUnit, gramsPerBaseUnit: number): ParsedSize | null {
   if (!sizes.length) return null;
-  const exact = sizes.filter((s) => s.unit === wantUnit);
-  if (exact.length) {
-    const best = exact.sort((a, b) => b.confidence - a.confidence)[0];
-    // Multipacks: "12 fl oz, 18-count" -> total volume = per-unit size × count.
-    if (wantUnit !== "ct") {
-      const count = sizes.find((s) => s.unit === "ct" && s.qty > 1 && s.qty <= 60 && /\b(ct|count|pk|pack|cans|bottles|pods|cups|pcs?|pieces?)\b/i.test(s.raw));
-      if (count && best.qty * count.qty <= 2000) return { ...best, qty: best.qty * count.qty, raw: `${best.raw} × ${count.raw}`, confidence: best.confidence * 0.85 };
-    }
+  // Multipacks: "12 fl oz, 18-count" -> total volume = per-unit size × count.
+  const multipack = (best: ParsedSize): ParsedSize => {
+    if (wantUnit === "ct") return best;
+    const count = sizes.find((s) => s.unit === "ct" && s.qty > 1 && s.qty <= 60 && /\b(ct|count|pk|pack|cans|bottles|pods|cups|pcs?|pieces?)\b/i.test(s.raw));
+    if (count && best.qty * count.qty <= 2000) return { ...best, qty: best.qty * count.qty, raw: `${best.raw} × ${count.raw}`, confidence: best.confidence * 0.85 };
     return best;
-  }
-  // oz <-> floz are frequently conflated on flyers ("64 oz" milk). Treat as same magnitude.
+  };
+  const exact = sizes.filter((s) => s.unit === wantUnit);
+  if (exact.length) return multipack(exact.sort((a, b) => b.confidence - a.confidence)[0]);
+  // oz <-> floz are frequently conflated on flyers ("64 oz" milk, "12 oz cans"). Treat as same magnitude.
   if (wantUnit === "floz" || wantUnit === "oz") {
     const alt = sizes.find((s) => s.unit === (wantUnit === "floz" ? "oz" : "floz"));
-    if (alt) return { ...alt, unit: wantUnit, confidence: alt.confidence * 0.9 };
+    if (alt) return multipack({ ...alt, unit: wantUnit, confidence: alt.confidence * 0.9 });
     const ct = sizes.find((s) => s.unit === "ct");
     if (ct) return null; // count-only sizing for a weight item: unknown weight
   }
