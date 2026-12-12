@@ -4,6 +4,7 @@
  * Diet / allergen tags are derived automatically from ingredients in `deriveRecipeTags`.
  */
 import { ALLERGEN_FREE_TAG, ALLERGEN_IDS, recipeAllergens } from "./allergens";
+import { withFoodSafety } from "./food-safety";
 
 export type RecipeIngredientSpec = { id: string; qty: number; optional?: boolean; note?: string };
 export type RecipeSpec = {
@@ -28,7 +29,7 @@ const r = (
 
 const i = (id: string, qty: number, optional = false, note?: string): RecipeIngredientSpec => ({ id, qty, optional, note });
 
-export const RECIPES: RecipeSpec[] = [
+const RAW_RECIPES: RecipeSpec[] = [
   /* ------------------------------- Breakfast ------------------------------ */
   r("overnight_oats", "Berry Overnight Oats", "🫐", "American", "breakfast", 10, 0, "Oats soaked in yogurt and milk with fresh berries. Zero cooking, high fiber.", ["meal_prep", "kid_friendly"],
     [i("oats", 8), i("greek_yogurt", 12), i("milk", 16), i("berries", 8), i("honey", 1.5), i("spices", 0.05, true, "cinnamon")],
@@ -45,9 +46,9 @@ export const RECIPES: RecipeSpec[] = [
   r("breakfast_burritos", "Freezer Breakfast Burritos", "🌯", "Mexican", "breakfast", 15, 20, "Eggs, sausage, potatoes and cheese wrapped in tortillas. Make a batch and freeze.", ["meal_prep", "kid_friendly"],
     [i("eggs", 8), i("sausage", 8), i("potatoes", 12), i("shredded_cheese", 4), i("tortillas", 8), i("salsa", 6), i("cooking_oil", 1)],
     ["Dice and pan-fry potatoes in oil until crisp; brown sausage.", "Scramble eggs, combine everything with cheese.", "Fill tortillas, roll tight, serve with salsa (or wrap and freeze)."], 8),
-  r("avocado_toast_eggs", "Avocado Toast with Fried Eggs", "🥑", "American", "breakfast", 5, 8, "Crispy toast, smashed avocado, lemon and a runny egg.", ["quick"],
+  r("avocado_toast_eggs", "Avocado Toast with Fried Eggs", "🥑", "American", "breakfast", 5, 8, "Crispy toast, smashed avocado, lemon and a fried egg.", ["quick"],
     [i("bread", 5.3), i("avocados", 2), i("eggs", 4), i("lemons_limes", 1), i("spices", 0.05, false, "red pepper flakes, salt"), i("butter", 0.5)],
-    ["Toast bread; mash avocado with lemon, salt and pepper flakes.", "Fry eggs in butter to taste.", "Spread avocado on toast, top with egg."]),
+    ["Toast bread; mash avocado with lemon, salt and pepper flakes.", "Fry eggs in butter until the whites are set and the yolks are firm.", "Spread avocado on toast, top with egg."]),
   r("cottage_cheese_bowl", "Savory Cottage Cheese Bowl", "🥒", "Mediterranean", "breakfast", 5, 0, "Cottage cheese with cucumber, tomato, olive oil and everything seasoning. 25 g protein.", ["quick", "meal_prep"],
     [i("cottage_cheese", 24), i("cucumbers", 1), i("tomatoes", 8), i("olive_oil", 1), i("spices", 0.05, false, "everything bagel seasoning")],
     ["Dice cucumber and tomato.", "Top cottage cheese with vegetables, drizzle oil, sprinkle seasoning."]),
@@ -355,7 +356,7 @@ export const RECIPES: RecipeSpec[] = [
   /* ---------------------- Lunch: more variety (2026-12) ---------------------- */
   r("steak_salad_feta", "Steak Salad with Feta & Balsamic", "🥗", "American", "lunch", 15, 10, "Seared sirloin sliced over greens with tomatoes, cucumber, feta and balsamic. Steakhouse lunch at home.", ["special", "high_protein"],
     [i("beef_steak", 16), i("lettuce", 1), i("tomatoes", 8), i("cucumbers", 1), i("feta", 3), i("vinegar_dressing", 3, false, "balsamic vinaigrette"), i("olive_oil", 0.5), i("spices", 0.04, false, "salt, pepper")],
-    ["Season steak; sear in oil 4 minutes per side for medium-rare. Rest 5 minutes, slice thin.", "Toss chopped lettuce, tomatoes and cucumber with dressing.", "Top with steak and crumbled feta."]),
+    ["Season steak; sear in oil about 4 minutes per side, until a food thermometer in the thickest part reads 145°F. Rest at least 3 minutes, slice thin.", "Toss chopped lettuce, tomatoes and cucumber with dressing.", "Top with steak and crumbled feta."]),
   r("salmon_caesar", "Salmon Caesar Salad", "🐟", "American", "lunch", 10, 12, "Roasted salmon over crisp romaine with parmesan, croutons and Caesar dressing.", ["special", "high_protein"],
     [i("salmon", 16), i("lettuce", 1.5, false, "romaine"), i("parmesan", 2), i("bread", 4, false, "for croutons"), i("vinegar_dressing", 3, false, "Caesar dressing"), i("lemons_limes", 1), i("olive_oil", 1), i("spices", 0.03)],
     ["Heat oven to 425°F. Roast seasoned salmon 10–12 minutes.", "Cube bread, toss with oil, toast on the same pan 8 minutes.", "Toss romaine with dressing and lemon; top with flaked salmon, croutons and parmesan."]),
@@ -459,7 +460,7 @@ export const RECIPES: RecipeSpec[] = [
     ["Boil potatoes 15 minutes; mash with butter and milk. Steam green beans.", "Press cracked pepper into salted steaks; sear 4 minutes per side and rest.", "In the same pan cook minced shallot, add broth and cream; reduce 3 minutes and spoon over steaks."]),
   r("filet_mushroom_sauce", "Filet Mignon with Mushroom Cream Sauce", "🥩", "French", "dinner", 15, 25, "Tender filets with a mushroom-cream pan sauce, roasted green beans and garlic potatoes.", ["special"],
     [i("beef_steak", 24, false, "filet mignon / tenderloin"), i("mushrooms", 8), i("heavy_cream", 4), i("chicken_broth", 4), i("butter", 2), i("garlic", 1), i("green_beans", 12), i("potatoes", 20, false, "baby potatoes"), i("olive_oil", 1), i("spices", 0.04)],
-    ["Roast halved potatoes and green beans with oil and garlic at 425°F for 22 minutes.", "Sear filets 4–5 minutes per side to 130°F for medium-rare; rest.", "Brown mushrooms in butter, add broth and cream, reduce 3 minutes; spoon over filets."]),
+    ["Roast halved potatoes and green beans with oil and garlic at 425°F for 22 minutes.", "Sear filets 4–5 minutes per side, then finish until a food thermometer in the thickest part reads 145°F; rest at least 3 minutes.", "Brown mushrooms in butter, add broth and cream, reduce 3 minutes; spoon over filets."]),
   r("steak_frites", "Steak Frites with Herb Butter", "🍟", "French", "dinner", 15, 30, "Bistro classic: seared sirloin, crispy oven fries, herb butter and a lemony side salad.", ["special", "kid_friendly"],
     [i("beef_steak", 24, false, "sirloin or flat iron"), i("potatoes", 32), i("butter", 2), i("fresh_herbs", 1, false, "parsley, chives"), i("garlic", 1), i("lettuce", 0.5), i("lemons_limes", 1), i("olive_oil", 2), i("spices", 0.04)],
     ["Cut potatoes into fries, toss with oil and salt, bake at 450°F 28 minutes, flipping once.", "Mash butter with chopped herbs, garlic and lemon zest.", "Sear steaks 4 minutes per side, rest, slice; top with herb butter and serve with fries and dressed greens."]),
@@ -468,7 +469,7 @@ export const RECIPES: RecipeSpec[] = [
     ["Bake potatoes (microwave 8 minutes, then 425°F for 20). Roast broccoli alongside for 15.", "Sear steaks 4 minutes per side; rest.", "In the same pan melt butter with garlic, cook shrimp 2 minutes per side, finish with lemon."]),
   r("prime_rib_roast", "Herb-Crusted Prime Rib Roast", "🍖", "American", "dinner", 25, 150, "A holiday-worthy standing rib roast with garlic-herb crust, roasted potatoes, carrots and pan jus.", ["special", "high_protein"],
     [i("beef_steak", 64, false, "bone-in prime rib / rib roast"), i("potatoes", 40), i("carrots", 16), i("garlic", 2), i("fresh_herbs", 2, false, "rosemary, thyme"), i("olive_oil", 2), i("butter", 2), i("chicken_broth", 16, false, "beef broth is best"), i("condiments", 1, true, "horseradish"), i("spices", 0.08, false, "kosher salt, pepper")],
-    ["Rub roast with garlic, herbs, oil, salt and pepper; let sit 1 hour at room temperature.", "Roast at 450°F 20 minutes, then 325°F until 120°F inside (about 15 minutes per pound); rest 20 minutes.", "Roast potatoes and carrots in the drippings while it rests; make jus with broth and pan juices. Slice and serve with horseradish."], 8),
+    ["Rub roast with garlic, herbs, oil, salt and pepper; let sit 1 hour at room temperature.", "Roast at 450°F 20 minutes, then 325°F until a food thermometer in the thickest part (not touching bone) reads 145°F, about 18–20 minutes per pound; check early and in more than one spot. Do not pull it at a lower temperature. Rest at least 3 minutes (up to 20, loosely tented) before carving.", "Roast potatoes and carrots in the drippings while it rests; make jus with broth and pan juices. Slice and serve with horseradish."], 8),
   r("grilled_flank_chimichurri", "Grilled Flank Steak with Chimichurri & Rice", "🥩", "Latin", "dinner", 20, 20, "Charred flank steak with a bright herb-garlic chimichurri, rice and grilled peppers.", ["special", "grill"],
     [i("beef_steak", 24, false, "flank or skirt steak"), i("fresh_herbs", 2, false, "parsley, oregano"), i("garlic", 1), i("olive_oil", 3), i("vinegar_dressing", 1.5, false, "red wine vinegar"), i("rice", 8), i("bell_peppers", 2), i("onions", 8), i("spices", 0.04, false, "red pepper flakes, salt")],
     ["Blend herbs, garlic, oil, vinegar and pepper flakes into chimichurri.", "Cook rice. Grill or sear steak 5 minutes per side and peppers and onion until charred.", "Slice steak across the grain; serve over rice with vegetables and chimichurri."]),
@@ -483,7 +484,7 @@ export const RECIPES: RecipeSpec[] = [
     ["Cook noodles. Sear thin beef strips in butter 2 minutes; remove.", "Cook onion and mushrooms, stir in flour, add broth and soy; simmer 5 minutes.", "Off the heat stir in sour cream and beef; serve over noodles."]),
   r("classic_roast_beef", "Sunday Roast Beef with Gravy, Mash & Carrots", "🍖", "American", "dinner", 20, 110, "Slow-roasted rump roast sliced thin with real pan gravy, mashed potatoes and honey carrots.", ["special", "comfort"],
     [i("beef_chuck_roast", 48, false, "rump or bottom round roast"), i("potatoes", 32), i("carrots", 16), i("onions", 8), i("butter", 3), i("milk", 6), i("flour", 1), i("chicken_broth", 16, false, "beef broth is best"), i("honey", 1), i("garlic", 1), i("spices", 0.06, false, "thyme, salt, pepper")],
-    ["Season roast; sear all over, then roast on sliced onion at 300°F until 130°F inside, about 90 minutes. Rest 20 minutes.", "Boil and mash potatoes with butter and milk; roast carrots with honey.", "Whisk flour into the drippings, add broth and simmer into gravy. Slice beef thin and serve."], 6),
+    ["Season roast; sear all over, then roast on sliced onion at 300°F until a food thermometer reads 145°F inside, about 1½–2 hours. Rest at least 3 minutes (20 is fine).", "Boil and mash potatoes with butter and milk; roast carrots with honey.", "Whisk flour into the drippings, add broth and simmer into gravy. Slice beef thin and serve."], 6),
   r("beef_bourguignon", "Beef Bourguignon", "🍷", "French", "dinner", 30, 150, "Julia-style braised beef with bacon, mushrooms, pearl onions and carrots in a deep, glossy sauce.", ["special", "comfort"],
     [i("beef_stew_meat", 32, false, "chuck, in 2-inch cubes"), i("bacon", 4), i("mushrooms", 8), i("carrots", 12), i("onions", 8, false, "pearl or yellow"), i("garlic", 1), i("canned_tomatoes", 6, false, "tomato paste or crushed"), i("chicken_broth", 24, false, "beef broth + 1 cup red wine if you like"), i("flour", 1), i("butter", 1), i("potatoes", 24, false, "for mash or boiled"), i("fresh_herbs", 1, false, "thyme, bay")],
     ["Crisp bacon; brown floured beef in the fat in batches.", "Add onion, carrot, garlic, tomato, broth (and wine) and herbs; cover and braise at 325°F 2½ hours.", "Brown mushrooms in butter and stir in. Serve over potatoes."], 6),
@@ -492,7 +493,7 @@ export const RECIPES: RecipeSpec[] = [
     ["Season and sear short ribs on all sides; remove.", "Cook onion, carrot, celery and garlic; add tomato, broth and herbs; return ribs, cover and braise at 325°F 2½–3 hours.", "Mash potatoes with butter and milk; skim and reduce the braising liquid, spoon over ribs."], 6),
   r("roast_leg_of_lamb", "Garlic & Rosemary Roast Leg of Lamb", "🍖", "Mediterranean", "dinner", 20, 100, "Studded with garlic and rosemary, roasted over potatoes, with lemony green beans.", ["special", "high_protein"],
     [i("lamb", 48, false, "boneless leg of lamb"), i("garlic", 2), i("fresh_herbs", 2, false, "rosemary"), i("potatoes", 32), i("lemons_limes", 2), i("green_beans", 16), i("olive_oil", 2), i("spices", 0.06, false, "salt, pepper")],
-    ["Cut slits in the lamb and stuff with garlic and rosemary; rub with oil, lemon, salt and pepper.", "Roast over halved potatoes at 400°F 20 minutes, then 350°F until 135°F inside (about 1¼ hours). Rest 15 minutes.", "Sauté green beans with lemon; slice lamb and serve with potatoes and pan juices."], 6),
+    ["Cut slits in the lamb and stuff with garlic and rosemary; rub with oil, lemon, salt and pepper.", "Roast over halved potatoes at 400°F 20 minutes, then 350°F until a food thermometer reads 145°F inside (about 1½ hours). Rest at least 3 minutes (15 is fine).", "Sauté green beans with lemon; slice lamb and serve with potatoes and pan juices."], 6),
   r("lamb_chops_rosemary", "Rosemary Lamb Chops with Crispy Potatoes", "🍖", "Mediterranean", "dinner", 15, 30, "Quick-seared loin chops with garlic, rosemary and lemon, crispy smashed potatoes and a Greek salad.", ["special", "high_protein"],
     [i("lamb", 28, false, "loin or rib chops"), i("potatoes", 24, false, "baby potatoes"), i("garlic", 1), i("fresh_herbs", 1, false, "rosemary"), i("lemons_limes", 1), i("cucumbers", 1), i("tomatoes", 8), i("feta", 3), i("olive_oil", 3), i("spices", 0.04)],
     ["Boil potatoes 12 minutes, smash flat, roast with oil at 450°F 20 minutes.", "Rub chops with garlic, rosemary, oil, salt and pepper; sear 3–4 minutes per side.", "Toss cucumber, tomato and feta with lemon and oil; serve alongside."]),
@@ -510,7 +511,7 @@ export const RECIPES: RecipeSpec[] = [
     ["Cover ham and warm at 325°F about 50 minutes.", "Brush with honey, mustard, sugar and spices; bake uncovered 15 minutes more.", "Roast cubed sweet potatoes at 425°F 30 minutes; toss steamed green beans with butter."], 8),
   r("roast_turkey_breast", "Roast Turkey Breast with Herb Stuffing & Gravy", "🦃", "American", "dinner", 25, 90, "A Thanksgiving dinner any week: herb-butter turkey breast, skillet stuffing, gravy and green beans.", ["special", "comfort", "kid_friendly"],
     [i("turkey_breast", 48, false, "bone-in turkey breast"), i("butter", 4), i("fresh_herbs", 1, false, "sage, thyme"), i("bread", 12, false, "for stuffing"), i("onions", 8), i("celery", 0.4), i("chicken_broth", 24), i("flour", 1), i("green_beans", 16), i("garlic", 1), i("spices", 0.05)],
-    ["Rub turkey with herb butter; roast at 375°F until 160°F, about 1½ hours. Rest 15 minutes.", "Toss cubed bread with sautéed onion and celery, herbs and broth; bake 30 minutes.", "Make gravy from drippings, flour and broth; serve with green beans."], 6),
+    ["Rub turkey with herb butter; roast at 375°F until a food thermometer in the thickest part of the breast and thigh reads 165°F, about 1½ hours. Rest 15 minutes.", "Toss cubed bread with sautéed onion and celery, herbs and broth; bake 30 minutes.", "Make gravy from drippings, flour and broth; serve with green beans."], 6),
   r("bbq_baby_back_ribs", "Oven BBQ Baby Back Ribs with Slaw & Corn", "🍖", "American", "dinner", 15, 150, "Low-and-slow ribs, glazed and caramelized, with tangy coleslaw and corn on the cob.", ["special", "kid_friendly", "grill"],
     [i("pork_ribs", 56, false, "baby back ribs"), i("bbq_sauce", 10), i("sugar", 1, false, "brown sugar"), i("cabbage", 16), i("carrots", 4), i("condiments", 3, false, "mayo"), i("vinegar_dressing", 1, false, "cider vinegar"), i("corn_fresh", 4), i("butter", 1), i("spices", 0.06, false, "paprika, garlic, salt")],
     ["Rub ribs with sugar and spices; wrap in foil and bake at 275°F 2–2½ hours.", "Unwrap, brush with BBQ sauce and broil or grill 5 minutes until sticky.", "Toss shredded cabbage and carrot with mayo and vinegar; boil corn and butter it."], 6),
@@ -625,6 +626,9 @@ export const RECIPES: RecipeSpec[] = [
   r("cottage_cheese_fruit", "Cottage Cheese & Pineapple", "🍍", "American", "snack", 3, 0, "Old-school and 14 g protein.", ["quick"],
     [i("cottage_cheese", 16), i("pineapple_mango", 1)], ["Dice fruit over cottage cheese."]),
 ];
+
+/** Every recipe the app serves: the editorial steps plus a verified-final-temperature step for any raw meat, poultry or fish (USDA safe minimums). */
+export const RECIPES: RecipeSpec[] = RAW_RECIPES.map(withFoodSafety);
 
 /* ------------------------------ tag derivation ------------------------------ */
 export { GLUTEN_IDS } from "./allergens";

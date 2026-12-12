@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { LegalPage } from "@/components/LegalPage";
-import { SUPPORT_EMAIL } from "@/lib/legal";
+import { SPONSORSHIP_POLICY, SUPPORT_EMAIL } from "@/lib/legal";
 
 export const metadata = { title: "Privacy Policy", description: "What GroceryGetter collects, why, who it is shared with, and how to delete it." };
 
@@ -68,7 +68,7 @@ export default function Privacy() {
               </tbody>
             </table>
             <p><b>Your household.</b> People you invite to your household can see and edit its shared list, pantry, plans and loyalty cards.</p>
-            <p><b>Sponsors.</b> Brands that sponsor a product in plans receive only aggregate counts of how often it appeared. They never receive your personal information.</p>
+            <p><b>Sponsors.</b> {SPONSORSHIP_POLICY.privacy}</p>
             <p><b>Legal reasons and business transfers.</b> We may disclose information if the law requires it, to protect people&apos;s safety or our rights, or as part of a merger or sale of the business, in which case this policy continues to apply.</p>
           </>,
         },

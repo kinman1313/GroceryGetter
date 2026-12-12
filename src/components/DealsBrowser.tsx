@@ -8,7 +8,7 @@ import { DealCard, type DealWithVote } from "./DealCard";
 import { CATEGORY_ORDER } from "@/data/catalog";
 import type { Deal } from "@/db/schema";
 
-type Resp = { deals: DealWithVote[]; total: number; stores: { id: string; chainSlug: string; chainName: string; name: string; distanceMiles: number }[]; live: boolean; stats?: { total: number; heavy: number; chains: number; categories: { category: string; n: number }[]; lastFetchedAt: number | null } };
+type Resp = { deals: DealWithVote[]; total: number; stores: { id: string; chainSlug: string; chainName: string; name: string; distanceMiles: number; locationPrecision?: "exact" | "zip_centroid" }[]; live: boolean; stats?: { total: number; heavy: number; chains: number; categories: { category: string; n: number }[]; lastFetchedAt: number | null } };
 const SORTS: [string, string][] = [["score", "Best deals"], ["discount", "Biggest % off"], ["unit_price", "Lowest unit price"], ["price", "Lowest price"], ["newest", "Newest"]];
 
 export function DealsBrowser() {
@@ -37,7 +37,7 @@ export function DealsBrowser() {
   useEffect(() => { const t = setTimeout(() => load(), q ? 250 : 0); return () => clearTimeout(t); }, [load, q]);
   useEffect(() => { const p = new URLSearchParams(); if (q) p.set("q", q); if (category) p.set("category", category); if (store) p.set("store", store); if (sort !== "score") p.set("sort", sort); if (min) p.set("min", min); router.replace(`/app/deals${p.size ? `?${p}` : ""}`, { scroll: false }); }, [q, category, store, sort, min, router]);
 
-  const chains = useMemo(() => { const m = new Map<string, { name: string; dist: number }>(); for (const s of data?.stores ?? []) if (!m.has(s.chainSlug) || m.get(s.chainSlug)!.dist > s.distanceMiles) m.set(s.chainSlug, { name: s.chainName, dist: s.distanceMiles }); return [...m.entries()].sort((a, b) => a[1].dist - b[1].dist); }, [data]);
+  const chains = useMemo(() => { const m = new Map<string, { name: string; dist: number; exact: boolean }>(); for (const s of data?.stores ?? []) { const exact = s.locationPrecision !== "zip_centroid"; const prev = m.get(s.chainSlug); if (!prev || (exact && !prev.exact) || (exact === prev.exact && prev.dist > s.distanceMiles)) m.set(s.chainSlug, { name: s.chainName, dist: s.distanceMiles, exact }); } return [...m.entries()].sort((a, b) => Number(b[1].exact) - Number(a[1].exact) || a[1].dist - b[1].dist); }, [data]);
   const addToList = async (d: Deal) => { await api("/api/list/items", { method: "POST", json: { label: d.rawName, qty: Math.max(1, d.conditions.minQty ?? d.qtyRequired ?? 1), storeName: d.chainName, dealId: d.id } }); };
   const pages = data ? Math.ceil(data.total / limit) : 0;
 
@@ -57,7 +57,7 @@ export function DealsBrowser() {
         {chains.length > 1 && (
           <div className="mt-2 flex flex-wrap gap-1.5">
             <button className={cn("chip", !store && "chip-on")} onClick={() => resetPage(setStore)("")}>All stores</button>
-            {chains.map(([slug, c]) => <button key={slug} className={cn("chip", store === slug && "chip-on")} onClick={() => resetPage(setStore)(store === slug ? "" : slug)}>{c.name} <span className="opacity-60">{c.dist} mi</span></button>)}
+            {chains.map(([slug, c]) => <button key={slug} className={cn("chip", store === slug && "chip-on")} onClick={() => resetPage(setStore)(store === slug ? "" : slug)}>{c.name} <span className="opacity-60">{c.exact ? `${c.dist} mi` : "location not confirmed"}</span></button>)}
           </div>
         )}
         <label className="mt-3 flex items-center gap-2 text-xs text-ink-soft"><input type="checkbox" checked={all} onChange={(e) => resetPage(setAll)(e.target.checked)} className="accent-leaf-600" /><SlidersHorizontal className="h-3.5 w-3.5" />Include unmatched items (no unit-price comparison)</label>

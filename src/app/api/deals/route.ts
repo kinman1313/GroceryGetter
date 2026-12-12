@@ -16,5 +16,5 @@ export const GET = route(async (req) => {
   });
   const votes = await userVotes(v.user.id, deals.map((d) => d.id));
   const stats = sp.get("stats") === "1" ? await dealStats(ctx) : undefined;
-  return json({ deals: deals.map((d) => ({ ...d, myVote: votes[d.id] ?? null })), total, stores: ctx.stores.filter((s) => ctx.chainSlugs.includes(s.chainSlug)).map((s) => ({ id: s.id, chainSlug: s.chainSlug, chainName: s.chainName, name: s.name, distanceMiles: Math.round(s.distanceMiles * 10) / 10 })), live: ctx.live, stats });
+  return json({ deals: deals.map((d) => ({ ...d, myVote: votes[d.id] ?? null })), total, stores: ctx.stores.filter((s) => ctx.chainSlugs.includes(s.chainSlug)).map((s) => ({ id: s.id, chainSlug: s.chainSlug, chainName: s.chainName, name: s.name, distanceMiles: Math.round(s.distanceMiles * 10) / 10, locationPrecision: s.locationPrecision })), live: ctx.live, stats });
 });

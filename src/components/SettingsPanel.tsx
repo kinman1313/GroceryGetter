@@ -1,6 +1,6 @@
 "use client";
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Save, CreditCard, KeyRound, Trash2, Store, MapPin, Dumbbell, Salad, Palette } from "lucide-react";
 import type { Profile } from "@/db/schema";
@@ -16,7 +16,7 @@ import type { LoyaltyCardView } from "@/lib/services/loyalty";
 import { DIET_OPTIONS, ALLERGEN_OPTIONS } from "@/data/recipes";
 import { suggestMacros } from "@/lib/nutrition";
 
-type StoreRow = { id: string; chainSlug: string; name: string; chainName: string; distanceMiles: number; hasCircular: boolean; excluded: boolean; address: string | null };
+type StoreRow = { id: string; chainSlug: string; name: string; chainName: string; distanceMiles: number; locationPrecision?: "exact" | "zip_centroid"; hasCircular: boolean; excluded: boolean; address: string | null };
 type Props = { profile: Profile; user: { email: string; name: string; avatarUrl: string | null; plan: string; planSource: string; isPro: boolean; trialDaysLeft: number | null; trialEndsLabel: string | null }; billing: "stripe" | "sandbox" | "off"; yearly?: boolean; cards: LoyaltyCardView[]; loyaltyChains: { slug: string; name: string; program: string }[]; kroger: "off" | "available" | "connected" };
 
 export function SettingsPanel({ profile, user, billing, yearly = false, cards, loyaltyChains, kroger }: Props) {
@@ -39,10 +39,30 @@ export function SettingsPanel({ profile, user, billing, yearly = false, cards, l
     return r.ingest?.ran ? "Saved. Circulars for your new area are being fetched." : done;
   });
   // Allergies are a safety setting, so a tap saves at once instead of waiting for the Save button.
+  // The chips stay tappable while a save is in flight: a second tap is never dropped. Taps update a ref at once, and saves run
+  // one after another, each sending the newest selection, so the last thing the shopper ticked is always what ends up stored.
+  const allergenSel = useRef(profile.allergens);
+  const allergenQueue = useRef<Promise<void>>(Promise.resolve());
+  const [savingAllergens, setSavingAllergens] = useState(0);
   const toggleAllergen = (id: string) => {
-    const next = p.allergens.includes(id) ? p.allergens.filter((x) => x !== id) : [...p.allergens, id];
-    setP({ ...p, allergens: next });
-    void save("allergens", { allergens: next }, "Allergies saved");
+    const cur = allergenSel.current;
+    const next = cur.includes(id) ? cur.filter((x) => x !== id) : [...cur, id];
+    allergenSel.current = next;
+    setP((c) => ({ ...c, allergens: next }));
+    setSavingAllergens((n) => n + 1);
+    allergenQueue.current = allergenQueue.current.then(async () => {
+      const sending = allergenSel.current;
+      try {
+        const r = await api<{ profile: Profile; allergenFix?: { replaced: string[]; removed: string[] } | null }>("/api/profile", { method: "PUT", json: { allergens: sending } });
+        // Only adopt the server's list if the shopper has not tapped again since this save started.
+        if (allergenSel.current === sending) setP((c) => ({ ...c, allergens: r.profile.allergens }));
+        const fix = r.allergenFix;
+        setMsg({ tone: "success", text: fix ? `Saved. This week's plan was updated for your allergies${fix.replaced.length ? `: replaced ${fix.replaced.join(", ")}` : ""}${fix.removed.length ? `${fix.replaced.length ? ";" : ":"} removed ${fix.removed.join(", ")} (no safe swap was available)` : ""}.` : "Allergies saved" });
+        router.refresh();
+      } catch (e) {
+        setMsg({ tone: "error", text: `${e instanceof ApiError ? e.message : "Something went wrong"} Your allergy selection was not saved; tap again to retry.` });
+      } finally { setSavingAllergens((n) => n - 1); }
+    });
   };
   const toggle = (k: "dietTags", id: string) => setP({ ...p, [k]: p[k].includes(id) ? p[k].filter((x) => x !== id) : [...p[k], id] });
   const macros = p.macroTargets ?? suggestMacros({ goal: "maintain" });
@@ -78,7 +98,7 @@ export function SettingsPanel({ profile, user, billing, yearly = false, cards, l
       <Card as="section">
         <h2 className="flex items-center gap-2 font-bold"><Salad className="h-4 w-4 text-leaf-700" />Diet</h2>
         <div className="mt-3"><label className="label">Eating style</label><div className="flex flex-wrap gap-1.5">{DIET_OPTIONS.map((d) => <button key={d.id} type="button" onClick={() => toggle("dietTags", d.id)} className={cn("chip", p.dietTags.includes(d.id) && "chip-on")}>{d.label}</button>)}</div></div>
-        <div className="mt-3"><label className="label">Allergens</label><div className="flex flex-wrap gap-1.5">{ALLERGEN_OPTIONS.map((d) => <button key={d.id} type="button" disabled={busy === "allergens"} aria-pressed={p.allergens.includes(d.id)} onClick={() => toggleAllergen(d.id)} className={cn("chip", p.allergens.includes(d.id) && "chip-on")}>{d.label}</button>)}</div><p className="mt-1 text-xs text-ink-soft">Saved as soon as you tap. Meals with these are taken off this week&apos;s plan, for everyone in your household.</p></div>
+        <div className="mt-3"><label className="label">Allergens</label><div className="flex flex-wrap gap-1.5">{ALLERGEN_OPTIONS.map((d) => <button key={d.id} type="button" aria-pressed={p.allergens.includes(d.id)} onClick={() => toggleAllergen(d.id)} className={cn("chip", p.allergens.includes(d.id) && "chip-on")}>{d.label}</button>)}</div><p className="mt-1 text-xs text-ink-soft">{savingAllergens > 0 ? "Saving…" : "Saved as soon as you tap."} Meals with these are taken off this week&apos;s plan, for everyone in your household.</p></div>
         <div className="mt-3"><label className="label">Won&apos;t eat (comma separated)</label><input className="input" value={dislikes} onChange={(e) => setDislikes(e.target.value)} /></div>
         <button className="btn-primary mt-4" disabled={busy === "diet"} onClick={() => save("diet", { dietTags: p.dietTags, allergens: p.allergens, dislikes: dislikes.split(",").map((s) => s.trim()).filter(Boolean) })}>{busy === "diet" ? <Spinner /> : <Save className="h-4 w-4" />}Save</button>
       </Card>
@@ -94,7 +114,7 @@ export function SettingsPanel({ profile, user, billing, yearly = false, cards, l
         <h2 className="flex items-center gap-2 font-bold"><Store className="h-4 w-4 text-leaf-700" />Stores near you</h2>
         <p className="mt-1 text-sm text-ink-soft">Turn off stores you never go to; the planner and deals pages will ignore them.</p>
         {!stores ? <div className="py-6 text-center"><Spinner className="mx-auto h-5 w-5" /></div> : stores.length === 0 ? <p className="mt-3 text-sm text-ink-soft">No stores found yet for this ZIP.</p> : (
-          <ul className="mt-3 divide-y divide-line text-sm">{stores.slice(0, 40).map((s) => { const on = !p.excludedStoreIds.includes(s.id); return <li key={s.id} className="flex items-center justify-between gap-3 py-2"><div><div className="font-medium">{s.name}{s.hasCircular && <span className="badge-green ml-2">weekly ad</span>}</div><div className="text-xs text-ink-soft">{s.distanceMiles.toFixed(1)} mi{s.address ? ` · ${s.address}` : ""}</div></div><Toggle checked={on} label={`Include ${s.name}`} onChange={(v) => { const ex = v ? p.excludedStoreIds.filter((x) => x !== s.id) : [...p.excludedStoreIds, s.id]; setP({ ...p, excludedStoreIds: ex }); save("stores", { excludedStoreIds: ex }, v ? `${s.name} included` : `${s.name} excluded`); }} /></li>; })}</ul>
+          <ul className="mt-3 divide-y divide-line text-sm">{stores.slice(0, 40).map((s) => { const on = !p.excludedStoreIds.includes(s.id); return <li key={s.id} className="flex items-center justify-between gap-3 py-2"><div><div className="font-medium">{s.name}{s.hasCircular && <span className="badge-green ml-2">weekly ad</span>}</div><div className="text-xs text-ink-soft">{s.locationPrecision === "zip_centroid" ? "street location not confirmed yet" : `${s.distanceMiles.toFixed(1)} mi`}{s.address ? ` · ${s.address}` : ""}</div></div><Toggle checked={on} label={`Include ${s.name}`} onChange={(v) => { const ex = v ? p.excludedStoreIds.filter((x) => x !== s.id) : [...p.excludedStoreIds, s.id]; setP({ ...p, excludedStoreIds: ex }); save("stores", { excludedStoreIds: ex }, v ? `${s.name} included` : `${s.name} excluded`); }} /></li>; })}</ul>
         )}
       </Card>
 

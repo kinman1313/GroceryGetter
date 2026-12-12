@@ -10,13 +10,13 @@ import { ensureFreshDeals } from "@/lib/ingest/pipeline";
 import { roundMacros } from "@/lib/nutrition";
 import { solvePlan, describePlan, evaluateRecipe, idealPortion, mealCalorieGoals, planMacrosPerPersonDay, recipeAllowed, recipeSafeFor, safeDeals } from "./solver";
 import { buildPriceIndex, bestDealsByChain } from "./pricing";
-import { buildShoppingList, listTotals } from "./list";
+import { buildShoppingList, listTotals, reconcileShoppingList } from "./list";
 import { enrichWithClaude, applyAiSwaps } from "./ai";
 import type { PantryStock, PlanCatalog, PlanDeal, PlanInput, PlanRecipe, PlanResult, PlanStore, PlanSponsorship } from "./types";
 
 export * from "./types";
 export { solvePlan, describePlan, mealTypesFor } from "./solver";
-export { buildShoppingList, aggregateNeeds, listTotals } from "./list";
+export { buildShoppingList, aggregateNeeds, listTotals, reconcileShoppingList } from "./list";
 
 /* ------------------------------ context loading ------------------------------ */
 export async function loadCatalog(): Promise<PlanCatalog> {
@@ -146,6 +146,12 @@ export async function generateMealPlan(opts: GenerateOptions): Promise<{ planId:
     }
   }
   result = { ...result, explanation: narrative.explanation, tips: narrative.tips, aiModel };
+  // The list must cover the menu with the food the recipes name. Say so plainly if it does not, rather than show a clean total.
+  const unreconciled = reconcileShoppingList(result.slots, result.list, catalog, pantry, new Map(deals.map((d) => [d.id, d.rawName])));
+  if (unreconciled.length) {
+    console.error("[plan] list does not reconcile with the menu:", JSON.stringify(unreconciled));
+    result = { ...result, tips: [...result.tips, `We could not fully price ${[...new Set(unreconciled.map((p) => p.label))].slice(0, 4).join(", ")}. Check those items before you shop; the total may be low.`] };
+  }
   // Last line of defence: a plan that breaks an allergy is never saved, whatever path built it.
   const unsafe = result.slots.filter((s) => !recipeSafeFor(s.recipe, c.allergens, catalog));
   if (unsafe.length) throw new Error(`Refusing to save a plan with allergen conflicts: ${unsafe.map((s) => s.recipe.id).join(", ")}`);
@@ -160,7 +166,7 @@ async function persistPlan(opts: GenerateOptions, result: PlanResult): Promise<{
   const now = Date.now();
   const summary: PlanSummary = {
     totalCents: result.totalCents, retailCents: result.retailCents, savingsCents: result.savingsCents, savingsPct: result.savingsPct, dealCoveragePct: result.dealCoveragePct, staplesCents: result.staplesCents, weeklyCents: result.weeklyCents,
-    macrosPerPersonPerDay: result.macrosPerPersonPerDay, storeIds: result.stores.map((s) => s.id), storeNames: result.stores.map((s) => s.name), travelMiles: result.travelMiles,
+    macrosPerPersonPerDay: result.macrosPerPersonPerDay, storeIds: result.stores.map((s) => s.id), storeNames: result.stores.map((s) => s.name), travelMiles: result.travelMiles, unlocatedStoreNames: result.unlocatedStoreNames,
     explanation: result.explanation, tips: result.tips, aiModel: result.aiModel,
   };
   await db.transaction(async (tx) => {

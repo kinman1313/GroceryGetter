@@ -1,3 +1,4 @@
+import { after } from "next/server";
 import { route, body, json } from "@/lib/api";
 import { requireViewer } from "@/lib/auth";
 import { ProfileInput, updateProfile } from "@/lib/services/profile";
@@ -15,8 +16,15 @@ export const PUT = route(async (req) => {
   const { profile, zipChanged } = await updateProfile(v.user.id, patch);
   let ingest: { fresh: boolean; ran: boolean } | null = null;
   if ((zipChanged || patch.onboarded) && profile.zip) {
-    const r = await ensureFreshDeals(profile.zip, profile.radiusMiles, { force: zipChanged, trigger: "lazy" });
-    ingest = { fresh: r.fresh, ran: r.ran };
+    if (zipChanged && profile.onboarded && !patch.onboarded) {
+      // Changing ZIP in Settings (after setup) returns at once; the new area's ads load behind the page (pages that need them wait for them themselves).
+      const zip = profile.zip, radius = profile.radiusMiles;
+      after(() => ensureFreshDeals(zip, radius, { force: true, trigger: "lazy", wait: true }).catch((e) => console.error("[profile] background ZIP refresh failed:", e)));
+      ingest = { fresh: false, ran: true };
+    } else {
+      const r = await ensureFreshDeals(profile.zip, profile.radiusMiles, { force: zipChanged, trigger: "lazy" });
+      ingest = { fresh: r.fresh, ran: r.ran };
+    }
   }
   // A new allergy takes effect on this week's plan right away: unsafe meals are swapped out now.
   let allergenFix: { replaced: string[]; removed: string[] } | null = null;
