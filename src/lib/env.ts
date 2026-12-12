@@ -27,7 +27,20 @@ export const env = {
   get adminEmails() {
     return (process.env.ADMIN_EMAILS || "").split(",").map((s) => s.trim().toLowerCase()).filter(Boolean);
   },
+  /**
+   * Whether sample (demo) circulars may be created or shown. Never on the live site or against the
+   * production database (a remote Turso URL), so real shoppers only ever see real ads. Local
+   * development, tests and the offline e2e smoke run keep them. Off on Vercel production with no override;
+   * elsewhere ALLOW_DEMO_DEALS=1 or 0 overrides the database check.
+   */
+  get demoDealsAllowed(): boolean {
+    if (process.env.VERCEL_ENV === "production") return false;
+    const o = (process.env.ALLOW_DEMO_DEALS || "").toLowerCase();
+    if (o) return ["1", "true", "yes", "on"].includes(o);
+    return !/^(libsql|https?|wss?):\/\//i.test(resolveDbConfig().url);
+  },
   get dealSourceMode(): "live" | "demo" | "both" {
+    if (!this.demoDealsAllowed) return "live";
     const m = (process.env.DEAL_SOURCE_MODE || "both").toLowerCase();
     return m === "live" || m === "demo" ? m : "both";
   },

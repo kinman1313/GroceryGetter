@@ -66,7 +66,7 @@ export async function enrichWithClaude(input: PlanInput, result: PlanResult, opt
 }
 
 /** Apply validated swaps/notes to slots. Returns the new slots (caller re-assembles costs). */
-export function applyAiSwaps(result: PlanResult, ai: AiOutput, recipesById: Map<string, PlanInput["recipes"][number]>): { slots: PlannedSlot[]; applied: number } {
+export function applyAiSwaps(result: PlanResult, ai: AiOutput, recipesById: Map<string, PlanInput["recipes"][number]>, isAllowed: (r: PlanInput["recipes"][number], dayIndex: number) => boolean = () => true): { slots: PlannedSlot[]; applied: number } {
   const slots = result.slots.map((s) => ({ ...s }));
   let applied = 0;
   for (const swap of ai.swaps) {
@@ -76,6 +76,9 @@ export function applyAiSwaps(result: PlanResult, ai: AiOutput, recipesById: Map<
     if (!(result.candidatesBySlot[key] ?? []).includes(swap.recipeId)) continue;
     const r = recipesById.get(swap.recipeId);
     if (!r) continue;
+    // The candidate lists only hold recipes that passed the filters, but a swap is re-checked anyway:
+    // diet, allergens and time are rules, and the model's output is never trusted to keep them.
+    if (!isAllowed(r, swap.dayIndex)) continue;
     // Swaps exist to add variety: never bring in a recipe that is already elsewhere on the plan.
     if (slots.some((s, j) => j !== idx && s.recipe.id === r.id)) continue;
     slots[idx] = { ...slots[idx], recipe: r, why: swap.reason.slice(0, 160) };

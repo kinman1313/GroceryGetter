@@ -1,4 +1,5 @@
-import { and, desc, eq, gte, inArray, sql } from "drizzle-orm";
+import { and, desc, eq, gte, inArray, ne, sql } from "drizzle-orm";
+import { env } from "@/lib/env";
 import { getDb, schema } from "@/db";
 import type { Deal, Store } from "@/db/schema";
 import { CATEGORY_ORDER } from "@/data/catalog";
@@ -8,6 +9,9 @@ import { storesNear } from "@/lib/ingest/stores";
 import { ensureFreshDeals } from "@/lib/ingest/pipeline";
 import { setProfileLocation } from "./profile";
 import { track } from "./events";
+
+/** On the live site, sample (demo) ads are filtered out of every deal query. */
+const liveOnly = () => (env.demoDealsAllowed ? [] : [ne(schema.deals.source, "demo")]);
 
 export type DealFilters = { category?: string | null; chainSlug?: string | null; q?: string | null; minDiscount?: number | null; sort?: "score" | "discount" | "unit_price" | "price" | "newest"; onlyMatched?: boolean; limit?: number; offset?: number };
 
@@ -24,7 +28,7 @@ export async function nearbyContext(opts: { userId?: string; zip: string; radius
   let stores = (await storesNear(center, opts.radiusMiles)).filter((s) => !(opts.excludedStoreIds ?? []).includes(s.id));
   const db = await getDb();
   const liveChains = await db.selectDistinct({ chainSlug: schema.deals.chainSlug, source: schema.deals.source }).from(schema.deals)
-    .where(and(eq(schema.deals.zip, opts.zip), gte(schema.deals.validTo, Date.now() - 86400000), eq(schema.deals.status, "active")));
+    .where(and(eq(schema.deals.zip, opts.zip), gte(schema.deals.validTo, Date.now() - 86400000), eq(schema.deals.status, "active"), ...liveOnly()));
   const live = liveChains.some((c) => c.source !== "demo");
   if (live) stores = stores.filter((s) => s.source !== "demo");
   const withDeals = new Set(liveChains.filter((c) => !live || c.source !== "demo").map((c) => c.chainSlug));
@@ -36,7 +40,7 @@ export async function nearbyContext(opts: { userId?: string; zip: string; radius
 export async function queryDeals(ctx: NearbyContext, f: DealFilters = {}): Promise<{ deals: Deal[]; total: number }> {
   const db = await getDb();
   if (!ctx.chainSlugs.length) return { deals: [], total: 0 };
-  const where = [eq(schema.deals.zip, ctx.zip), gte(schema.deals.validTo, Date.now() - 86400000), inArray(schema.deals.chainSlug, ctx.chainSlugs), eq(schema.deals.isFood, true), sql`${schema.deals.status} != 'dead'`];
+  const where = [eq(schema.deals.zip, ctx.zip), gte(schema.deals.validTo, Date.now() - 86400000), inArray(schema.deals.chainSlug, ctx.chainSlugs), eq(schema.deals.isFood, true), sql`${schema.deals.status} != 'dead'`, ...liveOnly()];
   if (f.category) where.push(eq(schema.deals.category, f.category));
   if (f.chainSlug) where.push(eq(schema.deals.chainSlug, f.chainSlug));
   if (f.onlyMatched !== false) where.push(sql`${schema.deals.canonicalId} is not null and ${schema.deals.matchConfidence} >= 0.5`);
@@ -68,10 +72,10 @@ export async function topDealsByProduct(ctx: NearbyContext, limit = 24) {
 export async function dealStats(ctx: NearbyContext) {
   const db = await getDb();
   if (!ctx.chainSlugs.length) return { total: 0, heavy: 0, chains: 0, categories: [] as { category: string; n: number }[], lastFetchedAt: null as number | null };
-  const where = and(eq(schema.deals.zip, ctx.zip), gte(schema.deals.validTo, Date.now() - 86400000), inArray(schema.deals.chainSlug, ctx.chainSlugs), eq(schema.deals.isFood, true), sql`${schema.deals.status} != 'dead'`, sql`${schema.deals.canonicalId} is not null and ${schema.deals.matchConfidence} >= 0.5`);
+  const where = and(eq(schema.deals.zip, ctx.zip), gte(schema.deals.validTo, Date.now() - 86400000), inArray(schema.deals.chainSlug, ctx.chainSlugs), eq(schema.deals.isFood, true), sql`${schema.deals.status} != 'dead'`, sql`${schema.deals.canonicalId} is not null and ${schema.deals.matchConfidence} >= 0.5`, ...liveOnly());
   const [agg] = await db.select({ total: sql<number>`count(*)`, heavy: sql<number>`sum(case when ${schema.deals.discountPct} >= 0.2 then 1 else 0 end)`, chains: sql<number>`count(distinct ${schema.deals.chainSlug})` }).from(schema.deals).where(where);
   const cats = await db.select({ category: schema.deals.category, n: sql<number>`count(*)` }).from(schema.deals).where(where).groupBy(schema.deals.category);
-  const [last] = await db.select({ fetchedAt: schema.circulars.fetchedAt }).from(schema.circulars).where(eq(schema.circulars.zip, ctx.zip)).orderBy(desc(schema.circulars.fetchedAt)).limit(1);
+  const [last] = await db.select({ fetchedAt: schema.circulars.fetchedAt }).from(schema.circulars).where(and(eq(schema.circulars.zip, ctx.zip), ...(env.demoDealsAllowed ? [] : [ne(schema.circulars.source, "demo")]))).orderBy(desc(schema.circulars.fetchedAt)).limit(1);
   const categories = cats.map((c) => ({ category: c.category, n: Number(c.n) })).sort((a, b) => CATEGORY_ORDER.indexOf(a.category) - CATEGORY_ORDER.indexOf(b.category));
   return { total: Number(agg?.total ?? 0), heavy: Number(agg?.heavy ?? 0), chains: Number(agg?.chains ?? 0), categories, lastFetchedAt: last?.fetchedAt ?? null };
 }
@@ -79,7 +83,7 @@ export async function dealStats(ctx: NearbyContext) {
 /** Community verification: one vote per user per deal; enough "dead"/"sold out" votes flips status. */
 export async function voteDeal(userId: string, dealId: string, vote: "dead" | "sold_out" | "verified") {
   const db = await getDb();
-  const [deal] = await db.select().from(schema.deals).where(eq(schema.deals.id, dealId));
+  const [deal] = await db.select().from(schema.deals).where(and(eq(schema.deals.id, dealId), ...liveOnly()));
   if (!deal) throw new Error("Deal not found");
   const [existing] = await db.select().from(schema.dealVotes).where(and(eq(schema.dealVotes.dealId, dealId), eq(schema.dealVotes.userId, userId)));
   await db.transaction(async (tx) => {

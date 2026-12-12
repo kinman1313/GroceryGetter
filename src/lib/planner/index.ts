@@ -1,4 +1,5 @@
-import { and, eq, gte, inArray } from "drizzle-orm";
+import { and, eq, gte, inArray, ne } from "drizzle-orm";
+import { env } from "@/lib/env";
 import { getDb, schema } from "@/db";
 import { recordImpressions } from "@/lib/services/sponsorships";
 import type { PlanConstraints, PlanSummary } from "@/db/schema";
@@ -7,7 +8,7 @@ import { storesNear } from "@/lib/ingest/stores";
 import { geocodeZip } from "@/lib/ingest/geocode";
 import { ensureFreshDeals } from "@/lib/ingest/pipeline";
 import { roundMacros } from "@/lib/nutrition";
-import { solvePlan, describePlan, evaluateRecipe, idealPortion, mealCalorieGoals, planMacrosPerPersonDay } from "./solver";
+import { solvePlan, describePlan, evaluateRecipe, idealPortion, mealCalorieGoals, planMacrosPerPersonDay, recipeAllowed, recipeSafeFor, safeDeals } from "./solver";
 import { buildPriceIndex, bestDealsByChain } from "./pricing";
 import { buildShoppingList, listTotals } from "./list";
 import { enrichWithClaude, applyAiSwaps } from "./ai";
@@ -42,6 +43,8 @@ export async function loadActiveDeals(zip: string, chainSlugs?: string[]): Promi
   const now = Date.now();
   const where = [eq(schema.deals.zip, zip), gte(schema.deals.validTo, now - 86400000), eq(schema.deals.isFood, true)];
   if (chainSlugs?.length) where.push(inArray(schema.deals.chainSlug, chainSlugs));
+  // Sample ads never reach a live plan, even if old rows are still in the database.
+  if (!env.demoDealsAllowed) where.push(ne(schema.deals.source, "demo"));
   const rows = await db.select().from(schema.deals).where(and(...where));
   return rows.filter((d) => d.canonicalId && d.pricePerUnitMicros != null && d.status !== "dead").map((d) => ({
     id: d.id, source: d.source, chainSlug: d.chainSlug, chainName: d.chainName, canonicalId: d.canonicalId!, rawName: d.rawName, dealType: d.dealType, priceCents: d.priceCents,
@@ -100,6 +103,8 @@ export async function generateMealPlan(opts: GenerateOptions): Promise<{ planId:
   const liveStores = liveChains.size ? stores.filter((s) => liveChains.has(s.chainSlug) || s.source !== "demo") : stores;
   if (liveChains.size) deals = deals.filter((d) => d.source !== "demo");
   const planStores = liveChains.size ? liveStores.filter((s) => s.source !== "demo") : stores;
+  // Ad items that name one of the household's allergens are never priced into the plan or the list.
+  deals = safeDeals(deals, c.allergens);
   const pantry = await loadPantry(opts.householdId, catalog);
   const input: PlanInput = { constraints: c, catalog, recipes, deals, stores: planStores, pantry, sponsorships, excludeRecipeIds: opts.excludeRecipeIds, pinned: opts.pinned, recentRecipeIds: opts.recentRecipeIds, seed: opts.seed ?? Date.now() % 100000 };
 
@@ -110,7 +115,7 @@ export async function generateMealPlan(opts: GenerateOptions): Promise<{ planId:
     const ai = await enrichWithClaude(input, result);
     if (ai) {
       const recipesById = new Map(recipes.map((r) => [r.id, r]));
-      const { slots, applied } = applyAiSwaps(result, ai.output, recipesById);
+      const { slots, applied } = applyAiSwaps(result, ai.output, recipesById, (r, dayIndex) => recipeAllowed(r, c, catalog, new Set(opts.excludeRecipeIds ?? []), dayIndex));
       if (applied > 0) {
         // Re-cost the swapped plan with the same stores; only keep it if still within budget + 3 %.
         const byChain = bestDealsByChain(deals, sponsorships);
@@ -141,6 +146,9 @@ export async function generateMealPlan(opts: GenerateOptions): Promise<{ planId:
     }
   }
   result = { ...result, explanation: narrative.explanation, tips: narrative.tips, aiModel };
+  // Last line of defence: a plan that breaks an allergy is never saved, whatever path built it.
+  const unsafe = result.slots.filter((s) => !recipeSafeFor(s.recipe, c.allergens, catalog));
+  if (unsafe.length) throw new Error(`Refusing to save a plan with allergen conflicts: ${unsafe.map((s) => s.recipe.id).join(", ")}`);
   const ids = await persistPlan(opts, result);
   return { ...ids, result };
 }

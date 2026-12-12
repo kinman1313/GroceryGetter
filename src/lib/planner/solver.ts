@@ -1,4 +1,5 @@
 import type { MacroTargets } from "@/db/schema";
+import { ALLERGEN_FREE_TAG, dealUnsafeFor, isAllergenId, recipeAllergens } from "@/data/allergens";
 import { DEFAULT_MACROS, addMacros, macrosFromNutrition, roundMacros, scaleMacros, EMPTY_MACROS } from "@/lib/nutrition";
 import { HEAVY_DISCOUNT } from "@/lib/normalize";
 import { bestDealsByChain, buildPriceIndex, rankChains, regularUnitPrice, storeSubsets } from "./pricing";
@@ -158,7 +159,27 @@ export function varietyPenaltyCents(slots: PlannedSlot[], catalog: PlanCatalog, 
 
 /* -------------------------------- recipe filters ---------------------------- */
 const DIET_REQUIRES: Record<string, string> = { vegetarian: "vegetarian", vegan: "vegan", pescatarian: "pescatarian", gluten_free: "gluten_free", dairy_free: "dairy_free", high_protein: "high_protein", low_carb: "low_carb", kid_friendly: "kid_friendly" };
-const ALLERGEN_REQUIRES: Record<string, string> = { dairy: "dairy_free", egg: "egg_free", nuts: "nut_free", soy: "soy_free", fish: "fish_free", gluten: "gluten_free" };
+
+/**
+ * True when a recipe is safe for every allergen. Two independent checks, both must pass: the recipe's
+ * stored allergen-free tag (decided when the library was seeded) and a live look at every ingredient,
+ * optional ones included, plus hidden sources named in notes. A stale or mistagged database row can
+ * never put an allergen on the plan.
+ */
+/** Drops ad items whose name names one of the household's allergens. */
+export function safeDeals<T extends { rawName: string }>(deals: T[], allergens: readonly string[]): T[] {
+  return allergens.length ? deals.filter((d) => !dealUnsafeFor(d.rawName, allergens)) : deals;
+}
+
+export function recipeSafeFor(r: Pick<PlanRecipe, "name" | "description" | "dietTags" | "ingredients">, allergens: readonly string[], catalog: PlanCatalog): boolean {
+  const ids = allergens.filter(isAllergenId);
+  if (!ids.length) return true;
+  if (ids.some((a) => !r.dietTags.includes(ALLERGEN_FREE_TAG[a]))) return false;
+  const contains = recipeAllergens({ name: r.name, description: r.description, ingredients: r.ingredients.map((i) => ({ id: i.canonicalId, optional: i.optional, note: i.note })) }, catalog);
+  // An ingredient missing from the catalog can't be checked, so it is not safe.
+  if (r.ingredients.some((i) => !catalog[i.canonicalId])) return false;
+  return !ids.some((a) => contains.has(a));
+}
 
 /** Weeks start on Sunday, so day 0 and day 6 are the weekend. */
 export const isWeekendDay = (dayIndex: number) => dayIndex === 0 || dayIndex === 6;
@@ -191,10 +212,7 @@ export function recipeAllowed(r: PlanRecipe, c: PlanInput["constraints"], catalo
     const need = DIET_REQUIRES[d];
     if (need && need !== "high_protein" && need !== "low_carb" && !r.dietTags.includes(need)) return false;
   }
-  for (const a of c.allergens) {
-    const need = ALLERGEN_REQUIRES[a];
-    if (need && !r.dietTags.includes(need)) return false;
-  }
+  if (!recipeSafeFor(r, c.allergens, catalog)) return false;
   if (c.dislikes.length) {
     const words = c.dislikes.map((d) => d.toLowerCase().trim()).filter(Boolean);
     for (const ing of r.ingredients) {
@@ -283,8 +301,10 @@ function mulberry32(seed: number) {
 }
 
 /* ----------------------------------- solve ---------------------------------- */
-export function solvePlan(input: PlanInput): PlanResult {
-  const c = input.constraints;
+export function solvePlan(rawInput: PlanInput): PlanResult {
+  const c = rawInput.constraints;
+  // Ad items that name an allergen (fish sauce, Caesar dressing) are never bought for this household.
+  const input: PlanInput = { ...rawInput, deals: safeDeals(rawInput.deals, c.allergens) };
   const meals = mealTypesFor(c.mealsPerDay);
   const exclude = new Set(input.excludeRecipeIds ?? []);
   const allowed = input.recipes.filter((r) => recipeAllowed(r, c, input.catalog, exclude));

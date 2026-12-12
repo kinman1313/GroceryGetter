@@ -1,11 +1,11 @@
 import { z } from "zod";
 import { route, body, json } from "@/lib/api";
 import { requirePro, requireViewer } from "@/lib/auth";
-import { activePlan, createPlanForViewer } from "@/lib/services/plan";
+import { createPlanForViewer, safeActivePlan } from "@/lib/services/plan";
 
 export const GET = route(async () => {
   const v = await requireViewer();
-  return json({ plan: await activePlan(v.household.id), isPro: v.isPro });
+  return json({ plan: await safeActivePlan(v.household.id, v.user.id), isPro: v.isPro });
 });
 
 const Input = z.object({

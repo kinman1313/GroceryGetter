@@ -1,4 +1,5 @@
 import { storeRegularCents } from "@/lib/normalize";
+import { env } from "@/lib/env";
 import { and, asc, desc, eq, inArray, sql } from "drizzle-orm";
 import { getDb, schema } from "@/db";
 import type { ShoppingList, ShoppingListItem } from "@/db/schema";
@@ -66,7 +67,9 @@ export async function addListItem(householdId: string, userId: string, input: { 
   let dealId: string | null = null;
   let unitLabel = c ? `${c.typicalPackageQty} ${c.baseUnit}` : "ea";
   if (input.dealId) {
-    const [deal] = await db.select().from(schema.deals).where(eq(schema.deals.id, input.dealId));
+    const [found] = await db.select().from(schema.deals).where(eq(schema.deals.id, input.dealId));
+    // A sample (demo) ad is never put on a live shopping list.
+    const deal = found && (found.source !== "demo" || env.demoDealsAllowed) ? found : undefined;
     if (deal) {
       dealId = deal.id;
       storeName = storeName ?? deal.chainName;

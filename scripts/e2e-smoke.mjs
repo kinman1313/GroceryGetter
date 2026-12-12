@@ -200,6 +200,28 @@ async function main() {
     await step("cart handoff links", async () => { for (const p of ["instacart", "walmart"]) { const r = await api(`/api/cart/${p}`, { method: "POST", data: { listId } }); if (r.status !== 200 || !r.body.url) throw new Error(`${p}: ${JSON.stringify(r)}`); } });
     await step("household invite + rename", async () => { await page.goto(`${base}/app/household`); await page.getByText("Invite someone").waitFor(); const r = await api("/api/household/rename", { method: "POST", data: { name: "Smoke House" } }); if (r.status !== 200) throw new Error(JSON.stringify(r)); });
     await step("settings saves", async () => { const r = await api("/api/profile", { method: "PUT", data: { weeklyBudgetCents: 9000 } }); if (r.body.profile.weeklyBudgetCents !== 9000) throw new Error("profile not saved"); await page.goto(`${base}/app/settings`); await page.getByText("Stores near you").waitFor(); });
+    await step("fish allergy: one tap in settings saves it and clears fish from this week's plan", async () => {
+      // Put a fish dinner on the plan first, so there is something for the allergy to remove.
+      const before = await api("/api/plan");
+      const slot = before.body.plan.slots.find((s) => s.mealType === "dinner");
+      for (const recipeId of ["baked_cod_potatoes", "fish_and_chips", "shrimp_tacos", "salmon_rice_bowls", "fish_tacos_baked"]) {
+        const r = await api(`/api/plan/slots/${slot.id}`, { method: "POST", data: { recipeId } });
+        if (r.body.plan.slots.some((s) => !s.recipe.dietTags.includes("fish_free"))) break;
+      }
+      if (!(await api("/api/plan")).body.plan.slots.some((s) => !s.recipe.dietTags.includes("fish_free"))) throw new Error("could not put a fish dinner on the plan to start from");
+      await page.goto(`${base}/app/settings`);
+      const chip = page.getByRole("button", { name: "Fish / shellfish" });
+      if ((await chip.getAttribute("aria-pressed")) === "true") throw new Error("fish already ticked");
+      await chip.click();
+      await page.getByText(/Allergies saved|updated for your allergies/).waitFor({ timeout: 30000 });
+      const prof = await api("/api/profile");
+      if (!prof.body.profile.allergens.includes("fish")) throw new Error("allergy not saved without pressing Save");
+      const after = await api("/api/plan");
+      const fishy = after.body.plan.slots.filter((s) => !s.recipe.dietTags.includes("fish_free")).map((s) => s.recipe.name);
+      if (fishy.length) throw new Error(`fish still on the plan: ${fishy.join(", ")}`);
+      await chip.click();
+      await page.getByText("Allergies saved").waitFor({ timeout: 30000 });
+    });
     await step("themes: pick in settings, persists, header toggle cycles", async () => {
       const theme = () => page.evaluate(() => document.documentElement.dataset.theme);
       await page.goto(`${base}/app/settings`);

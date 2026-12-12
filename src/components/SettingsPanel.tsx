@@ -30,8 +30,21 @@ export function SettingsPanel({ profile, user, billing, yearly = false, cards, l
   useEffect(() => { api<{ stores: StoreRow[] }>("/api/stores").then((r) => setStores(r.stores)).catch(() => setStores([])); }, [p.zip, p.radiusMiles]);
 
   const run = async (key: string, fn: () => Promise<string | void>) => { setBusy(key); setMsg(null); try { const t = await fn(); setMsg({ tone: "success", text: t || "Saved" }); router.refresh(); } catch (e) { setMsg({ tone: "error", text: e instanceof ApiError ? e.message : "Something went wrong" }); } finally { setBusy(null); } };
-  const save = (key: string, patch: Record<string, unknown>, done?: string) => run(key, async () => { const r = await api<{ profile: Profile; ingest: { ran: boolean } | null }>("/api/profile", { method: "PUT", json: patch }); setP(r.profile); return r.ingest?.ran ? "Saved. Circulars for your new area are being fetched." : done; });
-  const toggle = (k: "dietTags" | "allergens", id: string) => setP({ ...p, [k]: p[k].includes(id) ? p[k].filter((x) => x !== id) : [...p[k], id] });
+  const save = (key: string, patch: Record<string, unknown>, done?: string) => run(key, async () => {
+    const r = await api<{ profile: Profile; ingest: { ran: boolean } | null; allergenFix?: { replaced: string[]; removed: string[] } | null }>("/api/profile", { method: "PUT", json: patch });
+    // An allergy tap only touches allergies, so unsaved edits elsewhere on the page are kept.
+    setP((cur) => (key === "allergens" ? { ...cur, allergens: r.profile.allergens } : r.profile));
+    const fix = r.allergenFix;
+    if (fix) return `Saved. This week's plan was updated for your allergies${fix.replaced.length ? `: replaced ${fix.replaced.join(", ")}` : ""}${fix.removed.length ? `${fix.replaced.length ? ";" : ":"} removed ${fix.removed.join(", ")} (no safe swap was available)` : ""}.`;
+    return r.ingest?.ran ? "Saved. Circulars for your new area are being fetched." : done;
+  });
+  // Allergies are a safety setting, so a tap saves at once instead of waiting for the Save button.
+  const toggleAllergen = (id: string) => {
+    const next = p.allergens.includes(id) ? p.allergens.filter((x) => x !== id) : [...p.allergens, id];
+    setP({ ...p, allergens: next });
+    void save("allergens", { allergens: next }, "Allergies saved");
+  };
+  const toggle = (k: "dietTags", id: string) => setP({ ...p, [k]: p[k].includes(id) ? p[k].filter((x) => x !== id) : [...p[k], id] });
   const macros = p.macroTargets ?? suggestMacros({ goal: "maintain" });
 
   return (
@@ -65,7 +78,7 @@ export function SettingsPanel({ profile, user, billing, yearly = false, cards, l
       <Card as="section">
         <h2 className="flex items-center gap-2 font-bold"><Salad className="h-4 w-4 text-leaf-700" />Diet</h2>
         <div className="mt-3"><label className="label">Eating style</label><div className="flex flex-wrap gap-1.5">{DIET_OPTIONS.map((d) => <button key={d.id} type="button" onClick={() => toggle("dietTags", d.id)} className={cn("chip", p.dietTags.includes(d.id) && "chip-on")}>{d.label}</button>)}</div></div>
-        <div className="mt-3"><label className="label">Allergens</label><div className="flex flex-wrap gap-1.5">{ALLERGEN_OPTIONS.map((d) => <button key={d.id} type="button" onClick={() => toggle("allergens", d.id)} className={cn("chip", p.allergens.includes(d.id) && "chip-on")}>{d.label}</button>)}</div></div>
+        <div className="mt-3"><label className="label">Allergens</label><div className="flex flex-wrap gap-1.5">{ALLERGEN_OPTIONS.map((d) => <button key={d.id} type="button" disabled={busy === "allergens"} aria-pressed={p.allergens.includes(d.id)} onClick={() => toggleAllergen(d.id)} className={cn("chip", p.allergens.includes(d.id) && "chip-on")}>{d.label}</button>)}</div><p className="mt-1 text-xs text-ink-soft">Saved as soon as you tap. Meals with these are taken off this week&apos;s plan, for everyone in your household.</p></div>
         <div className="mt-3"><label className="label">Won&apos;t eat (comma separated)</label><input className="input" value={dislikes} onChange={(e) => setDislikes(e.target.value)} /></div>
         <button className="btn-primary mt-4" disabled={busy === "diet"} onClick={() => save("diet", { dietTags: p.dietTags, allergens: p.allergens, dislikes: dislikes.split(",").map((s) => s.trim()).filter(Boolean) })}>{busy === "diet" ? <Spinner /> : <Save className="h-4 w-4" />}Save</button>
       </Card>
