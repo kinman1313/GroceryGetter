@@ -57,12 +57,33 @@ export const env = {
     get replyTo() { return process.env.EMAIL_REPLY_TO || "hello@yourgrocerygetter.com"; },
     get enabled() { return Boolean(process.env.RESEND_API_KEY) && !bool(process.env.DISABLE_EMAIL); },
   },
+  /**
+   * Instacart Developer Platform. Every key (dev and production) starts with "keys.", so the server can't be
+   * guessed from the key: INSTACART_ENV picks it, defaulting to production only on a Vercel production deploy.
+   * Affiliate attribution is NOT configured here: once the production key is approved and the Impact account is
+   * linked, Instacart appends the tracking parameters to products_link_url itself. Adding our own breaks it.
+   */
   instacart: {
     get apiKey() { return process.env.INSTACART_API_KEY || ""; },
-    get affiliateId() { return process.env.INSTACART_AFFILIATE_ID || ""; },
+    get environment(): "production" | "development" {
+      const v = (process.env.INSTACART_ENV || "").toLowerCase();
+      if (v === "production" || v === "prod") return "production";
+      if (v === "development" || v === "dev") return "development";
+      return process.env.VERCEL_ENV === "production" ? "production" : "development";
+    },
+    get host() { return this.environment === "production" ? "https://connect.instacart.com" : "https://connect.dev.instacart.tools"; },
+    /** Set to 1 once Impact shows Instacart conversions; until then the admin console counts $0 commission. */
+    get affiliateActive() { return bool(process.env.INSTACART_AFFILIATE_ACTIVE); },
   },
+  /**
+   * Walmart affiliate program on Impact. WALMART_AFFILIATE_ID is the Impact publisher (media partner) ID.
+   * WALMART_TRACKING_URL, if set, is a text-link URL copied from Impact (https://goto.walmart.com/c/<pub>/<ad>/9383)
+   * and wins over the ID, so a different ad ID from the Impact dashboard needs no code change.
+   */
   walmart: {
-    get affiliateId() { return process.env.WALMART_AFFILIATE_ID || ""; },
+    get affiliateId() { return (process.env.WALMART_AFFILIATE_ID || "").trim(); },
+    get trackingUrl() { return (process.env.WALMART_TRACKING_URL || "").trim(); },
+    get enabled() { return Boolean(this.affiliateId || this.trackingUrl); },
   },
   /**
    * Free "sandbox" upgrades (no payment) are for local development and preview deployments.
