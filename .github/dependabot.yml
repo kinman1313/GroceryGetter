@@ -1,0 +1,27 @@
+# Dependabot version updates: one grouped PR per week for npm packages and
+# for GitHub Actions, so updates arrive in a few reviewable batches instead
+# of dozens of separate PRs. Security fixes still arrive as soon as they are
+# published (that part is switched on under Settings > Advanced Security).
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+    open-pull-requests-limit: 5
+    groups:
+      # Patch and minor bumps land together; major bumps stay separate
+      # because they are the ones that can break the build.
+      npm-minor-and-patch:
+        update-types: [minor, patch]
+    labels: [dependencies]
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly
+    groups:
+      actions:
+        patterns: ["*"]
+    labels: [dependencies]
