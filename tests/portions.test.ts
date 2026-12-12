@@ -63,9 +63,18 @@ describe("portions in plans", () => {
     }
   });
   it("lands closer to target than one plate per person would", () => {
-    const res = solve();
-    const onePlate = planMacrosPerPersonDay(res.slots.map((s) => ({ ...s, servings: 2 })), base);
-    expect(res.macrosPerPersonPerDay.calories).toBeGreaterThan(onePlate.calories + 150);
+    // One seed's margin is noise (the recipe library changes it); the property is: on every seed the
+    // enlarged plan is closer to the goal than one plate, and on average by a clear margin.
+    const goal = base.macroTargets!.calories;
+    const gains: number[] = [];
+    for (const seed of [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]) {
+      const res = solve({}, seed);
+      const onePlate = planMacrosPerPersonDay(res.slots.map((s) => ({ ...s, servings: 2 })), base);
+      expect(Math.abs(goal - res.macrosPerPersonPerDay.calories)).toBeLessThan(Math.abs(goal - onePlate.calories));
+      gains.push(res.macrosPerPersonPerDay.calories - onePlate.calories);
+    }
+    expect(gains.reduce((a, b) => a + b, 0) / gains.length).toBeGreaterThan(150);
+    expect(Math.min(...gains)).toBeGreaterThan(100);
   });
   it("never lets bigger plates push a week over budget", () => {
     for (const budgetCents of [8000, 9000, 10000]) {
