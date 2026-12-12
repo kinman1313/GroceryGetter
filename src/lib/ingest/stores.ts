@@ -14,6 +14,24 @@ type NominatimPlace = {
 
 const SKIP_PLACE = /gas|fuel|liquor|wine|spirits|vape|smoke|pharmacy only|pet|auto|hardware|convenience/i;
 
+const NOMINATIM_GAP_MS = 1100; // Nominatim usage policy: at most 1 request per second
+let nominatimQueue: Promise<void> = Promise.resolve();
+let nominatimLast = 0;
+
+/**
+ * Waits for this process's next Nominatim slot. Shared by every ingestion running here (the cron
+ * refreshes several ZIPs at once, and background refreshes can overlap), so together they stay at 1 req/s.
+ */
+export function nominatimSlot(): Promise<void> {
+  const slot = nominatimQueue.then(async () => {
+    const wait = nominatimLast + NOMINATIM_GAP_MS - Date.now();
+    if (wait > 0) await new Promise((r) => setTimeout(r, wait));
+    nominatimLast = Date.now();
+  });
+  nominatimQueue = slot;
+  return slot;
+}
+
 /** Discover physical grocery stores near a point via OpenStreetMap (Nominatim, bounded search). */
 export async function discoverOsmStores(center: GeoPoint, radiusMiles: number, log: (m: string) => void = () => {}): Promise<Store[]> {
   const box = boundingBox(center.lat, center.lng, radiusMiles);
@@ -22,9 +40,9 @@ export async function discoverOsmStores(center: GeoPoint, radiusMiles: number, l
   for (const q of ["supermarket", "grocery store"]) {
     try {
       const url = `https://nominatim.openstreetmap.org/search?q=${encodeURIComponent(q)}&format=jsonv2&addressdetails=1&bounded=1&limit=50&viewbox=${viewbox}`;
+      await nominatimSlot();
       const res = await fetchJson<NominatimPlace[]>(url, { timeoutMs: 12000, retries: 1 });
       for (const p of res) found.set(`${p.osm_type}:${p.osm_id}`, p);
-      await new Promise((r) => setTimeout(r, 1100)); // Nominatim usage policy: ≤1 req/s
     } catch (e) {
       log(`OSM store search (${q}) failed: ${(e as Error).message}`);
     }
@@ -110,8 +128,8 @@ export async function discoverChainStores(center: GeoPoint, chain: ChainInfo, ra
   const viewbox = `${box.minLng},${box.maxLat},${box.maxLng},${box.minLat}`;
   try {
     const url = `https://nominatim.openstreetmap.org/search?q=${encodeURIComponent(chain.name)}&format=jsonv2&addressdetails=1&bounded=1&limit=10&viewbox=${viewbox}`;
+    await nominatimSlot();
     const res = await fetchJson<NominatimPlace[]>(url, { timeoutMs: 10000, retries: 0 });
-    await new Promise((r) => setTimeout(r, 1100));
     const db = await getDb();
     const out: Store[] = [];
     for (const p of res) {
