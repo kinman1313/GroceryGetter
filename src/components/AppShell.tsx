@@ -61,7 +61,10 @@ export function AppShell({ children, user }: { children: React.ReactNode; user: 
             <button onClick={logout} className="btn-ghost btn-sm" aria-label="Sign out"><LogOut className="h-4 w-4" /></button>
           </div>
         </header>
-        <main className="flex-1 px-4 py-6 pb-24 sm:px-6 lg:px-10 lg:pb-10">{children}</main>
+        <main className="flex-1 px-4 py-6 pb-24 sm:px-6 lg:px-10 lg:pb-10">
+          {children}
+          <footer className="mt-10 text-center text-xs text-ink-soft"><Link href="/privacy" className="underline">Privacy Policy</Link> · <Link href="/terms" className="underline">Terms of Service</Link></footer>
+        </main>
         <nav className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-5 border-t border-line bg-surface/95 backdrop-blur lg:hidden">
           {NAV.slice(0, 5).map((n) => { const active = n.href === "/app" ? path === "/app" : path.startsWith(n.href); return (
             <Link key={n.href} href={n.href} className={cn("flex flex-col items-center gap-0.5 py-2 text-[10px] font-semibold", active ? "text-leaf-700" : "text-ink-soft")}><n.icon className="h-5 w-5" />{n.label.split(" ")[0]}</Link>); })}

@@ -45,7 +45,8 @@ export function AuthForm({ mode }: { mode: "login" | "signup" }) {
         </div>
       )}
       <button className="btn-primary w-full" disabled={busy}>{busy && <Spinner />}{mode === "signup" ? "Create my account" : "Sign in"}</button>
-      {mode === "signup" && <p className="text-center text-xs text-ink-soft">By creating an account you agree to the <Link href="/terms" className="underline">Terms of Service</Link> and <Link href="/privacy" className="underline">Privacy Policy</Link>.</p>}
+      {mode === "signup" ? <p className="text-center text-xs text-ink-soft">By creating an account you agree to the <Link href="/terms" className="underline">Terms of Service</Link> and <Link href="/privacy" className="underline">Privacy Policy</Link>.</p>
+        : <p className="text-center text-xs text-ink-soft"><Link href="/privacy" className="underline">Privacy Policy</Link> · <Link href="/terms" className="underline">Terms of Service</Link></p>}
     </form>
   );
 }
