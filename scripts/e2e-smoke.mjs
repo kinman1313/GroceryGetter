@@ -33,6 +33,18 @@ function startServer() {
   server.stderr.on("data", (d) => process.stderr.write(d));
 }
 
+// A tiny one-page text PDF (an e-receipt), built by hand so the smoke test needs no fixtures.
+function receiptPdf(lines) {
+  const esc = (t) => t.replace(/[\\()]/g, (c) => `\\${c}`);
+  const stream = `BT /F1 11 Tf 14 TL 40 760 Td ${lines.map((l) => `(${esc(l)}) Tj T*`).join(" ")} ET`;
+  const objs = ["<< /Type /Catalog /Pages 2 0 R >>", "<< /Type /Pages /Kids [3 0 R] /Count 1 >>", "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 5 0 R >> >> /Contents 4 0 R >>", `<< /Length ${stream.length} >>\nstream\n${stream}\nendstream`, "<< /Type /Font /Subtype /Type1 /BaseFont /Courier >>"];
+  let out = "%PDF-1.4\n"; const offs = [];
+  objs.forEach((o, i) => { offs.push(out.length); out += `${i + 1} 0 obj\n${o}\nendobj\n`; });
+  const x = out.length;
+  out += `xref\n0 ${objs.length + 1}\n0000000000 65535 f \n${offs.map((o) => `${String(o).padStart(10, "0")} 00000 n \n`).join("")}trailer\n<< /Size ${objs.length + 1} /Root 1 0 R >>\nstartxref\n${x}\n%%EOF\n`;
+  return Buffer.from(out, "latin1");
+}
+
 const steps = [];
 async function step(name, fn) { const t0 = Date.now(); try { await fn(); steps.push([name, "ok", Date.now() - t0]); console.log(`  ✓ ${name} (${Date.now() - t0} ms)`); } catch (e) { steps.push([name, "FAIL", Date.now() - t0]); console.log(`  ✗ ${name}: ${e.message}`); throw e; } }
 
@@ -267,6 +279,22 @@ async function main() {
     });
     await step("share image renders PNG", async () => { const u = new URL(shareUrl); const r = await ctx.request.get(`${base}/api/share/${u.pathname.split("/")[2]}/image`); if (r.status() !== 200 || !r.headers()["content-type"].includes("image/png")) throw new Error(`status ${r.status()}`); if ((await r.body()).length < 10000) throw new Error("png too small"); });
     await step("share page is public", async () => { const anon = await browser.newContext(); const p2 = await anon.newPage(); await p2.goto(shareUrl.split("?")[0]); await p2.getByText("Want the same list").waitFor(); await anon.close(); });
+    await step("receipt scan: upload e-receipt, check result, verify finished trip", async () => {
+      const d = new Date(); const date = `${String(d.getMonth() + 1).padStart(2, "0")}/${String(d.getDate()).padStart(2, "0")}/${d.getFullYear()}`;
+      const pdf = receiptPdf(["KROGER", "1234 MAIN ST", "DALLAS, TX 75201", "KRO WHOLE MILK GAL 3.49 B", "SC KROGER SAVINGS 0.50-", "LG EGGS 12CT 2.79 B", "BANANAS 1.29 F", "SUBTOTAL 7.57", "TAX 0.00", "BALANCE DUE 7.57", "TOTAL SAVINGS 0.50", `${date} 10:01`]);
+      await page.goto(`${base}/app/receipts`);
+      await page.getByTestId("receipt-upload").first().setInputFiles({ name: "kroger-ereceipt.pdf", mimeType: "application/pdf", buffer: pdf });
+      await page.waitForURL(/\/app\/receipts\/[^/]+$/, { timeout: 45000 });
+      const saved = (await page.getByTestId("receipt-saved").textContent()) || "";
+      const m = saved.match(/^(~?)\$(\d+\.\d\d)$/); // printed $0.50 off, plus any list-based saving ("~" when it is an estimate)
+      if (!m || Number(m[2]) < 0.5) throw new Error(`saved shows "${saved}"`);
+      await page.getByText(/\$7\.57/).first().waitFor();
+      await page.getByRole("button", { name: /add to my finished trip/i }).click();
+      await page.waitForURL(/\/share\//, { timeout: 30000 });
+      await page.getByTestId("receipt-verified").waitFor();
+      await page.getByText(/\$7\.57/).first().waitFor();
+      const list = await api("/api/receipts"); if (list.status !== 200 || !list.body.receipts?.length) throw new Error(JSON.stringify(list).slice(0, 200));
+    });
     await step("admin console (separate admin account)", async () => {
       await page.goto(`${base}/admin`); if (page.url().includes("/admin")) throw new Error("non-admin reached /admin");
       const adminCtx = await browser.newContext(); const p2 = await adminCtx.newPage();

@@ -59,9 +59,11 @@ export default async function SharePage({ params, searchParams }: { params: Prom
         <div className="receipt-rule my-3" />
         <div className="flex justify-between"><span>REG. PRICE</span><span className="tabular-nums">{approx(est)}{tape(trip.retailCents)}</span></div>
         <div className="receipt-highlight -mx-2 my-0.5 flex justify-between rounded px-2 font-bold"><span>YOU SAVED ({pct}%)</span><span className="tabular-nums">{approx(est)}{tape(trip.savingsCents)}-</span></div>
+        {trip.taxCents ? <div className="flex justify-between"><span>TAX</span><span className="tabular-nums">{tape(trip.taxCents)}</span></div> : null}
         <div className="flex justify-between text-lg font-bold"><span>TOTAL</span><span className="tabular-nums">${tape(trip.totalCents)}</span></div>
         <div className="receipt-rule my-3" />
         <div className="receipt-faded text-center text-xs tracking-wide">{trip.itemCount} ITEMS{trip.mealCount ? ` · ${trip.mealCount} MEALS` : ""}</div>
+        {trip.receiptId && <div className="mt-1 text-center text-[10px] font-bold tracking-wide" data-testid="receipt-verified">✓ PAID TOTAL FROM THE STORE&apos;S OWN RECEIPT</div>}
         {est && <div className="receipt-faded mt-1 text-center text-[10px] leading-snug">~ ESTIMATED: WE DON&apos;T HAVE THIS STORE&apos;S REGULAR PRICE YET, SO WE USED A TYPICAL U.S. PRICE</div>}
         {view.meals.length > 0 && (
           <div className="mt-3">

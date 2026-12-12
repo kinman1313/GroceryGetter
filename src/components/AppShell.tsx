@@ -1,11 +1,12 @@
 "use client";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { LayoutDashboard, Tag, CalendarDays, ListChecks, Package, Users, Settings, Shield, LogOut, Sparkles } from "lucide-react";
+import { LayoutDashboard, Tag, CalendarDays, ListChecks, Package, Users, Settings, Shield, LogOut, Sparkles, Camera } from "lucide-react";
 import { Brand } from "./Brand";
 import { Avatar, cn } from "./ui";
 import { ThemeToggle } from "./Theme";
 import { api } from "@/lib/client";
+import { ReceiptScanner } from "./ReceiptScanner";
 
 const NAV = [
   { href: "/app", label: "Overview", icon: LayoutDashboard },
@@ -13,6 +14,7 @@ const NAV = [
   { href: "/app/plan", label: "Meal plan", icon: CalendarDays, pro: true },
   { href: "/app/list", label: "Shopping list", icon: ListChecks },
   { href: "/app/pantry", label: "Pantry", icon: Package },
+  { href: "/app/receipts", label: "Receipts", icon: Camera },
   { href: "/app/household", label: "Household", icon: Users },
   { href: "/app/settings", label: "Settings", icon: Settings },
 ];
@@ -65,6 +67,7 @@ export function AppShell({ children, user }: { children: React.ReactNode; user: 
           {children}
           <footer className="mt-10 text-center text-xs text-ink-soft"><Link href="/privacy" className="underline">Privacy Policy</Link> · <Link href="/terms" className="underline">Terms of Service</Link></footer>
         </main>
+        {!path.startsWith("/app/receipts") && <ReceiptScanner variant="fab" className="fixed bottom-[76px] right-4 z-30 lg:hidden" />}
         <nav className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-5 border-t border-line bg-surface/95 backdrop-blur lg:hidden">
           {NAV.slice(0, 5).map((n) => { const active = n.href === "/app" ? path === "/app" : path.startsWith(n.href); return (
             <Link key={n.href} href={n.href} className={cn("flex flex-col items-center gap-0.5 py-2 text-[10px] font-semibold", active ? "text-leaf-700" : "text-ink-soft")}><n.icon className="h-5 w-5" />{n.label.split(" ")[0]}</Link>); })}

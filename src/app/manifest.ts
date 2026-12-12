@@ -10,6 +10,11 @@ export default function manifest(): MetadataRoute.Manifest {
     display: "standalone",
     background_color: "#faf8f2",
     theme_color: "#1f3426",
+    // Long-press the home-screen icon → "Scan receipt": straight to the scanner after a shop.
+    shortcuts: [
+      { name: "Scan receipt", short_name: "Receipt", url: "/app/receipts", icons: [{ src: "/brand/icon-192.png", sizes: "192x192" }] },
+      { name: "Shopping list", short_name: "List", url: "/app/list", icons: [{ src: "/brand/icon-192.png", sizes: "192x192" }] },
+    ],
     icons: [
       { src: "/brand/icon-192.png", sizes: "192x192", type: "image/png", purpose: "any" },
       { src: "/brand/icon-512.png", sizes: "512x512", type: "image/png", purpose: "any" },

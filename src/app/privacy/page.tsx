@@ -23,6 +23,7 @@ export default function Privacy() {
               <li><b>Account:</b> your name, email address and password. We store only a salted hash of the password, never the password itself. A profile photo, if you add one.</li>
               <li><b>Household and planning preferences:</b> ZIP code, shopping radius and stores, household size, weekly budget, meals per day, diets, food allergies and dislikes, calorie and protein goals, and cooking-time limits.</li>
               <li><b>What you keep in the app:</b> your pantry, meal plans, shopping lists, completed trips, and votes on whether a deal is still valid.</li>
+              <li><b>Receipts you scan:</b> the store, its ZIP code, the date, and each item line with its price, discounts and totals. We read the photo or PDF and then discard it: <b>we never store your receipt photos.</b></li>
               <li><b>Store loyalty cards:</b> card numbers you add so your household can scan them in store. They are encrypted before they are stored.</li>
               <li><b>Messages</b> you send us.</li>
             </ul>
@@ -61,7 +62,7 @@ export default function Privacy() {
                 <tr><td>Turso</td><td>Database hosting</td><td>The data stored in your account</td></tr>
                 <tr><td>Stripe</td><td>Payments</td><td>Your email address and payment details, entered on Stripe&apos;s own checkout page</td></tr>
                 <tr><td>Resend</td><td>Account emails, such as the reminder before your free trial ends</td><td>Your email address, first name and the email we send you</td></tr>
-                <tr><td>Anthropic (Claude)</td><td>An AI review of your weekly plan</td><td>Household size, budget, diets, allergies, dislikes, cooking-time limit, nearby store names and the draft menu. Never your name or email.</td></tr>
+                <tr><td>Anthropic (Claude)</td><td>An AI review of your weekly plan, and reading receipts you scan</td><td>For plans: household size, budget, diets, allergies, dislikes, cooking-time limit, nearby store names and the draft menu. For receipts: the receipt photo or PDF, sent only to be read and not kept by us. Never your name or email.</td></tr>
                 <tr><td>Flipp, Kroger, Zippopotam.us, OpenStreetMap</td><td>Finding weekly ads and stores near you</td><td>Your ZIP code or a location derived from it</td></tr>
                 <tr><td>Instacart, Walmart, Kroger</td><td>Only when you choose to send a list to them</td><td>The items on that list</td></tr>
               </tbody>
@@ -77,7 +78,7 @@ export default function Privacy() {
         },
         {
           id: "prices", title: "Price data",
-          body: <p>We keep a long-term history of the prices published in stores&apos; weekly ads, to learn each store&apos;s regular prices and tell real sales from normal prices. That history describes stores and products, not you, and contains no personal information. We may use it, and share or license it in aggregate form, to run and improve GroceryGetter.</p>,
+          body: <p>We keep a long-term history of the prices published in stores&apos; weekly ads and of prices on receipts our users scan, to learn each store&apos;s regular prices and tell real sales from normal prices. From a receipt we add only the store, its area, the week, and each item&apos;s price, never who bought it. That history describes stores and products, not you, and contains no personal information. Deleting a receipt scan also removes the prices it added. We may use it, and share or license it in aggregate form, to run and improve GroceryGetter.</p>,
         },
         {
           id: "cookies", title: "Cookies and local storage",
@@ -90,7 +91,8 @@ export default function Privacy() {
         {
           id: "retention", title: "How long we keep it",
           body: <>
-            <p>We keep your information while your account is open. When you delete your account, we delete your account, profile, photo, usage events and cart-handoff history, and cancel any active subscription. If you were the last member of your household, we also delete the household&apos;s lists, pantry, plans, trips, share pages and loyalty cards. If others remain, those stay with the household.</p>
+            <p>We keep your information while your account is open. When you delete your account, we delete your account, profile, photo, usage events and cart-handoff history, and cancel any active subscription. If you were the last member of your household, we also delete the household&apos;s lists, pantry, plans, trips, receipt scans, share pages and loyalty cards. If others remain, those stay with the household.</p>
+            <p><b>Receipts:</b> photos are never stored. The lines read from a receipt stay in your Receipts page until you delete the scan or your account.</p>
             <p>Copies can remain in backups and logs for a limited time before they are overwritten. Stripe keeps payment records as financial law requires.</p>
           </>,
         },
@@ -102,6 +104,7 @@ export default function Privacy() {
               <li><b>Delete your account</b> at any time in Settings → Delete account.</li>
               <li><b>Cancel your subscription</b> in Settings → Manage subscription.</li>
               <li><b>Stop sharing</b> a trip from its share page.</li>
+              <li><b>Delete a receipt scan</b> from Receipts; the prices it added to price history go with it.</li>
               <li><b>Ask for a copy</b> of your information, or ask any privacy question, by emailing {mail}.</li>
             </ul>
             <p>Depending on where you live (for example California, Colorado, Virginia or Texas), you may have the right to access, correct, delete or get a copy of your personal information, and to opt out of its sale or use for targeted advertising. We don&apos;t sell personal information or use it for targeted advertising. To use any of these rights, email us; we&apos;ll respond within 45 days and won&apos;t treat you differently for asking.</p>

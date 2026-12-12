@@ -89,7 +89,7 @@ export const GET = route<{ slug: string }>(async (_req, { params }) => {
       row(`YOU SAVED (${pct}%)`, `${approx(est)}${tape(trip.savingsCents)}-`, { fontWeight: 700, background: "rgba(255, 221, 64, 0.75)", margin: "2px -8px", padding: "0 8px", borderRadius: 4, transform: "rotate(-0.6deg)" }),
       row("TOTAL", `$${tape(trip.totalCents)}`, { fontSize: 27, fontWeight: 700, marginTop: 4 }),
       rule(),
-      h("div", { fontSize: 17, color: FADED, letterSpacing: 1 }, `${trip.itemCount} ITEMS${trip.mealCount ? ` · ${trip.mealCount} MEALS` : ""}${est ? " · ~ EST." : ""}`),
+      h("div", { fontSize: 17, color: FADED, letterSpacing: 1 }, `${trip.itemCount} ITEMS${trip.mealCount ? ` · ${trip.mealCount} MEALS` : ""}${trip.receiptId ? " · PER STORE RECEIPT" : ""}${est ? " · ~ EST." : ""}`),
       h("div", { marginTop: 10, height: 54, alignItems: "stretch" }, ...barcodeBars(trip.shareSlug).map((w, i) => h("div", { width: w * 2, background: i % 2 ? "transparent" : INK }))),
       h("div", { marginTop: 8, fontSize: 17, letterSpacing: 2 }, "*** THANK YOU ***"),
     ),

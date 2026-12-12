@@ -39,6 +39,8 @@ export const env = {
   anthropic: {
     get apiKey() { return process.env.ANTHROPIC_API_KEY || ""; },
     get model() { return process.env.ANTHROPIC_MODEL || "claude-opus-5-5"; },
+    /** Model that reads receipt photos; defaults to ANTHROPIC_MODEL. */
+    get receiptModel() { return process.env.ANTHROPIC_RECEIPT_MODEL || process.env.ANTHROPIC_MODEL || "claude-opus-5-5"; },
     get enabled() { return Boolean(process.env.ANTHROPIC_API_KEY) && !bool(process.env.DISABLE_AI); },
   },
   stripe: {

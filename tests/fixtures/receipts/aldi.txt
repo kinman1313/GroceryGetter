@@ -1,0 +1,11 @@
+ALDI
+STORE 54 PLANO TX 75023
+12/09/26
+Milk whole gallon 2.89 F
+Large white eggs 18ct 3.25 F
+Bananas 0.29 F
+Bananas 0.29 F
+Chicken breast boneless 2.5 lb 7.98 F
+Subtotal 14.70
+Sales tax 0.00
+Total 14.70
