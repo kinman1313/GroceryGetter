@@ -18,7 +18,8 @@ const ITEM_SPECIES_TAGS: Species[] = ["beef", "pork", "poultry", "lamb", "seafoo
 
 export const speciesIn = (text: string): Set<Species> => new Set(SPECIES_WORDS.filter(([, re]) => re.test(text)).map(([s]) => s));
 
-export const itemSpecies = (tags: readonly string[]): Set<Species> => new Set(ITEM_SPECIES_TAGS.filter((s) => tags.includes(s)));
+/** Sausage and franks are sold in every species (beef, pork, chicken, turkey), so the product carries no single animal and is never vetoed. */
+export const itemSpecies = (tags: readonly string[]): Set<Species> => (tags.includes("mixed_species") ? new Set() : new Set(ITEM_SPECIES_TAGS.filter((s) => tags.includes(s))));
 
 /** True when the text names a species and none of them is the product's own. Text naming no species never conflicts. */
 export function speciesConflict(text: string, productTags: readonly string[]): boolean {
@@ -41,4 +42,14 @@ export function segmentAt(name: string, position: number): string {
     else if (at >= position) { end = at; break; }
   }
   return name.slice(start, end);
+}
+
+/**
+ * The veto the matcher uses: the mention's own species conflicts with the product, and the product's animal is not named
+ * anywhere else in the ad. "Beef & Pork Meatballs" names beef, so beef products stay allowed; "Pork Steaks" does not.
+ */
+export function speciesVeto(fullName: string, segment: string, productTags: readonly string[]): boolean {
+  if (!speciesConflict(segment, productTags)) return false;
+  const own = itemSpecies(productTags);
+  return ![...speciesIn(fullName)].some((sp) => own.has(sp));
 }

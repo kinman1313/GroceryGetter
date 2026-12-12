@@ -1,5 +1,5 @@
 import { CATALOG, type CatalogItem } from "@/data/catalog";
-import { segmentAt, speciesConflict, speciesIn, itemSpecies } from "./species";
+import { segmentAt, speciesConflict, speciesIn, speciesVeto, itemSpecies } from "./species";
 
 export type MatchResult = { item: CatalogItem; confidence: number; synonym: string; position: number };
 
@@ -74,7 +74,7 @@ export function matchCanonical(rawName: string, opts: { flippCategory?: string |
       if (!m) continue;
       const position = m.index + m[1].length;
       // "Pork Steaks" must not match the beef "steak" synonym: the species named in the same mention has to agree.
-      if (speciesConflict(segmentAt(name, position), c.item.tags)) continue;
+      if (speciesVeto(name, segmentAt(name, position), c.item.tags)) continue;
       if (!best || s.words > best.words || (s.words === best.words && position < best.position)) best = { text: s.text, words: s.words, position };
     }
     if (!best) continue;
@@ -124,7 +124,7 @@ export function dealNameFitsProduct(rawName: string, canonicalId: string): boole
     const m = s.re.exec(name);
     if (!m) continue;
     mentioned = true;
-    if (!speciesConflict(segmentAt(name, m.index + m[1].length), item.tags)) return true;
+    if (!speciesVeto(name, segmentAt(name, m.index + m[1].length), item.tags)) return true;
   }
   if (mentioned) return false;
   // No synonym in the text (re-matched by an older rule): fall back to the whole name.
