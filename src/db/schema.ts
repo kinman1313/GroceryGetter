@@ -20,6 +20,8 @@ export const users = sqliteTable(
     planCancelAt: integer("plan_cancel_at"),
     /** Free Pro trial for new accounts; null for accounts made before trials existed. */
     trialEndsAt: integer("trial_ends_at"),
+    /** When the "your trial ends soon" email went out, so the daily job sends it once. */
+    trialReminderSentAt: integer("trial_reminder_sent_at"),
     stripeCustomerId: text("stripe_customer_id"),
     stripeSubscriptionId: text("stripe_subscription_id"),
     householdId: text("household_id"),

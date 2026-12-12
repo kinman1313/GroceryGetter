@@ -60,6 +60,7 @@ export default function Privacy() {
                 <tr><td>Vercel</td><td>Hosting and page-view statistics</td><td>Requests to the site, technical logs</td></tr>
                 <tr><td>Turso</td><td>Database hosting</td><td>The data stored in your account</td></tr>
                 <tr><td>Stripe</td><td>Payments</td><td>Your email address and payment details, entered on Stripe&apos;s own checkout page</td></tr>
+                <tr><td>Resend</td><td>Account emails, such as the reminder before your free trial ends</td><td>Your email address, first name and the email we send you</td></tr>
                 <tr><td>Anthropic (Claude)</td><td>An AI review of your weekly plan</td><td>Household size, budget, diets, allergies, dislikes, cooking-time limit, nearby store names and the draft menu. Never your name or email.</td></tr>
                 <tr><td>Flipp, Kroger, Zippopotam.us, OpenStreetMap</td><td>Finding weekly ads and stores near you</td><td>Your ZIP code or a location derived from it</td></tr>
                 <tr><td>Instacart, Walmart, Kroger</td><td>Only when you choose to send a list to them</td><td>The items on that list</td></tr>
