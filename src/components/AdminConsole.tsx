@@ -8,7 +8,7 @@ import { api, ApiError, fmtMoney, timeAgo } from "@/lib/client";
 import { Alert, Card, Spinner, Stat, Toggle, cn } from "./ui";
 
 type Overview = Awaited<ReturnType<typeof adminOverview>>;
-type Props = { overview: Overview; sponsorships: Sponsorship[]; products: { id: string; name: string }[]; config: { ai: boolean; stripe: boolean; billing: "stripe" | "sandbox" | "off"; kroger: boolean; instacart: boolean; mode: string; db: string } };
+type Props = { overview: Overview; sponsorships: Sponsorship[]; products: { id: string; name: string }[]; config: { ai: boolean; stripe: boolean; billing: "stripe" | "sandbox" | "off"; kroger: boolean; instacart: string; walmart: boolean; mode: string; db: string } };
 
 export function AdminConsole({ overview: o, sponsorships: initialSponsors, products, config }: Props) {
   const router = useRouter();
@@ -31,12 +31,12 @@ export function AdminConsole({ overview: o, sponsorships: initialSponsors, produ
         <Stat label="Active deals" value={o.deals.active} hint={`${o.deals.matched} matched · ${o.deals.zips} ZIPs`} />
         <Stat label="Plans" value={o.plans.total} hint={`${o.plans.week} this week`} />
         <Stat label="Trips" value={o.trips.total} hint={`${fmtMoney(o.trips.savingsCents)} saved`} tone="green" />
-        <Stat label="Cart clicks" value={Object.values(o.affiliate).reduce((a, p) => a + p.clicks, 0)} hint={`est. ${fmtMoney(Object.values(o.affiliate).reduce((a, p) => a + p.commissionCents, 0))} commission · ${Object.entries(o.affiliate).map(([k, p]) => `${k} ${p.clicks}`).join(", ") || "none yet"}`} />
+        <Stat label="Cart clicks" value={Object.values(o.affiliate).reduce((a, p) => a + p.clicks, 0)} hint={`est. ${fmtMoney(Object.values(o.affiliate).reduce((a, p) => a + p.commissionCents, 0))} commission on attributed clicks · ${Object.entries(o.affiliate).map(([k, p]) => `${k} ${p.clicks}`).join(", ") || "none yet"}`} />
         <Stat label="Deal votes" value={o.votes.total} hint={`${o.votes.day} today`} />
       </div>
       <Card>
         <h2 className="font-bold">Configuration</h2>
-        <div className="mt-2 flex flex-wrap gap-2 text-xs">{Object.entries({ "Deal source": config.mode, Database: config.db, "AI planner": config.ai ? "on" : "off (deterministic)", Billing: config.billing === "stripe" ? "Stripe" : config.billing === "sandbox" ? "sandbox (free upgrades)" : "off (no Stripe keys)", Kroger: config.kroger ? "on" : "off", "Instacart API": config.instacart ? "on" : "link fallback" }).map(([k, v]) => <span key={k} className="chip"><b>{k}:</b>&nbsp;{v}</span>)}</div>
+        <div className="mt-2 flex flex-wrap gap-2 text-xs">{Object.entries({ "Deal source": config.mode, Database: config.db, "AI planner": config.ai ? "on" : "off (deterministic)", Billing: config.billing === "stripe" ? "Stripe" : config.billing === "sandbox" ? "sandbox (free upgrades)" : "off (no Stripe keys)", Kroger: config.kroger ? "on" : "off", "Instacart API": config.instacart || "search link (earns nothing)", "Walmart affiliate": config.walmart ? "on" : "off" }).map(([k, v]) => <span key={k} className="chip"><b>{k}:</b>&nbsp;{v}</span>)}</div>
         <div className="mt-3 text-xs text-ink-soft">Funnel (7d): {Object.entries(o.funnel).sort((a, b) => b[1] - a[1]).map(([k, v]) => `${k} ${v}`).join(" · ") || "no events yet"}</div>
       </Card>
 

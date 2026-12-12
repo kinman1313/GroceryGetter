@@ -65,7 +65,8 @@ All settings live in `.env` (see `.env.example`). Everything is optional except 
 | `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, `STRIPE_PRICE_ID_PRO_MONTHLY` | Real billing. Webhook endpoint: `/api/billing/webhook` (`checkout.session.completed`, `customer.subscription.*`) |
 | `STRIPE_PRICE_ID_PRO_YEARLY` | Optional yearly Pro price ($49.99/yr). When set, pricing and Settings offer it alongside monthly |
 | `NEXT_PUBLIC_SUPPORT_EMAIL`, `NEXT_PUBLIC_GOVERNING_LAW_STATE` | Contact address shown on /privacy and /terms (default support@yourgrocerygetter.com); governing-law state for the Terms (sentence omitted when unset) |
-| `INSTACART_API_KEY`, `INSTACART_AFFILIATE_ID`, `WALMART_AFFILIATE_ID` | Cart handoff / affiliate attribution |
+| `INSTACART_API_KEY`, `INSTACART_ENV`, `INSTACART_AFFILIATE_ACTIVE` | Instacart Developer Platform shopping list links. Attribution comes from Instacart once the production key is approved and the Impact account is linked; never append affiliate params yourself |
+| `WALMART_AFFILIATE_ID` or `WALMART_TRACKING_URL` | Walmart affiliate (Impact) publisher ID, or a text-link URL copied from Impact; wraps the Walmart handoff |
 
 ## Deploying to Vercel + Turso
 

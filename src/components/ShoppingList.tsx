@@ -11,7 +11,7 @@ import { Alert, Empty, Modal, Spinner, cn } from "./ui";
 import { AISLE_ORDER } from "@/data/catalog";
 
 type Resp = { list: List; items: ShoppingListItem[]; version: number; me: string; stores?: StoreCardHint[] } | { unchanged: true; version: number };
-type Handoff = { provider: string; url: string; items: number; estimatedBasketCents: number; note: string; mode: "api" | "link" };
+type Handoff = { provider: string; url: string; items: number; estimatedBasketCents: number; note: string; mode: "api" | "link"; attributed?: boolean };
 
 export function ShoppingList({ me, householdName, kroger, krogerFlash, instacartConfigured }: { me: string; householdName: string; kroger: "off" | "available" | "connected"; krogerFlash: string | null; instacartConfigured: boolean }) {
   const router = useRouter();
@@ -117,8 +117,10 @@ export function ShoppingList({ me, householdName, kroger, krogerFlash, instacart
       <Modal open={cartOpen} onClose={() => { setCartOpen(false); setHandoff(null); }} title="Send your list to a cart">
         <p className="text-sm text-ink-soft">{open.length} open items · about {fmtMoney(est)}. We earn a small commission on some of these at no cost to you.</p>
         <div className="mt-4 space-y-2">
-          <CartBtn busy={cartBusy === "instacart"} onClick={() => cart("instacart")} title="Instacart" body={instacartConfigured ? "Builds a shoppable list at your nearby store" : "Opens Instacart with your items pre-searched"} />
-          <CartBtn busy={cartBusy === "walmart"} onClick={() => cart("walmart")} title="Walmart" body="Opens Walmart with your list (Walmart+ delivery or pickup)" />
+          {instacartConfigured
+            ? <div className="rounded-xl border border-line p-3"><InstacartCta busy={cartBusy === "instacart"} onClick={() => cart("instacart")} /><p className="mt-2 text-center text-xs text-ink-soft">Loads your whole list in Instacart. Choose a store there; prices and fees are Instacart&apos;s.</p></div>
+            : <CartBtn busy={cartBusy === "instacart"} onClick={() => cart("instacart")} title="Instacart" body="Opens Instacart with your items pre-searched" />}
+          <CartBtn busy={cartBusy === "walmart"} onClick={() => cart("walmart")} title="Walmart" body="Opens a Walmart search for your list" />
           {kroger === "connected" && <CartBtn busy={cartBusy === "kroger"} onClick={() => cart("kroger")} title="Kroger family stores" body="Adds items directly to your Kroger cart via your linked account" />}
           {kroger === "available" && <a href="/api/integrations/kroger/connect" className="flex w-full items-center justify-between rounded-xl border border-line p-3 text-left hover:bg-paper-2"><span><span className="block font-semibold">Connect Kroger</span><span className="text-xs text-ink-soft">Sign in once; after that items go straight into your Kroger cart</span></span><ExternalLink className="h-4 w-4 text-ink-soft" /></a>}
         </div>
@@ -160,5 +162,23 @@ function StorePrep({ hint, onShowCard }: { hint: StoreCardHint | undefined; onSh
           : <span className="inline-flex items-center gap-1 text-citrus-600" title={needsCoupon.join(", ")}><Scissors className="h-3.5 w-3.5" />Clip {needsCoupon.length} digital coupon{needsCoupon.length > 1 ? "s" : ""} in the {hint.chainName} app</span>
       )}
     </div>
+  );
+}
+
+/**
+ * Instacart Developer Platform CTA. Instacart's review requires the approved label ("Shop on Instacart"), the dark,
+ * light or white theme, a 46px tall pill with a 29.5px radius and the full-color 22px logo. The logo file comes
+ * from the Instacart Developer Dashboard (Design > Instacart logos) and goes in public/brand/instacart-logo.svg;
+ * until it is there the image hides itself. Check the theme colors against the dashboard before the review demo.
+ */
+function InstacartCta({ busy, onClick }: { busy: boolean; onClick: () => void }) {
+  return (
+    <button type="button" onClick={onClick} disabled={busy} className="mx-auto flex items-center justify-center gap-2 px-[18px] font-semibold text-white disabled:opacity-60" style={{ height: 46, borderRadius: 29.5, background: "#003D29", minWidth: 220 }}>
+      {busy ? <Spinner /> : (
+        // eslint-disable-next-line @next/next/no-img-element
+        <img src="/brand/instacart-logo.svg" alt="" width={22} height={22} style={{ width: 22, height: 22 }} onError={(e) => { e.currentTarget.style.display = "none"; }} />
+      )}
+      <span>Shop on Instacart</span>
+    </button>
   );
 }
