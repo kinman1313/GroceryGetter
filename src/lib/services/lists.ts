@@ -118,16 +118,20 @@ export async function clearChecked(householdId: string, listId: string) {
   await bump(list.id);
 }
 
-/** Complete the trip: freeze totals, mint a share slug, remember staples, archive the list. */
-export async function completeTrip(householdId: string, userId: string, listId: string, input: { actualTotalCents?: number | null } = {}) {
+export type ReceiptTotals = { totalCents: number; savingsCents: number; taxCents: number; receiptId: string; storeNames?: string[] };
+
+/** Complete the trip: freeze totals, mint a share slug, remember staples, archive the list. A scanned receipt supplies exact totals. */
+export async function completeTrip(householdId: string, userId: string, listId: string, input: { actualTotalCents?: number | null; receipt?: ReceiptTotals } = {}) {
   const { list, items } = await getList(householdId, listId);
   const db = await getDb();
   const bought = items.filter((i) => i.checked && i.storeName !== "Pantry");
   const counted = bought.length ? bought : items.filter((i) => i.storeName !== "Pantry");
   const estTotal = counted.reduce((s, i) => s + i.estPriceCents, 0);
   const retail = counted.reduce((s, i) => s + i.retailPriceCents, 0);
-  const totalCents = input.actualTotalCents && input.actualTotalCents > 0 ? input.actualTotalCents : estTotal;
-  const savingsCents = Math.max(0, retail - totalCents);
+  const r = input.receipt;
+  const totalCents = r ? r.totalCents : input.actualTotalCents && input.actualTotalCents > 0 ? input.actualTotalCents : estTotal;
+  const savingsCents = r ? Math.max(0, r.savingsCents) : Math.max(0, retail - totalCents);
+  const retailCents = r ? totalCents + savingsCents : Math.max(retail, totalCents);
   let mealCount = 0, householdSize = 1;
   if (list.planId) {
     const [plan] = await db.select().from(schema.mealPlans).where(eq(schema.mealPlans.id, list.planId));
@@ -137,15 +141,15 @@ export async function completeTrip(householdId: string, userId: string, listId: 
     const members = await db.select().from(schema.householdMembers).where(eq(schema.householdMembers.householdId, householdId));
     householdSize = Math.max(1, members.length);
   }
-  const storeNames = [...new Set(counted.map((i) => (i.storeName ?? "").split(" – ")[0]).filter((s) => s && s !== "Any store"))];
+  const storeNames = r?.storeNames?.length ? r.storeNames : [...new Set(counted.map((i) => (i.storeName ?? "").split(" – ")[0]).filter((s) => s && s !== "Any store"))];
   const tripId = newId();
   const shareSlug = shortCode(8).toLowerCase();
   await db.transaction(async (tx) => {
-    await tx.insert(schema.trips).values({ id: tripId, householdId, listId, planId: list.planId, completedBy: userId, totalCents, retailCents: Math.max(retail, totalCents), savingsCents, itemCount: counted.length, mealCount, householdSize, storeNames, shareSlug, shareEnabled: true, completedAt: Date.now() });
+    await tx.insert(schema.trips).values({ id: tripId, householdId, listId, planId: list.planId, completedBy: userId, totalCents, retailCents, savingsCents, itemCount: counted.length, mealCount, householdSize, storeNames, shareSlug, shareEnabled: true, receiptId: r?.receiptId ?? null, taxCents: r?.taxCents ?? null, completedAt: Date.now() });
     await tx.update(schema.shoppingLists).set({ status: "completed", updatedAt: Date.now(), version: sql`${schema.shoppingLists.version} + 1` }).where(eq(schema.shoppingLists.id, list.id));
     if (list.planId) await tx.update(schema.mealPlans).set({ status: "completed" }).where(eq(schema.mealPlans.id, list.planId));
   });
   const staples = await rememberStaplesFromList(householdId, userId, list.id);
-  await track(userId, "trip.completed", { tripId, totalCents, savingsCents, items: counted.length, staplesRemembered: staples });
-  return { tripId, shareSlug, totalCents, savingsCents, retailCents: Math.max(retail, totalCents), itemCount: counted.length, mealCount, householdSize, storeNames };
+  await track(userId, "trip.completed", { tripId, totalCents, savingsCents, items: counted.length, staplesRemembered: staples, receipt: Boolean(r) });
+  return { tripId, shareSlug, totalCents, savingsCents, retailCents, itemCount: counted.length, mealCount, householdSize, storeNames };
 }

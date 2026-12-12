@@ -1,9 +1,11 @@
 import Link from "next/link";
-import { ArrowRight, CalendarDays, ListChecks, Sparkles, Tag } from "lucide-react";
+import { ArrowRight, CalendarDays, Camera, ListChecks, Sparkles, Tag } from "lucide-react";
 import { requireViewer, PRO_TRIAL_DAYS } from "@/lib/auth";
 import { nearbyContext, dealStats, topDealsByProduct } from "@/lib/services/deals";
 import { activePlan } from "@/lib/services/plan";
 import { activeList } from "@/lib/services/lists";
+import { pendingReceipt, receiptSavings } from "@/lib/services/receipts";
+import { ReceiptScanner } from "@/components/ReceiptScanner";
 import { Stat, Alert } from "@/components/ui";
 import { DealCard } from "@/components/DealCard";
 import { fmtMoney, timeAgo } from "@/lib/client";
@@ -15,13 +17,26 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
   const sp = await searchParams;
   const zip = v.profile.zip!;
   const ctx = await nearbyContext({ userId: v.user.id, zip, radiusMiles: v.profile.radiusMiles, excludedStoreIds: v.profile.excludedStoreIds });
-  const [stats, top, plan, list] = await Promise.all([dealStats(ctx), topDealsByProduct(ctx, 8), activePlan(v.household.id), activeList(v.household.id)]);
+  const [stats, top, plan, list, pending, real] = await Promise.all([dealStats(ctx), topDealsByProduct(ctx, 8), activePlan(v.household.id), activeList(v.household.id), pendingReceipt(v.household.id), receiptSavings(v.household.id)]);
+  // Back from the store (items checked off, or sent to a cart): the moment to snap the receipt.
+  const shopping = Boolean(list?.items.some((i) => i.storeName !== "Pantry" && (i.checked || i.cartStatus)));
   const listOpen = list ? list.items.filter((i) => !i.checked).length : 0;
   const chains = [...new Set(ctx.stores.filter((s) => ctx.chainSlugs.includes(s.chainSlug)).map((s) => s.chainName))];
   return (
     <div className="space-y-6">
       {sp.welcome && <Alert tone="success">Welcome, {v.user.name.split(" ")[0]}! We scanned {stats.chains} store circulars within {v.profile.radiusMiles} miles of {v.profile.city ?? zip}. {v.trial ? `Your ${Math.round(PRO_TRIAL_DAYS / 7)} free weeks of Pro start now, so your first meal plan is one click away.` : v.isPro ? "Your first meal plan is one click away." : "Browse the deals, or go Pro to get a meal plan built from them."}</Alert>}
       {sp.upgraded && <Alert tone="success">You&apos;re on Pro. Generate your first plan below.</Alert>}
+      {pending ? (
+        <div className="card flex flex-wrap items-center justify-between gap-3 border-leaf-500/40 bg-leaf-50 p-4 text-sm text-leaf-900">
+          <span className="flex items-center gap-2"><Camera className="h-4 w-4" />Your {pending.chainName ?? "receipt"} scan is ready. One tap finishes the trip.</span>
+          <Link href={`/app/receipts/${pending.id}`} className="btn-primary btn-sm">Finish trip<ArrowRight className="h-3.5 w-3.5" /></Link>
+        </div>
+      ) : shopping && (
+        <div className="card flex flex-wrap items-center justify-between gap-3 border-leaf-500/40 bg-leaf-50 p-4 text-sm text-leaf-900" data-testid="receipt-prompt">
+          <span className="flex items-center gap-2"><Camera className="h-4 w-4 shrink-0" />Back from the store? Snap your receipt: we check off what you bought and log what you really saved.</span>
+          <ReceiptScanner variant="primary" label="Scan receipt" />
+        </div>
+      )}
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div><h1 className="text-2xl font-bold">This week near {v.profile.city ?? zip}</h1><p className="text-sm text-ink-soft">{chains.length ? chains.slice(0, 6).join(" · ") + (chains.length > 6 ? ` +${chains.length - 6} more` : "") : "No circulars found yet for this ZIP."} · ads refreshed {timeAgo(stats.lastFetchedAt)}</p></div>
         <Link href="/app/deals" className="btn-secondary">All deals<ArrowRight className="h-4 w-4" /></Link>
@@ -30,7 +45,9 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
         <Stat label="Stores scanned" value={stats.chains} hint={`${ctx.stores.length} grocers within ${v.profile.radiusMiles} mi`} />
         <Stat label="Deals matched" value={stats.total} hint="priced per oz / per count" />
         <Stat label="Heavy discounts" value={stats.heavy} hint="20%+ below normal" tone="green" />
-        <Stat label="Weekly budget" value={fmtMoney(v.profile.weeklyBudgetCents)} hint={`${v.profile.householdSize} ${v.profile.householdSize === 1 ? "person" : "people"} · ${v.profile.mealsPerDay} meals/day`} />
+        {real.trips > 0
+          ? <Stat label="Real savings" value={fmtMoney(real.savingsCents)} hint={`from ${real.trips} receipt${real.trips === 1 ? "" : "s"}`} tone="green" />
+          : <Stat label="Weekly budget" value={fmtMoney(v.profile.weeklyBudgetCents)} hint={`${v.profile.householdSize} ${v.profile.householdSize === 1 ? "person" : "people"} · ${v.profile.mealsPerDay} meals/day`} />}
       </div>
       <div className="grid gap-4 lg:grid-cols-2">
         <div className="card p-5">

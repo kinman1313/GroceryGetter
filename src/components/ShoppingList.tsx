@@ -5,6 +5,7 @@ import { Check, Plus, Trash2, ShoppingCart, ExternalLink, Share2, Users, RotateC
 import Link from "next/link";
 import type { StoreCardHint } from "@/lib/services/loyalty";
 import { LoyaltyBarcode } from "./LoyaltyBarcode";
+import { ReceiptScanner } from "./ReceiptScanner";
 import type { ShoppingList as List, ShoppingListItem } from "@/db/schema";
 import { api, ApiError, fmtMoney, timeAgo } from "@/lib/client";
 import { Alert, Empty, Modal, Spinner, cn } from "./ui";
@@ -80,7 +81,8 @@ export function ShoppingList({ me, householdName, kroger, krogerFlash, instacart
         <div><h1 className="text-2xl font-bold">{list.name}</h1><p className="text-sm text-ink-soft"><Users className="mr-1 inline h-3.5 w-3.5" />{householdName} · {open.length} of {shop.length} left · live, synced {synced ? timeAgo(synced) : "…"}</p></div>
         <div className="flex flex-wrap gap-2">
           <button className="btn-secondary" onClick={() => setCartOpen(true)} disabled={!open.length}><ShoppingCart className="h-4 w-4" />Send to cart</button>
-          <button className="btn-primary" onClick={() => setDoneOpen(true)} disabled={!shop.length}><Check className="h-4 w-4" />Finish trip</button>
+          <button className="btn-secondary" onClick={() => setDoneOpen(true)} disabled={!shop.length}><Check className="h-4 w-4" />Finish trip</button>
+          <ReceiptScanner variant="primary" label="Scan receipt" />
         </div>
       </div>
       {error && <Alert tone="error">{error}</Alert>}
@@ -124,11 +126,17 @@ export function ShoppingList({ me, householdName, kroger, krogerFlash, instacart
           {kroger === "connected" && <CartBtn busy={cartBusy === "kroger"} onClick={() => cart("kroger")} title="Kroger family stores" body="Adds items directly to your Kroger cart via your linked account" />}
           {kroger === "available" && <a href="/api/integrations/kroger/connect" className="flex w-full items-center justify-between rounded-xl border border-line p-3 text-left hover:bg-paper-2"><span><span className="block font-semibold">Connect Kroger</span><span className="text-xs text-ink-soft">Sign in once; after that items go straight into your Kroger cart</span></span><ExternalLink className="h-4 w-4 text-ink-soft" /></a>}
         </div>
+        {handoff && <p className="mt-3 text-xs text-ink-soft">When the order arrives, upload its e-receipt with Scan receipt to log what you really paid and saved.</p>}
         {handoff && ("added" in handoff ? <Alert tone="success" className="mt-4">Added {handoff.added.length} {handoff.added.length === 1 ? "item" : "items"} to your Kroger cart and checked {handoff.added.length === 1 ? "it" : "them"} off.{handoff.missed.length ? ` Kroger didn't have ${handoff.missed.length}: ${handoff.missed.join(", ")}. Those stay on your list, marked "Not found at Kroger".` : ""} <a className="underline" href={handoff.cartUrl} target="_blank" rel="noopener">Open cart</a></Alert> : <Alert tone="info" className="mt-4">{handoff.note} <a className="underline" href={handoff.url} target="_blank" rel="noopener">Open again</a></Alert>)}
       </Modal>
 
       <Modal open={doneOpen} onClose={() => setDoneOpen(false)} title="Finish this trip">
-        <p className="text-sm text-ink-soft">We&apos;ll save the trip, remember staples you bought so they don&apos;t get re-added, and make your Receipt Flex card.</p>
+        <div className="rounded-xl border border-leaf-500/40 bg-leaf-50 p-4 text-sm text-leaf-900">
+          <div className="font-semibold">Fastest: snap the receipt</div>
+          <p className="mt-1 text-xs">We check off what you bought, use what you really paid, and count only savings the store backs up.</p>
+          <ReceiptScanner variant="primary" label="Scan receipt" className="mt-3" />
+        </div>
+        <p className="mt-4 text-sm text-ink-soft">Or finish by hand: we&apos;ll save the trip, remember staples you bought so they don&apos;t get re-added, and make your Receipt Flex card.</p>
         <div className="mt-4 rounded-xl bg-paper-2 p-4 text-sm"><div className="flex justify-between"><span>Items checked off</span><b>{shop.filter((i) => i.checked).length} / {shop.length}</b></div><div className="flex justify-between"><span>Estimated total</span><b>{fmtMoney(shop.filter((i) => i.checked).length ? shop.filter((i) => i.checked).reduce((s, i) => s + i.estPriceCents, 0) : total)}</b></div></div>
         <label className="label mt-4">What did the receipt actually say? (optional)</label>
         <div className="flex items-center gap-2"><span className="text-lg font-bold">$</span><input className="input" inputMode="decimal" placeholder="71.58" value={actual} onChange={(e) => setActual(e.target.value)} /></div>

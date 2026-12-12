@@ -484,9 +484,53 @@ export const trips = sqliteTable(
     storeNames: json<string[]>("store_names").notNull().default(sql`'[]'`),
     shareSlug: text("share_slug").notNull().unique(),
     shareEnabled: integer("share_enabled", { mode: "boolean" }).notNull().default(true),
+    /** Set when the totals came from a scanned receipt: totalCents is what was charged, tax included. */
+    receiptId: text("receipt_id"),
+    taxCents: integer("tax_cents"),
     completedAt: integer("completed_at").notNull().default(sql`(unixepoch() * 1000)`),
   },
   (t) => [index("trips_household_idx").on(t.householdId, t.completedAt)],
+);
+
+/* --------------------------------- receipts --------------------------------- */
+/**
+ * A scanned receipt: what it says, line by line. The photo itself is never stored (it is read in memory and dropped).
+ * Kept so the household can see and delete its scans; deleting one also removes the prices it added to history.
+ */
+export type StoredReceiptItem = {
+  raw: string; name: string; qty: number; weightLb: number | null; sizeText: string | null;
+  priceCents: number; discountCents: number; isFood: boolean;
+};
+
+export const receipts = sqliteTable(
+  "receipts",
+  {
+    id: text("id").primaryKey(),
+    householdId: text("household_id").notNull().references(() => households.id, { onDelete: "cascade" }),
+    userId: text("user_id").notNull(),
+    /** The shopping list it was lined up against. */
+    listId: text("list_id"),
+    /** The trip it completed, once applied. */
+    tripId: text("trip_id"),
+    status: text("status", { enum: ["scanned", "applied"] }).notNull().default("scanned"),
+    method: text("method", { enum: ["ai", "ocr", "pdf-text"] }).notNull(),
+    storeName: text("store_name"),
+    chainSlug: text("chain_slug"),
+    chainName: text("chain_name"),
+    storeZip: text("store_zip"),
+    purchasedAt: integer("purchased_at"),
+    subtotalCents: integer("subtotal_cents"),
+    taxCents: integer("tax_cents"),
+    totalCents: integer("total_cents"),
+    printedSavingsCents: integer("printed_savings_cents"),
+    items: json<StoredReceiptItem[]>("items").notNull().default(sql`'[]'`),
+    parts: integer("parts").notNull().default(1),
+    /** Prices this receipt added to price history. */
+    pricesRecorded: integer("prices_recorded").notNull().default(0),
+    createdAt: now(),
+    updatedAt: integer("updated_at").notNull().default(sql`(unixepoch() * 1000)`),
+  },
+  (t) => [index("receipts_household_idx").on(t.householdId, t.createdAt)],
 );
 
 /* -------------------------------- monetization ------------------------------ */
@@ -591,3 +635,4 @@ export type Trip = typeof trips.$inferSelect;
 export type PantryItem = typeof pantryItems.$inferSelect;
 export type Household = typeof households.$inferSelect;
 export type Sponsorship = typeof sponsorships.$inferSelect;
+export type Receipt = typeof receipts.$inferSelect;

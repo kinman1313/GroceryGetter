@@ -22,7 +22,12 @@ export type PriceObservation = {
   regularPerUnitMicros: number | null; // the store's printed regular price per unit, when the ad gave one
   packageQty: number | null;
   packageUnit: string | null;
+  /** Where the price came from; "receipt" prices were paid at the register. */
+  source?: string;
 };
+
+/** Receipt prices from at least this many shoppers' lines are needed before they alone set a regular price. */
+export const MIN_RECEIPT_REGULARS = 2;
 
 export type LearnedRegular = {
   micros: number; // regular $ per base unit × 1e6
@@ -72,8 +77,14 @@ export function learnRegularPrice(current: { weekKey: string; pricePerUnitMicros
   const lowestMicros = Math.min(...weekly);
 
   let learned: LearnedRegular | null = null;
-  const printed = obs.filter((o) => o.regularPerUnitMicros != null && o.regularPerUnitMicros > o.pricePerUnitMicros)
-    .sort((a, b) => (a.weekKey < b.weekKey ? 1 : -1)).slice(0, 6).map((o) => o.regularPerUnitMicros!);
+  // Regular prices the store printed (in an ad, or on a receipt under a discounted line), plus shelf prices paid at the
+  // register on a receipt line with no discount (paid = regular). Receipts come from individual shoppers, so they
+  // count only once at least two agree to be used on their own.
+  const isPrinted = (o: PriceObservation) => o.regularPerUnitMicros != null
+    && (o.regularPerUnitMicros > o.pricePerUnitMicros || (o.source === "receipt" && o.regularPerUnitMicros >= o.pricePerUnitMicros));
+  let printedObs = obs.filter(isPrinted);
+  if (printedObs.every((o) => o.source === "receipt") && printedObs.length < MIN_RECEIPT_REGULARS) printedObs = [];
+  const printed = printedObs.sort((a, b) => (a.weekKey < b.weekKey ? 1 : -1)).slice(0, 6).map((o) => o.regularPerUnitMicros!);
   if (printed.length) {
     learned = { micros: Math.round(median(printed)), method: "printed", weeks: new Set(obs.map((o) => o.weekKey)).size, lowestMicros };
   } else if (weekly.length >= MIN_HISTORY_WEEKS) {

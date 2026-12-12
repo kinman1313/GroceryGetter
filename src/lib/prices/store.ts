@@ -1,4 +1,4 @@
-import { and, desc, eq, gte, inArray, lt, sql } from "drizzle-orm";
+import { and, desc, eq, gte, inArray, like, lt, sql } from "drizzle-orm";
 import { getDb, schema } from "@/db";
 import { newId } from "@/lib/ids";
 import { storeRegularCents } from "@/lib/normalize";
@@ -34,7 +34,11 @@ export function observationFor(d: ObservableDeal, now = Date.now()): typeof sche
 
 /** Add this week's prices to history. Re-seeing the same ad item in the same week updates it in place. */
 export async function recordObservations(deals: ObservableDeal[]): Promise<number> {
-  const rows = deals.filter(isRecordable).map((d) => observationFor(d));
+  return upsertObservationRows(deals.filter(isRecordable).map((d) => observationFor(d)));
+}
+
+/** Insert history rows; a row for the same source item, ZIP and week replaces the earlier one. */
+export async function upsertObservationRows(rows: (typeof schema.priceObservations.$inferInsert)[]): Promise<number> {
   if (!rows.length) return 0;
   const db = await getDb();
   const ex = (col: string) => sql.raw(`excluded.${col}`);
@@ -64,6 +68,7 @@ export async function loadHistory(chainSlug: string, zip: string, canonicalIds: 
     const rows = await db.select({
       canonicalId: schema.priceObservations.canonicalId, weekKey: schema.priceObservations.weekKey, pricePerUnitMicros: schema.priceObservations.pricePerUnitMicros,
       regularPerUnitMicros: schema.priceObservations.regularPerUnitMicros, packageQty: schema.priceObservations.packageQty, packageUnit: schema.priceObservations.packageUnit,
+      source: schema.priceObservations.source,
     }).from(schema.priceObservations).where(and(
       eq(schema.priceObservations.chainSlug, chainSlug), eq(schema.priceObservations.region, priceRegion(zip)),
       inArray(schema.priceObservations.canonicalId, ids.slice(i, i + 200)), gte(schema.priceObservations.weekKey, since),
@@ -73,11 +78,17 @@ export async function loadHistory(chainSlug: string, zip: string, canonicalIds: 
     for (const r of rows) {
       if (!r.canonicalId || r.pricePerUnitMicros == null) continue;
       const list = out.get(r.canonicalId) ?? [];
-      list.push({ weekKey: r.weekKey, pricePerUnitMicros: r.pricePerUnitMicros, regularPerUnitMicros: r.regularPerUnitMicros, packageQty: r.packageQty, packageUnit: r.packageUnit });
+      list.push({ weekKey: r.weekKey, pricePerUnitMicros: r.pricePerUnitMicros, regularPerUnitMicros: r.regularPerUnitMicros, packageQty: r.packageQty, packageUnit: r.packageUnit, source: r.source });
       out.set(r.canonicalId, list);
     }
   }
   return out;
+}
+
+/** Remove the prices a scanned receipt added (when the household deletes the scan, or rescans it). */
+export async function deleteReceiptObservations(receiptId: string): Promise<void> {
+  const db = await getDb();
+  await db.delete(schema.priceObservations).where(and(eq(schema.priceObservations.source, "receipt"), like(schema.priceObservations.externalId, `${receiptId}:%`)));
 }
 
 /** Shoppers voted a deal's price wrong: keep it out of history. */
