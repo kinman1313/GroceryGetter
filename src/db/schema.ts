@@ -457,6 +457,8 @@ export const shoppingListItems = sqliteTable(
     aisle: text("aisle").notNull().default("Other"),
     checked: integer("checked", { mode: "boolean" }).notNull().default(false),
     checkedBy: text("checked_by"),
+    /** Set by a cart handoff: "kroger" = added to the shopper's Kroger cart (and checked off); "kroger_missing" = not found at Kroger, still to buy. Cleared when the item is toggled by hand. */
+    cartStatus: text("cart_status", { enum: ["kroger", "kroger_missing"] }),
     addedBy: text("added_by"),
     sortOrder: integer("sort_order").notNull().default(0),
     updatedAt: integer("updated_at").notNull().default(sql`(unixepoch() * 1000)`),

@@ -206,3 +206,16 @@ describe("coverage report", () => {
     expect(r.regularPct).toBe(100);
   });
 });
+
+describe("ingestion source order", () => {
+  it("runs Kroger before Flipp whatever order the admin picked", async () => {
+    const { orderSources } = await import("@/lib/ingest/pipeline");
+    expect(orderSources(["flipp", "kroger"])).toEqual(["kroger", "flipp"]);
+    expect(orderSources(["demo", "flipp", "kroger", "flipp"])).toEqual(["kroger", "flipp", "demo"]);
+  });
+
+  it("files Flipp's Kroger ad under the same chain as the Kroger API shelf prices", async () => {
+    const { resolveChain } = await import("@/lib/ingest/chains");
+    expect(resolveChain("Kroger").slug).toBe(krogerChain("KROGER").slug);
+  });
+});
