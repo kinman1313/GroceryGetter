@@ -9,7 +9,8 @@ import { UserError } from "./users";
 
 /** Kroger customer OAuth (cart.basic:write) → add the open list items to the shopper's Kroger cart. */
 const API = "https://api.kroger.com/v1";
-const SCOPES = "cart.basic:write product.compact profile.compact";
+// Only what cart handoff uses. profile.compact needs the Identity API enabled on the Kroger app and is never read.
+const SCOPES = "cart.basic:write product.compact";
 
 export function krogerAuthorizeUrl(state: string) {
   if (!env.kroger.enabled) throw new UserError(503, "Kroger integration is not configured");
