@@ -12,7 +12,7 @@ export default function Privacy() {
       title="Privacy Policy"
       intro={<>
         <p>GroceryGetter (&ldquo;we&rdquo;, &ldquo;us&rdquo;) turns this week&apos;s grocery sales near you into a meal plan and a shopping list. This policy explains what we collect to do that, why, who else sees it, and how you can see or delete it. It applies to yourgrocerygetter.com and the GroceryGetter app.</p>
-        <p><b>The short version:</b> we collect what we need to plan your meals and run your account. We don&apos;t sell your personal information, we don&apos;t show you third-party ads, and you can delete your account from Settings at any time.</p>
+        <p><b>The short version:</b> we collect what we need to plan your meals and run your account. We don&apos;t sell your personal information, {SPONSORSHIP_POLICY.privacyShort} (see Sponsors below), and you can delete your account from Settings at any time.</p>
       </>}
       sections={[
         {
@@ -92,7 +92,7 @@ export default function Privacy() {
           id: "retention", title: "How long we keep it",
           body: <>
             <p>We keep your information while your account is open. When you delete your account, we delete your account, profile, photo, usage events and cart-handoff history, and cancel any active subscription. If you were the last member of your household, we also delete the household&apos;s lists, pantry, plans, trips, receipt scans, share pages and loyalty cards. If others remain, those stay with the household.</p>
-            <p><b>Receipts:</b> photos are never stored. The lines read from a receipt stay in your Receipts page until you delete the scan or your account.</p>
+            <p><b>Receipts:</b> photos are never stored. The lines read from a receipt belong to your household&apos;s Receipts page and stay there until someone in the household deletes the scan, or until the last member deletes their account. If other people remain in your household when you delete your account, the household&apos;s receipt scans and share pages stay with them. To remove one first, delete the scan in Receipts or turn off the share page.</p>
             <p>Copies can remain in backups and logs for a limited time before they are overwritten. Stripe keeps payment records as financial law requires.</p>
           </>,
         },

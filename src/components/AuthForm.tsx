@@ -3,6 +3,7 @@ import { useState, type FormEvent } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { api, ApiError } from "@/lib/client";
+import { SUPPORT_EMAIL } from "@/lib/legal";
 import { Alert, Spinner } from "./ui";
 
 export function AuthForm({ mode }: { mode: "login" | "signup" }) {
@@ -46,7 +47,10 @@ export function AuthForm({ mode }: { mode: "login" | "signup" }) {
       )}
       <button className="btn-primary w-full" disabled={busy}>{busy && <Spinner />}{mode === "signup" ? "Create my account" : "Sign in"}</button>
       {mode === "signup" ? <p className="text-center text-xs text-ink-soft">By creating an account you agree to the <Link href="/terms" className="underline">Terms of Service</Link> and <Link href="/privacy" className="underline">Privacy Policy</Link>.</p>
-        : <p className="text-center text-xs text-ink-soft"><Link href="/privacy" className="underline">Privacy Policy</Link> · <Link href="/terms" className="underline">Terms of Service</Link></p>}
+        : <>
+          <p className="text-center text-sm text-ink-soft" data-testid="login-recovery">Forgot your password? <a className="font-semibold text-leaf-700 underline" href={`mailto:${SUPPORT_EMAIL}?subject=${encodeURIComponent("Help getting back into my account")}`}>Email us and we&apos;ll help you get back in.</a></p>
+          <p className="text-center text-xs text-ink-soft"><Link href="/privacy" className="underline">Privacy Policy</Link> · <Link href="/terms" className="underline">Terms of Service</Link></p>
+        </>}
     </form>
   );
 }

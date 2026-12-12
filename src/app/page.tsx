@@ -34,7 +34,7 @@ export default async function Landing() {
           <h1 className="mt-4 text-4xl font-bold leading-tight tracking-tight sm:text-5xl">Eat for your macros. Pay the discount price. Every week.</h1>
           <p className="mt-5 max-w-xl text-lg text-ink-soft">GroceryGetter scans every weekly circular within 5 miles of you, finds what&apos;s actually cheap this week, and turns it into a 7-day meal plan and a store-by-store shopping list your whole household can check off together.</p>
           <div className="mt-8 flex flex-wrap gap-3">
-            <Link href={v ? "/app" : "/signup"} className="btn-primary btn-lg">See this week&apos;s deals near me<ArrowRight className="h-4 w-4" /></Link>
+            <Link href={v ? "/app" : "/signup"} className="btn-primary btn-lg">{v ? "See this week's deals near me" : "Start free to see deals near me"}<ArrowRight className="h-4 w-4" /></Link>
             <Link href="/pricing" className="btn-secondary btn-lg">How Pro works</Link>
           </div>
           <ul className="mt-8 grid gap-2 text-sm text-ink-soft sm:grid-cols-2">

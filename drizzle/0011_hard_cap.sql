@@ -1,0 +1,1 @@
+ALTER TABLE `profiles` ADD `hard_cap` integer DEFAULT false NOT NULL;

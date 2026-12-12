@@ -1,0 +1,55 @@
+import { describe, it, expect } from "vitest";
+import { readFileSync } from "node:fs";
+import { RECIPES } from "@/data/recipes";
+import { SPONSORSHIP_POLICY } from "@/lib/legal";
+import { PRO_TRIAL_DAYS } from "@/lib/auth/access";
+
+const src = (p: string) => readFileSync(p, "utf8");
+
+describe("recipe steps never hard-code a count that only fits the written serving size", () => {
+  it("has no 'divide into 4 jars' or 'form 8 patties' style steps", () => {
+    const COUNT = /\b(?:form|drop|roll into|divide into|make|shape into)\s+(?:about\s+)?\d+\s+(?:jars|patties|meatballs|biscuits|bites|wells|burgers|balls|cakes|burritos|sandwiches)\b(?!\s+per serving)/i;
+    const hits = RECIPES.flatMap((r) => r.instructions.filter((s) => COUNT.test(s)).map((s) => `${r.id}: ${s}`));
+    expect(hits).toEqual([]);
+  });
+  it("tells solo oats eaters one jar per serving", () => {
+    const oats = RECIPES.find((r) => r.id === "overnight_oats")!;
+    expect(oats.instructions.join(" ")).toMatch(/one jar per serving/);
+  });
+});
+
+describe("what the pages promise", () => {
+  it("the privacy summary does not say 'no ads' while sponsored products exist", () => {
+    const privacy = src("src/app/privacy/page.tsx");
+    expect(privacy).not.toMatch(/third-party ads/);
+    expect(privacy).toContain("SPONSORSHIP_POLICY.privacyShort");
+    expect(SPONSORSHIP_POLICY.privacyShort).toMatch(/Sponsored/);
+    expect(SPONSORSHIP_POLICY.privacyShort).toMatch(/lowest-priced/);
+  });
+  it("signup explains the free trial and that no card is needed", () => {
+    const signup = src("src/app/signup/page.tsx");
+    expect(PRO_TRIAL_DAYS).toBe(28);
+    expect(signup).toContain("PRO_TRIAL_DAYS");
+    expect(signup).toMatch(/no card needed/i);
+  });
+  it("no page promises Pro pays for itself on the first trip", () => {
+    for (const f of ["src/app/pricing/page.tsx", "src/components/UpgradeButton.tsx", "src/app/page.tsx"]) {
+      expect(src(f), f).not.toMatch(/pays for itself|save far more than \$5|on the first trip/i);
+    }
+    expect(src("src/app/pricing/page.tsx")).toMatch(/can&apos;t guarantee what you will save/);
+  });
+  it("privacy says shared receipt scans may stay when others remain in the household", () => {
+    const privacy = src("src/app/privacy/page.tsx");
+    expect(privacy).toMatch(/If other people remain in your household when you delete your account, the household&apos;s receipt scans and share pages stay with them/);
+    expect(privacy).not.toMatch(/until you delete the scan or your account/);
+  });
+  it("the sign-in form shows a way to recover a forgotten password", () => {
+    const form = src("src/components/AuthForm.tsx");
+    expect(form).toContain('data-testid="login-recovery"');
+    expect(form).toMatch(/mailto:\$\{SUPPORT_EMAIL\}/);
+  });
+  it("the landing button does not promise deals before it asks for an account", () => {
+    const home = src("src/app/page.tsx");
+    expect(home).toMatch(/Start free to see deals near me/);
+  });
+});

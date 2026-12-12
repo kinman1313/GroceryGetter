@@ -54,6 +54,8 @@ export const profiles = sqliteTable("profiles", {
   maxPrepMinutes: integer("max_prep_minutes").notNull().default(45),
   leftoverNight: integer("leftover_night", { mode: "boolean" }).notNull().default(false),
   weekendSpecials: integer("weekend_specials", { mode: "boolean" }).notNull().default(true),
+  /** When true the register total (staples included) is a hard limit; when false it is a goal and the plan may run over. */
+  hardCap: integer("hard_cap", { mode: "boolean" }).notNull().default(false),
   excludedStoreIds: json<string[]>("excluded_store_ids").notNull().default(sql`'[]'`),
   onboarded: integer("onboarded", { mode: "boolean" }).notNull().default(false),
   updatedAt: integer("updated_at").notNull().default(sql`(unixepoch() * 1000)`),
@@ -367,6 +369,8 @@ export type PlanConstraints = {
   leftoverNight?: boolean;
   /** Weekend dinners may run long (roasts, braises) and favour a steak or roast. Absent means on. */
   weekendSpecials?: boolean;
+  /** Treat the budget as a hard limit on the amount due at the register. Absent means a soft goal. */
+  hardCap?: boolean;
 };
 export type PlanSummary = {
   totalCents: number;
@@ -382,6 +386,9 @@ export type PlanSummary = {
   travelMiles: number;
   /** Stores on the route whose street location is not confirmed (their miles are not in travelMiles). */
   unlocatedStoreNames?: string[];
+  /** Set when the household chose a hard cap: whether the amount due at the register came in at or under it. */
+  hardCap?: boolean;
+  capMet?: boolean;
   explanation: string;
   tips: string[];
   aiModel: string | null;
