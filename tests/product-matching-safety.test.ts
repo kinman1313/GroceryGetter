@@ -40,6 +40,18 @@ describe("species guard: one animal is never filed as another", () => {
     expect(idOf("Ground Pork")).toBe("ground_pork");
     expect(idOf("Ground Beef 80/20 Chuck")).toBe("ground_beef");
   });
+  it("does not lose products sold in every species: beef sausage, chicken franks and mixed links still match", () => {
+    expect(idOf("Garcia Beef Sausage")).toBe("sausage");
+    expect(idOf("Gwaltney Chicken Franks")).toBe("hot_dogs");
+    expect(idOf("Moo and Oink Pork, Turkey or Beef Sausage Links")).toBe("sausage");
+    expect(idOf("Parker House Regular or Chicken Polish Sausage")).toBe("sausage");
+  });
+  it("keeps mixed products that name the product's own animal: beef and pork meatballs", () => {
+    expect(idOf("Bella's Beef & Pork Meatballs")).not.toBeNull();
+  });
+  it("matches pork riblets and Spanish pork rib names as pork ribs", () => {
+    expect(idOf("Costilla de Puerco Fresh Pork Riblets")).toBe("pork_ribs");
+  });
   it("species helpers", () => {
     expect([...speciesIn("seasoned pork steaks")]).toEqual(["pork"]);
     expect(speciesConflict("pork steaks", ["protein", "beef"])).toBe(true);
