@@ -2,6 +2,7 @@ import { eq } from "drizzle-orm";
 import { getDb, schema } from "@/db";
 import { fetchJson } from "@/lib/http";
 import { isValidZip } from "@/lib/geo";
+import { nominatimSlot } from "./stores";
 
 export type GeoPoint = { zip: string; lat: number; lng: number; city: string | null; state: string | null; approximate: boolean };
 
@@ -55,6 +56,7 @@ export async function geocodeZip(zip: string): Promise<GeoPoint> {
   } catch { /* fall through */ }
   if (!point) {
     try {
+      await nominatimSlot();
       const n = await fetchJson<Nominatim>(`https://nominatim.openstreetmap.org/search?postalcode=${zip}&country=US&format=jsonv2&addressdetails=1&limit=1`, { timeoutMs: 8000 });
       const r = n?.[0];
       if (r) {
