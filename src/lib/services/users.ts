@@ -83,6 +83,9 @@ export async function deleteAccount(userId: string) {
         }
       }
     }
+    // events and affiliate_clicks carry a userId without a foreign key, so they are removed by hand.
+    await tx.delete(schema.events).where(eq(schema.events.userId, userId));
+    await tx.delete(schema.affiliateClicks).where(eq(schema.affiliateClicks.userId, userId));
     await tx.delete(schema.users).where(eq(schema.users.id, userId));
   });
 }

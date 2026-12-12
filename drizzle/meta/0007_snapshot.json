@@ -1,7 +1,7 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "7d347a3e-9ec9-4ab7-adf7-3556dd1c4c06",
+  "id": "b456fa55-9e62-4bc7-93d9-7b08632ba683",
   "prevId": "17f8b3eb-e87b-41c9-b526-3ff60d2b4a40",
   "tables": {
     "affiliate_clicks": {
@@ -479,13 +479,6 @@
         },
         "flipp_category": {
           "name": "flipp_category",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        },
-        "size_text": {
-          "name": "size_text",
           "type": "text",
           "primaryKey": false,
           "notNull": false,
@@ -2984,6 +2977,13 @@
         },
         "trial_ends_at": {
           "name": "trial_ends_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "trial_reminder_sent_at": {
+          "name": "trial_reminder_sent_at",
           "type": "integer",
           "primaryKey": false,
           "notNull": false,

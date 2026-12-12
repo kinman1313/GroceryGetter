@@ -6,7 +6,8 @@ import { env } from "@/lib/env";
 import { track } from "./events";
 import { UserError } from "./users";
 
-export const PRO_PRICE_CENTS = 500;
+import type { BillingInterval } from "@/lib/pricing";
+export { PRO_PRICE_CENTS, PRO_YEARLY_PRICE_CENTS, PRO_YEARLY_SAVINGS_DOLLARS, PRO_YEARLY_LABEL, type BillingInterval } from "@/lib/pricing";
 export const PRO_FEATURES = ["AI 7-day meal plan built from this week's discounts", "Macro tracking against your targets", "Aisle-by-aisle list, grouped per store", "Pantry memory and smart regeneration", "One-tap cart handoff to Instacart, Walmart and Kroger"];
 
 let stripeClient: Stripe | null = null;
@@ -20,6 +21,11 @@ export type BillingMode = "stripe" | "sandbox" | "off";
 /** stripe: real checkout. sandbox: instant free upgrades (dev/preview only). off: Pro can't be bought yet. */
 export const billingMode = (): BillingMode => (env.stripe.enabled ? "stripe" : env.billingSandboxAllowed ? "sandbox" : "off");
 
+/** The yearly plan needs its own Stripe price; sandbox billing always offers it. */
+export function yearlyAvailable(mode: BillingMode = billingMode()): boolean {
+  return mode === "sandbox" || (mode === "stripe" && Boolean(env.stripe.yearlyPriceId));
+}
+
 /**
  * Subscribing during the free trial keeps the days that are left: Stripe starts billing when the
  * trial ends. Stripe needs a trial end at least 48 hours out, so the last two days bill right away.
@@ -29,7 +35,8 @@ export function checkoutTrialEnd(user: Pick<User, "trialEndsAt">, now: number): 
   return Math.floor(user.trialEndsAt / 1000);
 }
 
-export async function createCheckout(user: User): Promise<{ url: string }> {
+export async function createCheckout(user: User, interval: BillingInterval = "month"): Promise<{ url: string }> {
+  if (interval === "year" && !yearlyAvailable()) throw new UserError(400, "The yearly plan isn't available yet. Choose monthly for now.");
   const s = stripe();
   let customerId = user.stripeCustomerId;
   if (!customerId) {
@@ -42,7 +49,7 @@ export async function createCheckout(user: User): Promise<{ url: string }> {
   const session = await s.checkout.sessions.create({
     mode: "subscription",
     customer: customerId,
-    line_items: [{ price: env.stripe.priceId, quantity: 1 }],
+    line_items: [{ price: interval === "year" ? env.stripe.yearlyPriceId : env.stripe.priceId, quantity: 1 }],
     success_url: `${env.appUrl}/app?upgraded=1`,
     cancel_url: `${env.appUrl}/pricing?canceled=1`,
     allow_promotion_codes: true,
@@ -50,7 +57,7 @@ export async function createCheckout(user: User): Promise<{ url: string }> {
     subscription_data: { metadata: { userId: user.id }, ...(trialEnd ? { trial_end: trialEnd } : {}) },
   });
   if (!session.url) throw new UserError(500, "Stripe did not return a checkout URL");
-  await track(user.id, "billing.checkout_started", { mode: "stripe", keepsTrial: Boolean(trialEnd) });
+  await track(user.id, "billing.checkout_started", { mode: "stripe", interval, keepsTrial: Boolean(trialEnd) });
   return { url: session.url };
 }
 
@@ -58,6 +65,27 @@ export async function createPortal(user: User): Promise<{ url: string }> {
   if (!user.stripeCustomerId) throw new UserError(400, "No billing account yet");
   const session = await stripe().billingPortal.sessions.create({ customer: user.stripeCustomerId, return_url: `${env.appUrl}/app/settings` });
   return { url: session.url };
+}
+
+/**
+ * Account deletion: cancel every live subscription now, so a deleted account is never billed again.
+ * Throws if Stripe can't be reached, so the account isn't deleted while a subscription would keep charging.
+ */
+export async function cancelSubscriptionsForDeletion(user: Pick<User, "stripeCustomerId">): Promise<number> {
+  if (!user.stripeCustomerId || billingMode() !== "stripe") return 0;
+  const s = stripe();
+  let cancelled = 0;
+  try {
+    for await (const sub of s.subscriptions.list({ customer: user.stripeCustomerId, status: "all", limit: 100 })) {
+      if (["canceled", "incomplete_expired"].includes(sub.status)) continue;
+      await s.subscriptions.cancel(sub.id, { invoice_now: false, prorate: false });
+      cancelled++;
+    }
+  } catch (err) {
+    if ((err as { code?: string })?.code === "resource_missing") return cancelled; // customer already gone in Stripe
+    throw new UserError(502, "We couldn't cancel your subscription with Stripe. Please try again, or cancel it in Manage subscription first.");
+  }
+  return cancelled;
 }
 
 /**
@@ -120,11 +148,11 @@ export async function handleStripeEvent(rawBody: string, signature: string | nul
 }
 
 /** Sandbox billing when Stripe keys are absent: instant upgrade/cancel so the product is fully usable. */
-export async function sandboxSetPlan(user: User, action: "subscribe" | "cancel") {
+export async function sandboxSetPlan(user: User, action: "subscribe" | "cancel", interval: BillingInterval = "month") {
   const db = await getDb();
   if (action === "subscribe") {
-    await db.update(schema.users).set({ plan: "pro", planSource: "sandbox", planRenewsAt: Date.now() + 30 * 86400000, planCancelAt: null }).where(eq(schema.users.id, user.id));
-    await track(user.id, "billing.subscribed", { mode: "sandbox" });
+    await db.update(schema.users).set({ plan: "pro", planSource: "sandbox", planRenewsAt: Date.now() + (interval === "year" ? 365 : 30) * 86400000, planCancelAt: null }).where(eq(schema.users.id, user.id));
+    await track(user.id, "billing.subscribed", { mode: "sandbox", interval });
   } else {
     await db.update(schema.users).set({ plan: "free", planSource: "none", planRenewsAt: null, planCancelAt: null }).where(eq(schema.users.id, user.id));
     await track(user.id, "billing.ended", { mode: "sandbox" });

@@ -111,7 +111,13 @@ body { @apply bg-paper text-ink antialiased; }
   .banner { @apply bg-banner text-on-banner; }
   .btn-banner { @apply btn bg-on-banner text-banner hover:opacity-90; }
   .chip-on { @apply border-leaf-600 bg-leaf-50 text-leaf-900; }
-  .receipt { font-family: var(--font-mono); background: repeating-linear-gradient(0deg, var(--color-surface), var(--color-surface) 28px, var(--color-surface-2) 28px, var(--color-surface-2) 29px); }
+  /* Landing-page Receipt Flex mockup: the theme's banner colors as a stage, the real receipt paper on top. */
+  .receipt-stage { position: relative; overflow: hidden; color: var(--color-on-banner); background: radial-gradient(120% 90% at 0% 0%, var(--color-banner-2), var(--color-banner) 70%); }
+  .receipt-stage::before { content: ""; position: absolute; inset: 0; pointer-events: none; opacity: 0.08; background-image: radial-gradient(var(--color-on-banner) 1px, transparent 1.4px); background-size: 14px 14px; }
+  .receipt-stage > * { position: relative; }
+  .receipt-tilt { transform: rotate(-1.2deg); }
+  .receipt-sticker { background: var(--color-citrus-400); color: #14201a; transform: rotate(10deg); box-shadow: 0 6px 16px -6px rgb(0 0 0 / 0.45), inset 0 0 0 3px rgb(255 255 255 / 0.35); }
+  @media (prefers-reduced-motion: reduce) { .receipt-tilt, .receipt-sticker { transform: none; } }
   /* Receipt Flex: thermal paper with torn ends. Paper stays paper-white in every theme, like the real thing. */
   .receipt-paper { position: relative; margin: 8px 0; background: #fbf9f2; color: #2b2b28; font-family: var(--font-mono); filter: drop-shadow(0 10px 18px rgb(0 0 0 / 0.16)); }
   .receipt-paper::before, .receipt-paper::after { content: ""; position: absolute; left: 0; right: 0; height: 8px; background-repeat: repeat-x; }
@@ -125,3 +131,12 @@ body { @apply bg-paper text-ink antialiased; }
 
 @keyframes fade-up { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
 .fade-up { animation: fade-up 0.35s ease-out both; }
+
+/* Privacy Policy and Terms of Service prose */
+.legal p { margin-top: 0.75rem; line-height: 1.7; }
+.legal section ul { margin-top: 0.5rem; list-style: disc; padding-left: 1.25rem; line-height: 1.65; }
+.legal section li + li { margin-top: 0.35rem; }
+.legal h3 { margin-top: 1.25rem; font-weight: 700; }
+.legal p a, .legal section li a, .legal td a { text-decoration: underline; text-underline-offset: 2px; }
+.legal table { margin-top: 0.75rem; width: 100%; border-collapse: collapse; font-size: 0.875rem; }
+.legal th, .legal td { border-top: 1px solid var(--color-line); padding: 0.5rem 0.5rem 0.5rem 0; text-align: left; vertical-align: top; }

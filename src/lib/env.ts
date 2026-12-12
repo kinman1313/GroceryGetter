@@ -45,7 +45,17 @@ export const env = {
     get secretKey() { return process.env.STRIPE_SECRET_KEY || ""; },
     get webhookSecret() { return process.env.STRIPE_WEBHOOK_SECRET || ""; },
     get priceId() { return process.env.STRIPE_PRICE_ID_PRO_MONTHLY || ""; },
+    /** Optional: the yearly plan is offered only when this is set. */
+    get yearlyPriceId() { return process.env.STRIPE_PRICE_ID_PRO_YEARLY || ""; },
     get enabled() { return Boolean(process.env.STRIPE_SECRET_KEY && process.env.STRIPE_PRICE_ID_PRO_MONTHLY); },
+  },
+  /** Transactional email through Resend. Off (emails skipped, logged) until RESEND_API_KEY is set. */
+  email: {
+    get resendApiKey() { return process.env.RESEND_API_KEY || ""; },
+    /** Must be on a domain verified in Resend. */
+    get from() { return process.env.EMAIL_FROM || "GroceryGetter <hello@yourgrocerygetter.com>"; },
+    get replyTo() { return process.env.EMAIL_REPLY_TO || "hello@yourgrocerygetter.com"; },
+    get enabled() { return Boolean(process.env.RESEND_API_KEY) && !bool(process.env.DISABLE_EMAIL); },
   },
   instacart: {
     get apiKey() { return process.env.INSTACART_API_KEY || ""; },
