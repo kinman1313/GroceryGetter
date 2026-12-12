@@ -3,7 +3,7 @@ import { getDb, schema } from "@/db";
 import { env } from "@/lib/env";
 import { newId } from "@/lib/ids";
 import { fetchJson } from "@/lib/http";
-import { getList } from "./lists";
+import { getList, markCartResult } from "./lists";
 import { logClick } from "./cart";
 import { UserError } from "./users";
 
@@ -60,7 +60,7 @@ export async function krogerAddListToCart(userId: string, householdId: string, l
   if (!token) throw new UserError(401, "Connect your Kroger account first");
   const { items } = await getList(householdId, listId);
   const open = items.filter((i) => !i.checked && i.storeName !== "Pantry");
-  const added: string[] = []; const missed: string[] = [];
+  const added: { id: string; label: string }[] = []; const missed: { id: string; label: string }[] = [];
   const upcs: { upc: string; quantity: number }[] = [];
   for (const i of open) {
     try {
@@ -68,16 +68,18 @@ export async function krogerAddListToCart(userId: string, householdId: string, l
       const url = `${API}/products?filter.term=${encodeURIComponent(term)}&filter.limit=3${locationId ? `&filter.locationId=${locationId}` : ""}`;
       const res = await fetchJson<{ data: { upc: string; description: string }[] }>(url, { headers: { authorization: `Bearer ${token}` }, timeoutMs: 12000 });
       const p = res.data?.[0];
-      if (!p) { missed.push(i.label); continue; }
+      if (!p) { missed.push({ id: i.id, label: i.label }); continue; }
       upcs.push({ upc: p.upc, quantity: Math.max(1, Math.round(i.qty)) });
-      added.push(i.label);
-    } catch { missed.push(i.label); }
+      added.push({ id: i.id, label: i.label });
+    } catch { missed.push({ id: i.id, label: i.label }); }
   }
   if (upcs.length) {
     const res = await fetch(`${API}/cart/add`, { method: "PUT", headers: { authorization: `Bearer ${token}`, "content-type": "application/json" }, body: JSON.stringify({ items: upcs }), signal: AbortSignal.timeout(20000) });
     if (!res.ok && res.status !== 204) throw new UserError(502, `Kroger cart add failed (${res.status})`);
   }
+  // Only now that Kroger accepted the cart: check off what went in, flag what it didn't have.
+  await markCartResult(listId, userId, added.map((a) => a.id), missed.map((m) => m.id));
   const basket = open.reduce((s, i) => s + i.estPriceCents, 0);
   await logClick(userId, listId, "kroger", basket);
-  return { added, missed, cartUrl: "https://www.kroger.com/cart" };
+  return { added: added.map((a) => a.label), missed: missed.map((m) => m.label), cartUrl: "https://www.kroger.com/cart" };
 }

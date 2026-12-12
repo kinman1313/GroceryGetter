@@ -64,6 +64,13 @@
       "when": 1797070977548,
       "tag": "0008_deal_size_text",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "6",
+      "when": 1797073758473,
+      "tag": "0009_kroger_cart_status",
+      "breakpoints": true
     }
   ]
 }

@@ -1,5 +1,5 @@
 import { storeRegularCents } from "@/lib/normalize";
-import { and, asc, desc, eq, sql } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, sql } from "drizzle-orm";
 import { getDb, schema } from "@/db";
 import type { ShoppingList, ShoppingListItem } from "@/db/schema";
 import { CATALOG_BY_ID } from "@/data/catalog";
@@ -44,7 +44,7 @@ export async function setItemChecked(householdId: string, userId: string, itemId
   const db = await getDb();
   const [item] = await db.select({ item: schema.shoppingListItems, list: schema.shoppingLists }).from(schema.shoppingListItems).innerJoin(schema.shoppingLists, eq(schema.shoppingLists.id, schema.shoppingListItems.listId)).where(eq(schema.shoppingListItems.id, itemId));
   if (!item || item.list.householdId !== householdId) throw new UserError(404, "Item not found");
-  await db.update(schema.shoppingListItems).set({ checked, checkedBy: checked ? userId : null, updatedAt: Date.now() }).where(eq(schema.shoppingListItems.id, itemId));
+  await db.update(schema.shoppingListItems).set({ checked, checkedBy: checked ? userId : null, cartStatus: null, updatedAt: Date.now() }).where(eq(schema.shoppingListItems.id, itemId));
   await bump(item.list.id);
 }
 
@@ -102,10 +102,19 @@ export async function removeListItem(householdId: string, itemId: string) {
   await bump(row.list.id);
 }
 
+/** After a cart handoff: check off what went into the cart, flag what the retailer didn't have. */
+export async function markCartResult(listId: string, userId: string, addedIds: string[], missedIds: string[]) {
+  const db = await getDb();
+  const now = Date.now();
+  if (addedIds.length) await db.update(schema.shoppingListItems).set({ checked: true, checkedBy: userId, cartStatus: "kroger", updatedAt: now }).where(and(eq(schema.shoppingListItems.listId, listId), inArray(schema.shoppingListItems.id, addedIds)));
+  if (missedIds.length) await db.update(schema.shoppingListItems).set({ cartStatus: "kroger_missing", updatedAt: now }).where(and(eq(schema.shoppingListItems.listId, listId), inArray(schema.shoppingListItems.id, missedIds)));
+  await bump(listId);
+}
+
 export async function clearChecked(householdId: string, listId: string) {
   const { list } = await getList(householdId, listId);
   const db = await getDb();
-  await db.update(schema.shoppingListItems).set({ checked: false, checkedBy: null, updatedAt: Date.now() }).where(eq(schema.shoppingListItems.listId, list.id));
+  await db.update(schema.shoppingListItems).set({ checked: false, checkedBy: null, cartStatus: null, updatedAt: Date.now() }).where(eq(schema.shoppingListItems.listId, list.id));
   await bump(list.id);
 }
 

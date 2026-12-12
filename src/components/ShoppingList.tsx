@@ -44,7 +44,7 @@ export function ShoppingList({ me, householdName, kroger, krogerFlash, instacart
 
   async function toggle(item: ShoppingListItem) {
     const next = !item.checked;
-    setItems((xs) => xs.map((x) => (x.id === item.id ? { ...x, checked: next, checkedBy: next ? me : null } : x)));
+    setItems((xs) => xs.map((x) => (x.id === item.id ? { ...x, checked: next, checkedBy: next ? me : null, cartStatus: null } : x)));
     try { await api(`/api/list/items/${item.id}`, { method: "PATCH", json: { checked: next } }); versionRef.current = 0; await load(); } catch { setItems((xs) => xs.map((x) => (x.id === item.id ? item : x))); }
   }
   async function remove(item: ShoppingListItem) { setItems((xs) => xs.filter((x) => x.id !== item.id)); try { await api(`/api/list/items/${item.id}`, { method: "DELETE" }); versionRef.current = 0; await load(); } catch { await load(); } }
@@ -102,6 +102,8 @@ export function ShoppingList({ me, householdName, kroger, krogerFlash, instacart
                   <div className="min-w-0 flex-1">
                     <div className={cn("text-sm font-medium", i.checked && "line-through")}>{i.qty !== 1 && <span className="mr-1 tabular-nums text-ink-soft">{i.qty}×</span>}{i.label}{i.unitLabel && <span className="ml-1 text-xs text-ink-soft">({i.unitLabel})</span>}</div>
                     {i.detail && <div className="text-xs text-ink-soft">{i.detail}{i.checked && i.checkedBy && i.checkedBy !== me ? " · checked by a housemate" : ""}</div>}
+                    {i.cartStatus === "kroger" && <div className="mt-0.5 text-xs font-medium text-leaf-700">In your Kroger cart</div>}
+                    {i.cartStatus === "kroger_missing" && !i.checked && <div className="mt-0.5 text-xs font-medium text-citrus-600">Not found at Kroger, still to buy</div>}
                   </div>
                   <div className="text-right text-sm tabular-nums">{i.storeName !== "Pantry" && <div>{fmtMoney(i.estPriceCents)}</div>}{i.retailPriceCents > i.estPriceCents && <div className="text-[11px] text-ink-soft line-through">{fmtMoney(i.retailPriceCents)}</div>}</div>
                   <button onClick={() => remove(i)} className="btn-ghost -mr-2 p-1.5 text-ink-soft opacity-0 transition group-hover:opacity-100 focus:opacity-100" aria-label="Remove"><Trash2 className="h-4 w-4" /></button>
@@ -120,7 +122,7 @@ export function ShoppingList({ me, householdName, kroger, krogerFlash, instacart
           {kroger === "connected" && <CartBtn busy={cartBusy === "kroger"} onClick={() => cart("kroger")} title="Kroger family stores" body="Adds items directly to your Kroger cart via your linked account" />}
           {kroger === "available" && <a href="/api/integrations/kroger/connect" className="flex w-full items-center justify-between rounded-xl border border-line p-3 text-left hover:bg-paper-2"><span><span className="block font-semibold">Connect Kroger</span><span className="text-xs text-ink-soft">Sign in once; after that items go straight into your Kroger cart</span></span><ExternalLink className="h-4 w-4 text-ink-soft" /></a>}
         </div>
-        {handoff && ("added" in handoff ? <Alert tone="success" className="mt-4">Added {handoff.added.length} items to your Kroger cart{handoff.missed.length ? `; couldn't match ${handoff.missed.length} (${handoff.missed.slice(0, 3).join(", ")}…)` : ""}. <a className="underline" href={handoff.cartUrl} target="_blank" rel="noopener">Open cart</a></Alert> : <Alert tone="info" className="mt-4">{handoff.note} <a className="underline" href={handoff.url} target="_blank" rel="noopener">Open again</a></Alert>)}
+        {handoff && ("added" in handoff ? <Alert tone="success" className="mt-4">Added {handoff.added.length} {handoff.added.length === 1 ? "item" : "items"} to your Kroger cart and checked {handoff.added.length === 1 ? "it" : "them"} off.{handoff.missed.length ? ` Kroger didn't have ${handoff.missed.length}: ${handoff.missed.join(", ")}. Those stay on your list, marked "Not found at Kroger".` : ""} <a className="underline" href={handoff.cartUrl} target="_blank" rel="noopener">Open cart</a></Alert> : <Alert tone="info" className="mt-4">{handoff.note} <a className="underline" href={handoff.url} target="_blank" rel="noopener">Open again</a></Alert>)}
       </Modal>
 
       <Modal open={doneOpen} onClose={() => setDoneOpen(false)} title="Finish this trip">
