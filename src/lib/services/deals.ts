@@ -14,10 +14,13 @@ export type DealFilters = { category?: string | null; chainSlug?: string | null;
 export type NearbyContext = { zip: string; center: { lat: number; lng: number; city: string | null; state: string | null }; stores: (Store & { distanceMiles: number })[]; chainSlugs: string[]; live: boolean };
 
 /** Everything a page needs to show "deals near me": geocoded center, stores within radius, freshness. */
-export async function nearbyContext(opts: { userId?: string; zip: string; radiusMiles: number; excludedStoreIds?: string[]; refresh?: boolean }): Promise<NearbyContext> {
+export async function nearbyContext(opts: { userId?: string; zip: string; radiusMiles: number; excludedStoreIds?: string[]; refresh?: boolean; known?: { lat: number | null; lng: number | null; city: string | null } }): Promise<NearbyContext> {
   const fresh = await ensureFreshDeals(opts.zip, opts.radiusMiles, { force: opts.refresh });
   const center = await geocodeZip(opts.zip);
-  if (opts.userId && !center.approximate) await setProfileLocation(opts.userId, { lat: center.lat, lng: center.lng, city: center.city, state: center.state });
+  // Only write the profile's location when it changed, not on every page view.
+  const k = opts.known;
+  const locationKnown = k != null && k.lat === center.lat && k.lng === center.lng && k.city === center.city;
+  if (opts.userId && !center.approximate && !locationKnown) await setProfileLocation(opts.userId, { lat: center.lat, lng: center.lng, city: center.city, state: center.state });
   let stores = (await storesNear(center, opts.radiusMiles)).filter((s) => !(opts.excludedStoreIds ?? []).includes(s.id));
   const db = await getDb();
   const liveChains = await db.selectDistinct({ chainSlug: schema.deals.chainSlug, source: schema.deals.source }).from(schema.deals)

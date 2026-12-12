@@ -7,7 +7,7 @@ export const GET = route(async (req) => {
   const sp = req.nextUrl.searchParams;
   const zip = sp.get("zip") || v.profile.zip;
   if (!zip) return fail(400, "Set your ZIP code first");
-  const ctx = await nearbyContext({ userId: v.user.id, zip, radiusMiles: v.profile.radiusMiles, excludedStoreIds: v.profile.excludedStoreIds, refresh: sp.get("refresh") === "1" });
+  const ctx = await nearbyContext({ userId: v.user.id, zip, radiusMiles: v.profile.radiusMiles, known: v.profile, excludedStoreIds: v.profile.excludedStoreIds, refresh: sp.get("refresh") === "1" });
   const sort = (sp.get("sort") as "score" | "discount" | "unit_price" | "price" | "newest" | null) ?? "score";
   const { deals, total } = await queryDeals(ctx, {
     category: sp.get("category"), chainSlug: sp.get("store"), q: sp.get("q"), sort,

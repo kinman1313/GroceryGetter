@@ -1,4 +1,5 @@
 import { and, desc, eq, gte, inArray, lt, sql } from "drizzle-orm";
+import { after } from "next/server";
 import { getDb, schema } from "@/db";
 import { env } from "@/lib/env";
 import { newId } from "@/lib/ids";
@@ -287,16 +288,50 @@ export async function expireStaleDeals(zip: string) {
 }
 
 /** Lazy freshness guard used by every read path: pull a ZIP if we have nothing recent for it. */
-export async function ensureFreshDeals(zip: string, radiusMiles = 5, opts: { force?: boolean; trigger?: IngestTrigger } = {}): Promise<{ fresh: boolean; ran: boolean; result?: IngestionResult }> {
+/** A run still marked "running" after this long died with its function (timeout, redeploy) and no longer blocks a retry. */
+const RUN_STALE_MS = 10 * 60 * 1000;
+
+export type FreshResult = { fresh: boolean; ran: boolean; refreshing?: boolean; result?: IngestionResult };
+
+/**
+ * Makes sure a ZIP has this week's ads without making the shopper wait for a scrape.
+ *
+ * - Ads pulled in the last ~20h: nothing to do.
+ * - Older ads that are still running this week: the page is served from them right away and the
+ *   re-pull happens after the response is sent (a full pull takes 10s to minutes once Kroger shelf
+ *   prices and size lookups are in). Pass `wait: true` to block instead.
+ * - No current ads at all (a ZIP's first use, or a forced refresh): pull now, since there is nothing to show.
+ *
+ * A pull already running for the ZIP on any instance is never started twice.
+ */
+export async function ensureFreshDeals(zip: string, radiusMiles = 5, opts: { force?: boolean; wait?: boolean; trigger?: IngestTrigger } = {}): Promise<FreshResult> {
   const db = await getDb();
+  const now = Date.now();
   const [recent] = await db.select({ fetchedAt: schema.circulars.fetchedAt }).from(schema.circulars)
-    .where(and(eq(schema.circulars.zip, zip), gte(schema.circulars.validTo, Date.now()))).orderBy(desc(schema.circulars.fetchedAt)).limit(1);
-  if (!opts.force && recent && Date.now() - recent.fetchedAt < FRESH_MS) return { fresh: true, ran: false };
-  const [lastRun] = await db.select().from(schema.ingestionRuns).where(eq(schema.ingestionRuns.zip, zip)).orderBy(desc(schema.ingestionRuns.startedAt)).limit(1);
+    .where(and(eq(schema.circulars.zip, zip), gte(schema.circulars.validTo, now))).orderBy(desc(schema.circulars.fetchedAt)).limit(1);
+  if (!opts.force && recent && now - recent.fetchedAt < FRESH_MS) return { fresh: true, ran: false };
+  const [lastRun] = await db.select({ status: schema.ingestionRuns.status, startedAt: schema.ingestionRuns.startedAt }).from(schema.ingestionRuns)
+    .where(eq(schema.ingestionRuns.zip, zip)).orderBy(desc(schema.ingestionRuns.startedAt)).limit(1);
+  const inFlight = locks.has(zip) || (lastRun?.status === "running" && now - lastRun.startedAt < RUN_STALE_MS);
   // Back off after a failure so a broken upstream can't make every page load slow.
-  if (!opts.force && lastRun && lastRun.status === "failed" && Date.now() - lastRun.startedAt < 15 * 60 * 1000 && recent) return { fresh: false, ran: false };
-  const result = await runIngestion({ zip, trigger: opts.trigger ?? "lazy", radiusMiles });
+  const backingOff = lastRun?.status === "failed" && now - lastRun.startedAt < 15 * 60 * 1000;
+  if (!opts.force && recent && (inFlight || backingOff)) return { fresh: false, ran: false, refreshing: inFlight };
+  const run = () => runIngestion({ zip, trigger: opts.trigger ?? "lazy", radiusMiles });
+  if (!opts.force && recent && !opts.wait) {
+    runAfterResponse(run);
+    return { fresh: false, ran: false, refreshing: true };
+  }
+  const result = await run();
   return { fresh: result.status !== "failed", ran: true, result };
+}
+
+/** Runs work after the response is sent (Vercel keeps the function alive for it); outside a request it just runs detached. */
+function runAfterResponse(task: () => Promise<unknown>) {
+  try {
+    after(task);
+  } catch {
+    void task().catch(() => {});
+  }
 }
 
 /** All ZIPs with at least one onboarded household, for the weekly cron. */

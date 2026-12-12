@@ -1,3 +1,4 @@
+import { cache } from "react";
 import { eq } from "drizzle-orm";
 import { getDb, schema } from "@/db";
 import type { Household, Profile, User } from "@/db/schema";
@@ -26,8 +27,13 @@ export function adminUpgradePatch(user: Pick<User, "email" | "role" | "plan" | "
 
 export type Viewer = { user: User; profile: Profile; household: Household; isPro: boolean; isAdmin: boolean; trial: TrialState | null; trialEnded: boolean };
 
-/** Resolves the signed-in user with fresh DB state (plan, household) or null. */
-export async function getViewer(): Promise<Viewer | null> {
+/**
+ * Resolves the signed-in user with fresh DB state (plan, household) or null. Memoized per server
+ * render, so a layout and its page share one lookup instead of each doing four database round trips.
+ */
+export const getViewer = cache(loadViewer);
+
+async function loadViewer(): Promise<Viewer | null> {
   const claims = await readSession();
   if (!claims) return null;
   const db = await getDb();
@@ -38,9 +44,11 @@ export async function getViewer(): Promise<Viewer | null> {
     await db.update(schema.users).set(upgrade).where(eq(schema.users.id, user.id));
     user = { ...user, ...upgrade };
   }
-  const [profile] = await db.select().from(schema.profiles).where(eq(schema.profiles.userId, user.id)).limit(1);
-  let household: Household | undefined;
-  if (user.householdId) [household] = await db.select().from(schema.households).where(eq(schema.households.id, user.householdId)).limit(1);
+  const householdId = user.householdId;
+  const [[profile], [household]] = await Promise.all([
+    db.select().from(schema.profiles).where(eq(schema.profiles.userId, user.id)).limit(1),
+    householdId ? db.select().from(schema.households).where(eq(schema.households.id, householdId)).limit(1) : Promise.resolve([] as Household[]),
+  ]);
   if (!profile || !household) return null;
   const access = proAccess(user, Date.now(), env.billingSandboxAllowed);
   void db.update(schema.users).set({ lastSeenAt: Date.now() }).where(eq(schema.users.id, user.id)).catch(() => {});

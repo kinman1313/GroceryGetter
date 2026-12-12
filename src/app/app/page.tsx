@@ -16,7 +16,7 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
   const v = await requireViewer();
   const sp = await searchParams;
   const zip = v.profile.zip!;
-  const ctx = await nearbyContext({ userId: v.user.id, zip, radiusMiles: v.profile.radiusMiles, excludedStoreIds: v.profile.excludedStoreIds });
+  const ctx = await nearbyContext({ userId: v.user.id, zip, radiusMiles: v.profile.radiusMiles, known: v.profile, excludedStoreIds: v.profile.excludedStoreIds });
   const [stats, top, plan, list, pending, real] = await Promise.all([dealStats(ctx), topDealsByProduct(ctx, 8), activePlan(v.household.id), activeList(v.household.id), pendingReceipt(v.household.id), receiptSavings(v.household.id)]);
   // Back from the store (items checked off, or sent to a cart): the moment to snap the receipt.
   const shopping = Boolean(list?.items.some((i) => i.storeName !== "Pantry" && (i.checked || i.cartStatus)));
