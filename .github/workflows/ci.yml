@@ -1,0 +1,40 @@
+# Runs on every pull request and every push to main. Its "verify" check is
+# the one to require in the main branch ruleset, so nothing merges unless
+# lint, unit tests, the production build and the type check all pass.
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      # Offline demo data only: CI never needs real keys or a real database.
+      DATABASE_URL: file:./data/ci.db
+      AUTH_SECRET: ci-only-secret-ci-only-secret-ci-only-0000
+      DEAL_SOURCE_MODE: demo
+      NEXT_TELEMETRY_DISABLED: "1"
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run lint
+      - run: npm test
+      - run: npm run build
+      # Type check runs after the build because the build writes next-env.d.ts.
+      - run: npm run typecheck
+      - run: npm audit --audit-level=high --omit=dev
