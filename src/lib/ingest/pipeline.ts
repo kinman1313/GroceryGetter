@@ -41,6 +41,15 @@ function defaultSources(): IngestSource[] {
   return s;
 }
 
+/**
+ * Kroger always runs first, whatever order the caller listed: its shelf prices are what the
+ * Kroger-family weekly ads (Flipp) are measured against, so they must be loaded before those ads are saved.
+ */
+export function orderSources(sources: IngestSource[]): IngestSource[] {
+  const rank: Record<IngestSource, number> = { kroger: 0, flipp: 1, demo: 2 };
+  return [...new Set(sources)].sort((a, b) => rank[a] - rank[b]);
+}
+
 /** Full ingestion for a ZIP: geocode → discover stores → pull circulars → normalize → upsert. */
 export async function runIngestion(opts: { zip: string; trigger: IngestTrigger; sources?: IngestSource[]; radiusMiles?: number; onLog?: Logger; force?: boolean }): Promise<IngestionResult> {
   const key = opts.zip;
@@ -55,7 +64,7 @@ async function runIngestionInner(opts: { zip: string; trigger: IngestTrigger; so
   const db = await getDb();
   const log: string[] = [];
   const logger: Logger = (m) => { log.push(`${new Date().toISOString().slice(11, 19)} ${m}`); opts.onLog?.(m); };
-  const sources = opts.sources?.length ? opts.sources : defaultSources();
+  const sources = orderSources(opts.sources?.length ? opts.sources : defaultSources());
   const radius = Math.max(1, Math.min(25, opts.radiusMiles ?? 5));
   const runId = newId();
   const startedAt = Date.now();
