@@ -13,7 +13,7 @@ export default function SignupPage() {
       <Brand />
       <h1 className="mt-8 text-2xl font-bold">Beat the grocery bill this week</h1>
       <p className="mt-1 text-sm text-ink-soft">Deals and your shared list are free forever.</p>
-      <p className="mt-2 rounded-lg bg-leaf-50 px-3 py-2 text-sm text-leaf-900" data-testid="signup-trial-note"><b>Pro is free for {PRO_TRIAL_DAYS} days</b>, no card needed. After that the AI meal plan is ${PRO_PRICE_CENTS / 100}/mo, or you keep the free plan. Nothing is charged unless you subscribe.</p>
+      <p className="mt-2 rounded-lg bg-leaf-50 px-3 py-2 text-sm text-leaf-900" data-testid="signup-trial-note"><b>Pro is free for {PRO_TRIAL_DAYS} days</b>, no card needed. After {PRO_TRIAL_DAYS} days you move to the free plan unless you subscribe (${PRO_PRICE_CENTS / 100}/mo). Nothing is charged otherwise.</p>
       <div className="card mt-6 p-6"><Suspense><AuthForm mode="signup" /></Suspense></div>
       <p className="mt-6 text-center text-sm text-ink-soft">Already have an account? <Link className="font-semibold text-leaf-700" href="/login">Sign in</Link></p>
     </main>

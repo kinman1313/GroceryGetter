@@ -38,3 +38,31 @@ export function trialEndingEmail(p: { to: string; name: string; daysLeft: number
 </div></body></html>`;
   return { to: p.to, subject, text, html };
 }
+
+/** The password reset link. It works once and expires; if the person did not ask, nothing needs doing. */
+export function passwordResetEmail(p: { to: string; name: string; link: string; minutes: number }): Email {
+  const first = p.name.trim().split(/\s+/)[0] || "there";
+  const subject = "Reset your GroceryGetter password";
+  const text = [
+    `Hi ${first},`,
+    "",
+    `Someone asked to reset the password for your GroceryGetter account. To choose a new one, open this link within ${p.minutes} minutes. It works once:`,
+    p.link,
+    "",
+    "If you didn't ask for this, ignore this email. Your password has not changed and nobody can use the link without this email.",
+    "",
+    `Questions? Write to ${SUPPORT_EMAIL}.`,
+    "",
+    "GroceryGetter",
+  ].join("\n");
+  const html = `<!doctype html><html><body style="margin:0;background:#f6f7f2;font-family:-apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif;color:#1d2a22">
+<div style="max-width:520px;margin:0 auto;padding:32px 24px">
+<p style="font-size:20px;font-weight:700;margin:0 0 16px">Reset your password</p>
+<p style="margin:0 0 12px">Hi ${escapeHtml(first)},</p>
+<p style="margin:0 0 20px">Someone asked to reset the password for your GroceryGetter account. The link below works once and expires in ${p.minutes} minutes.</p>
+<p style="margin:0 0 24px"><a href="${escapeHtml(p.link)}" style="display:inline-block;background:#1d7759;color:#fff;text-decoration:none;font-weight:700;padding:12px 20px;border-radius:10px">Choose a new password</a></p>
+<p style="margin:0 0 12px;font-size:13px;color:#5b6b60">If you didn't ask for this, ignore this email. Your password has not changed.</p>
+<p style="margin:0;font-size:13px;color:#5b6b60">Questions? Write to <a href="mailto:${escapeHtml(SUPPORT_EMAIL)}" style="color:#1d7759">${escapeHtml(SUPPORT_EMAIL)}</a>.</p>
+</div></body></html>`;
+  return { to: p.to, subject, text, html };
+}

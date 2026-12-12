@@ -34,6 +34,7 @@ export function AuthForm({ mode }: { mode: "login" | "signup" }) {
   return (
     <form onSubmit={submit} className="space-y-4">
       {error && <Alert tone="error">{error}</Alert>}
+      {mode === "login" && sp.get("reset") && !error && <Alert tone="success">Password updated. Sign in with your new password.</Alert>}
       {mode === "signup" && (
         <div><label className="label" htmlFor="name">Your name</label><input id="name" name="name" className="input" required autoComplete="given-name" placeholder="Sam" /></div>
       )}
@@ -48,7 +49,7 @@ export function AuthForm({ mode }: { mode: "login" | "signup" }) {
       <button className="btn-primary w-full" disabled={busy}>{busy && <Spinner />}{mode === "signup" ? "Create my account" : "Sign in"}</button>
       {mode === "signup" ? <p className="text-center text-xs text-ink-soft">By creating an account you agree to the <Link href="/terms" className="underline">Terms of Service</Link> and <Link href="/privacy" className="underline">Privacy Policy</Link>.</p>
         : <>
-          <p className="text-center text-sm text-ink-soft" data-testid="login-recovery">Forgot your password? <a className="font-semibold text-leaf-700 underline" href={`mailto:${SUPPORT_EMAIL}?subject=${encodeURIComponent("Help getting back into my account")}`}>Email us and we&apos;ll help you get back in.</a></p>
+          <p className="text-center text-sm text-ink-soft" data-testid="login-recovery"><Link className="font-semibold text-leaf-700 underline" href="/forgot-password">Forgot your password?</Link> We&apos;ll email you a reset link, or <a className="underline" href={`mailto:${SUPPORT_EMAIL}?subject=${encodeURIComponent("Help getting back into my account")}`}>write to us</a>.</p>
           <p className="text-center text-xs text-ink-soft"><Link href="/privacy" className="underline">Privacy Policy</Link> · <Link href="/terms" className="underline">Terms of Service</Link></p>
         </>}
     </form>

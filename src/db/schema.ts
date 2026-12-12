@@ -628,6 +628,23 @@ export const webhookEvents = sqliteTable("webhook_events", {
   processedAt: integer("processed_at").notNull(),
 });
 
+/**
+ * Password reset links. Only a SHA-256 of the emailed token is stored, so a database copy cannot be used to take over an account.
+ * A token works once and expires an hour after it is issued.
+ */
+export const passwordResets = sqliteTable(
+  "password_resets",
+  {
+    id: text("id").primaryKey(),
+    userId: text("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+    tokenHash: text("token_hash").notNull().unique(),
+    expiresAt: integer("expires_at").notNull(),
+    usedAt: integer("used_at"),
+    createdAt: now(),
+  },
+  (t) => [index("password_resets_user_idx").on(t.userId, t.createdAt)],
+);
+
 export type User = typeof users.$inferSelect;
 export type Profile = typeof profiles.$inferSelect;
 export type LoyaltyCard = typeof loyaltyCards.$inferSelect;
