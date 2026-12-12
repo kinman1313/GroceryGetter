@@ -1,4 +1,5 @@
 import { CATALOG, type CatalogItem } from "@/data/catalog";
+import { segmentAt, speciesConflict, speciesIn, itemSpecies } from "./species";
 
 export type MatchResult = { item: CatalogItem; confidence: number; synonym: string; position: number };
 
@@ -47,6 +48,9 @@ function compile(): Compiled[] {
   return compiled;
 }
 
+let byId: Map<string, Compiled> | null = null;
+const compiledById = () => (byId ??= new Map(compile().map((c) => [c.item.id, c])));
+
 export function isLikelyNonFood(name: string | null | undefined, flippCategory?: string | null): boolean {
   if (flippCategory && !FOOD_CATEGORIES.has(flippCategory)) return true;
   const n = ` ${normalize(name)} `;
@@ -69,6 +73,8 @@ export function matchCanonical(rawName: string, opts: { flippCategory?: string |
       const m = s.re.exec(name);
       if (!m) continue;
       const position = m.index + m[1].length;
+      // "Pork Steaks" must not match the beef "steak" synonym: the species named in the same mention has to agree.
+      if (speciesConflict(segmentAt(name, position), c.item.tags)) continue;
       if (!best || s.words > best.words || (s.words === best.words && position < best.position)) best = { text: s.text, words: s.words, position };
     }
     if (!best) continue;
@@ -100,4 +106,28 @@ export function matchCanonical(rawName: string, opts: { flippCategory?: string |
   if (/\borganic\b/.test(name)) confidence *= 0.95;
   const threshold = opts.threshold ?? 0.5;
   return confidence >= threshold ? { ...top, confidence } : null;
+}
+
+/**
+ * Whether a stored ad name still agrees with the product it was matched to. Rows matched before the species guard
+ * existed can carry a wrong product (pork steaks filed as beef steak); the planner and deal search use this to
+ * drop them until the next ingest re-matches them.
+ */
+export function dealNameFitsProduct(rawName: string, canonicalId: string): boolean {
+  const entry = compiledById().get(canonicalId);
+  if (!entry || !itemSpecies(entry.item.tags).size) return true;
+  const item = entry.item;
+  const name = normalize(rawName);
+  const synonyms = entry.syn;
+  let mentioned = false;
+  for (const s of synonyms) {
+    const m = s.re.exec(name);
+    if (!m) continue;
+    mentioned = true;
+    if (!speciesConflict(segmentAt(name, m.index + m[1].length), item.tags)) return true;
+  }
+  if (mentioned) return false;
+  // No synonym in the text (re-matched by an older rule): fall back to the whole name.
+  const seen = speciesIn(name);
+  return seen.size === 0 || !speciesConflict(name, item.tags);
 }

@@ -57,7 +57,7 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
           {plan ? (
             <div className="mt-3">
               <div className="text-sm text-ink-soft">Week of {new Date(plan.plan.weekStart).toLocaleDateString("en-US", { month: "short", day: "numeric" })} · {plan.slots.length} meals · {plan.plan.summary.storeNames.join(" + ")}</div>
-              <div className="mt-2 flex items-baseline gap-2"><span className="text-2xl font-bold">{fmtMoney(plan.plan.summary.weeklyCents)}</span><span className="text-sm text-ink-soft">this week</span><span className="badge-green">saves {fmtMoney(plan.plan.summary.savingsCents)}</span></div>
+              <div className="mt-2 flex items-baseline gap-2"><span className="text-2xl font-bold">{fmtMoney(plan.plan.summary.totalCents)}</span><span className="text-sm text-ink-soft">due at checkout</span><span className="badge-green">saves {fmtMoney(plan.plan.summary.savingsCents)}</span></div>
               <div className="mt-3 flex flex-wrap gap-1.5">{plan.slots.slice(0, 7).map((s) => <span key={s.id} className="chip">{s.recipe.emoji} {s.recipe.name}</span>)}</div>
               <Link href="/app/plan" className="btn-primary mt-4">Open plan<ArrowRight className="h-4 w-4" /></Link>
             </div>

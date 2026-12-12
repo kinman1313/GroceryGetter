@@ -5,6 +5,7 @@ import { UpgradeButton } from "@/components/UpgradeButton";
 import { getViewer } from "@/lib/auth";
 import { PRO_FEATURES, billingMode, yearlyAvailable } from "@/lib/services/billing";
 import { PRO_YEARLY_LABEL as yearlyPrice, PRO_YEARLY_SAVINGS_DOLLARS } from "@/lib/pricing";
+import { SPONSORSHIP_POLICY } from "@/lib/legal";
 
 export const metadata = { title: "Pricing" };
 export const dynamic = "force-dynamic";
@@ -58,7 +59,7 @@ export default async function Pricing() {
         <h2 className="text-xl font-bold">Questions</h2>
         <Faq q="Where do the prices come from?" a="From the retailers' own published weekly circulars (the same ads you'd see in the app or mailer), read every Tuesday night so Wednesday's new week is ready in the morning. Live retailer APIs are used where they exist. Prices can differ in store; the community flags dead deals." />
         <Faq q="What counts as a deal?" a="We compute the effective price per ounce or per count for each item, including BOGO and 'N for $X' math, and compare it against the store's own regular price: the one printed in the ad, or one we've learned from that store's past prices. When we have neither yet, we use the product's typical U.S. price and mark the saving with ~. 20% or more below regular is a deal; the planner only cooks with those." />
-        <Faq q="Do you sell my data?" a="No. We make money from Pro, from affiliate commissions when you choose to send your list to Instacart, Walmart or Kroger, and from brands that pay to appear in plans, but only when their own product is already the cheapest option, so you never pay more for an ad." />
+        <Faq q="Do you sell my data?" a={SPONSORSHIP_POLICY.pricingFaq} />
       </div>
       <p className="mx-auto mt-12 max-w-2xl text-center text-xs text-ink-soft">Pro renews at the end of each month, or each year on the yearly plan, at the price shown at checkout until you cancel. Cancel any time in Settings and keep Pro to the end of the period you paid for. See the <Link href="/terms#pro" className="underline">Terms of Service</Link> and <Link href="/privacy" className="underline">Privacy Policy</Link>.</p>
     </main>

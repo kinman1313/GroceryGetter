@@ -7,6 +7,7 @@ import { newId } from "@/lib/ids";
 import { geocodeZip } from "@/lib/ingest/geocode";
 import { storesNear } from "@/lib/ingest/stores";
 import { ensureFreshDeals } from "@/lib/ingest/pipeline";
+import { dealNameFitsProduct } from "@/lib/normalize/match";
 import { setProfileLocation } from "./profile";
 import { track } from "./events";
 
@@ -51,8 +52,10 @@ export async function queryDeals(ctx: NearbyContext, f: DealFilters = {}): Promi
   }
   const order = f.sort === "discount" ? [desc(schema.deals.discountPct)] : f.sort === "unit_price" ? [sql`${schema.deals.pricePerUnitMicros} is null`, schema.deals.pricePerUnitMicros] : f.sort === "price" ? [sql`${schema.deals.priceCents} is null`, schema.deals.priceCents] : f.sort === "newest" ? [desc(schema.deals.createdAt)] : [desc(schema.deals.dealScore), desc(schema.deals.discountPct)];
   const [{ total }] = await db.select({ total: sql<number>`count(*)` }).from(schema.deals).where(and(...where));
-  const deals = await db.select().from(schema.deals).where(and(...where)).orderBy(...order).limit(f.limit ?? 60).offset(f.offset ?? 0);
-  return { deals, total: Number(total) };
+  const rows = await db.select().from(schema.deals).where(and(...where)).orderBy(...order).limit(f.limit ?? 60).offset(f.offset ?? 0);
+  // Rows matched before the species guard existed can name pork under a beef product; hide them until the next ingest re-matches them.
+  const deals = rows.filter((d) => !d.canonicalId || dealNameFitsProduct(d.rawName, d.canonicalId));
+  return { deals, total: Math.max(0, Number(total) - (rows.length - deals.length)) };
 }
 
 /** Best deal per canonical product across nearby stores (dashboard "top deals" + store comparison). */

@@ -24,6 +24,7 @@ const CREATIVITY_JITTER = 0.35; // random spread in slot scoring, so regeneratin
 export const WEEKEND_DINNER_MAX_MINUTES = 180;
 const WEEKEND_SPECIAL_BONUS = 0.4; // greedy nudge toward a "special" (steak, roast) on a weekend dinner
 const WEEKEND_SPECIAL_CREDIT_CENTS = 450; // once a week: what one weekend special is worth against the grocery bill
+const CASH_OVER_WEIGHT = 0.6; // per cent the register total exceeds the cap (this week's own cost over budget weighs 2.5)
 const WEEKEND_SPECIAL_BUDGET_SHARE = 0.15; // and, while the week fits the budget, its cost up to this share of the budget counts as free
 /** What one weekend special is worth in the objective: a fixed credit plus its own cost, capped by the budget share. */
 export const weekendSpecialCreditCents = (specialCostCents: number, budgetCents: number) => WEEKEND_SPECIAL_CREDIT_CENTS + Math.min(specialCostCents, budgetCents * WEEKEND_SPECIAL_BUDGET_SHARE);
@@ -458,21 +459,27 @@ function assemble(slots: PlannedSlot[], stores: PlanStore[], prices: PriceIndex,
   const { totalCents, retailCents, savingsCents, staplesCents } = listTotals(list);
   // Budget-relevant cost: perishables in full, staples only for the share this week consumes (min 25%).
   const weekCost = list.reduce((s, l) => s + (l.isStaple ? l.estPriceCents * Math.max(0.25, l.usedFraction) : l.estPriceCents), 0);
-  const travelMiles = stores.reduce((s, st) => s + st.distanceMiles * 2, 0);
-  const travelCents = Math.round(travelMiles * TRAVEL_CENTS_PER_MILE) + Math.max(0, stores.length - 1) * EXTRA_STORE_CENTS;
+  // A store known only by its ZIP centroid has no real distance (it would read 0.0 mi). Its miles are never reported as measured;
+  // for ranking only, it is charged a round trip across the search radius so the planner does not favour it for being "free".
+  const unlocated = stores.filter((st) => st.locationPrecision !== "exact");
+  const travelMiles = stores.filter((st) => st.locationPrecision === "exact").reduce((s, st) => s + st.distanceMiles * 2, 0);
+  const planningMiles = travelMiles + unlocated.length * Math.max(1, c.radiusMiles ?? 5) * 2;
+  const travelCents = Math.round(planningMiles * TRAVEL_CENTS_PER_MILE) + Math.max(0, stores.length - 1) * EXTRA_STORE_CENTS;
   const perPersonDay = planMacrosPerPersonDay(slots, c);
   const macroPen = macroPenalty(perPersonDay, ctx.macroTargets);
   const over = Math.max(0, weekCost - c.budgetCents);
+  // The cap is also checked against what the shopper hands over at the register (staples bought in full count in full).
+  const cashOver = Math.max(0, totalCents - c.budgetCents);
   const dealLines = list.filter((l) => !l.fromPantry);
   const dealCoveragePct = dealLines.length ? dealLines.filter((l) => l.dealId).reduce((s, l) => s + l.estPriceCents, 0) / Math.max(1, totalCents) : 0;
   const cuisines = new Set(slots.filter((s) => MAIN_MEALS.has(s.mealType)).map((s) => s.recipe.cuisine)).size;
   // One weekend special (a steak or a roast) is worth a few dollars of the bill; the budget still wins.
   const specials = weekendSpecialsOn(c) ? slots.filter((s) => s.mealType === "dinner" && isWeekendDay(s.dayIndex) && isSpecial(s.recipe)) : [];
   const special = !specials.length ? 0 : over > 0 ? WEEKEND_SPECIAL_CREDIT_CENTS : weekendSpecialCreditCents(Math.max(...specials.map((s) => s.costCents)), c.budgetCents);
-  const objective = weekCost + travelCents + over * 2.5 + macroPen * 4000 - dealCoveragePct * 1500 + varietyPenaltyCents(slots, input.catalog, recent) - cuisines * CUISINE_SPREAD_CENTS - special;
+  const objective = weekCost + travelCents + over * 2.5 + cashOver * CASH_OVER_WEIGHT + macroPen * 4000 - dealCoveragePct * 1500 + varietyPenaltyCents(slots, input.catalog, recent) - cuisines * CUISINE_SPREAD_CENTS - special;
   return {
     slots, list, stores, totalCents, retailCents, savingsCents, staplesCents, weeklyCents: Math.round(weekCost), savingsPct: retailCents > 0 ? savingsCents / retailCents : 0, dealCoveragePct,
-    macrosPerPersonPerDay: roundMacros(perPersonDay), travelMiles: Math.round(travelMiles * 10) / 10, budgetCents: c.budgetCents, overBudget: over > 0,
+    macrosPerPersonPerDay: roundMacros(perPersonDay), travelMiles: Math.round(travelMiles * 10) / 10, unlocatedStoreNames: unlocated.map((st) => st.name), budgetCents: c.budgetCents, overBudget: over > 0,
     explanation: "", tips: [], aiModel: null, candidatesBySlot, objective,
   };
 }

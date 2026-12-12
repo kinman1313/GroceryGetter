@@ -8,6 +8,7 @@ import { LoyaltyBarcode } from "./LoyaltyBarcode";
 import { ReceiptScanner } from "./ReceiptScanner";
 import type { ShoppingList as List, ShoppingListItem } from "@/db/schema";
 import { api, ApiError, fmtMoney, timeAgo } from "@/lib/client";
+import { SPONSORSHIP_POLICY } from "@/lib/legal";
 import { Alert, Empty, Modal, Spinner, cn } from "./ui";
 import { AISLE_ORDER } from "@/data/catalog";
 
@@ -117,14 +118,14 @@ export function ShoppingList({ me, householdName, kroger, krogerFlash, instacart
       <div className="text-center text-[11px] text-ink-soft">List v{version} · estimates come from this week&apos;s ads; in-store prices can differ.</div>
 
       <Modal open={cartOpen} onClose={() => { setCartOpen(false); setHandoff(null); }} title="Send your list to a cart">
-        <p className="text-sm text-ink-soft">{open.length} open items · about {fmtMoney(est)}. We earn a small commission on some of these at no cost to you.</p>
+        <p className="text-sm text-ink-soft">{open.length} open items · about {fmtMoney(est)} by our estimate from store ads (not a quote from any retailer). {SPONSORSHIP_POLICY.listCommission}</p>
         <div className="mt-4 space-y-2">
           {instacartConfigured
-            ? <div className="rounded-xl border border-line p-3"><InstacartCta busy={cartBusy === "instacart"} onClick={() => cart("instacart")} /><p className="mt-2 text-center text-xs text-ink-soft">Loads your whole list in Instacart. Choose a store there; prices and fees are Instacart&apos;s.</p></div>
-            : <CartBtn busy={cartBusy === "instacart"} onClick={() => cart("instacart")} title="Instacart" body="Opens Instacart with your items pre-searched" />}
-          <CartBtn busy={cartBusy === "walmart"} onClick={() => cart("walmart")} title="Walmart" body="Opens a Walmart search for your list" />
-          {kroger === "connected" && <CartBtn busy={cartBusy === "kroger"} onClick={() => cart("kroger")} title="Kroger family stores" body="Adds items directly to your Kroger cart via your linked account" />}
-          {kroger === "available" && <a href="/api/integrations/kroger/connect" className="flex w-full items-center justify-between rounded-xl border border-line p-3 text-left hover:bg-paper-2"><span><span className="block font-semibold">Connect Kroger</span><span className="text-xs text-ink-soft">Sign in once; after that items go straight into your Kroger cart</span></span><ExternalLink className="h-4 w-4 text-ink-soft" /></a>}
+            ? <div className="rounded-xl border border-line p-3"><InstacartCta busy={cartBusy === "instacart"} onClick={() => cart("instacart")} /><p className="mt-2 text-center text-xs text-ink-soft">Sends your list to Instacart as a shopping list. Nothing is added to a cart or bought until you pick a store and check out there; prices and fees are Instacart&apos;s and will differ from our estimates.</p></div>
+            : <CartBtn busy={cartBusy === "instacart"} onClick={() => cart("instacart")} title="Instacart (search links)" body="Opens Instacart searches for your items. Nothing is added to a cart; you add each item yourself, at Instacart&apos;s prices." />}
+          <CartBtn busy={cartBusy === "walmart"} onClick={() => cart("walmart")} title="Walmart (search links)" body="Opens a Walmart search. Nothing is added to a cart; you add each item yourself, at Walmart&apos;s prices." />
+          {kroger === "connected" && <CartBtn busy={cartBusy === "kroger"} onClick={() => cart("kroger")} title="Kroger family stores (adds to your cart)" body="Adds the items Kroger finds to your Kroger cart, then shows which were added and which were not. Check your cart before you check out; Kroger&apos;s prices apply." />}
+          {kroger === "available" && <a href="/api/integrations/kroger/connect" className="flex w-full items-center justify-between rounded-xl border border-line p-3 text-left hover:bg-paper-2"><span><span className="block font-semibold">Connect Kroger</span><span className="text-xs text-ink-soft">Sign in once; after that we add the items Kroger finds to your Kroger cart and tell you which it could not find</span></span><ExternalLink className="h-4 w-4 text-ink-soft" /></a>}
         </div>
         {handoff && <p className="mt-3 text-xs text-ink-soft">When the order arrives, upload its e-receipt with Scan receipt to log what you really paid and saved.</p>}
         {handoff && ("added" in handoff ? <Alert tone="success" className="mt-4">Added {handoff.added.length} {handoff.added.length === 1 ? "item" : "items"} to your Kroger cart and checked {handoff.added.length === 1 ? "it" : "them"} off.{handoff.missed.length ? ` Kroger didn't have ${handoff.missed.length}: ${handoff.missed.join(", ")}. Those stay on your list, marked "Not found at Kroger".` : ""} <a className="underline" href={handoff.cartUrl} target="_blank" rel="noopener">Open cart</a></Alert> : <Alert tone="info" className="mt-4">{handoff.note} <a className="underline" href={handoff.url} target="_blank" rel="noopener">Open again</a></Alert>)}

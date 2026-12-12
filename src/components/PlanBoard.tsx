@@ -68,6 +68,8 @@ export function PlanBoard({ initial, profile, aiAvailable }: Props) {
   const macros = s.macrosPerPersonPerDay;
   const tgt = c.macroTargets ?? profile.macroTargets;
   const over = s.weeklyCents > c.budgetCents;
+  // What you hand over at the register, measured against the cap you set. Staples bought in full count in full here.
+  const cashOver = s.totalCents - c.budgetCents;
   const leftoverDay = c.leftoverNight && c.days >= 2 ? c.days - 1 : -1;
   const leftoverPending = leftoverNight !== Boolean(c.leftoverNight);
   return (
@@ -75,7 +77,7 @@ export function PlanBoard({ initial, profile, aiAvailable }: Props) {
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <h1 className="text-2xl font-bold">Week of {new Date(plan.plan.weekStart).toLocaleDateString("en-US", { month: "long", day: "numeric" })}</h1>
-          <p className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-ink-soft"><span className="inline-flex items-center gap-1"><Store className="h-3.5 w-3.5" />{s.storeNames.join(" + ") || "Any store"}</span><span className="inline-flex items-center gap-1"><Car className="h-3.5 w-3.5" />{s.travelMiles.toFixed(1)} mi round trip</span>{s.aiModel && <span className="inline-flex items-center gap-1"><Sparkles className="h-3.5 w-3.5 text-citrus-600" />AI-refined</span>}</p>
+          <p className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-ink-soft"><span className="inline-flex items-center gap-1"><Store className="h-3.5 w-3.5" />{s.storeNames.join(" + ") || "Any store"}</span><span className="inline-flex items-center gap-1"><Car className="h-3.5 w-3.5" />{s.travelMiles.toFixed(1)} mi round trip{s.unlocatedStoreNames?.length ? <span className="text-ink-soft"> + {s.unlocatedStoreNames.join(", ")} (street location not confirmed, so its miles are not counted)</span> : null}</span>{s.aiModel && <span className="inline-flex items-center gap-1"><Sparkles className="h-3.5 w-3.5 text-citrus-600" />AI-refined</span>}</p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
           {leftoverToggle}
@@ -86,9 +88,9 @@ export function PlanBoard({ initial, profile, aiAvailable }: Props) {
       {error && <Alert tone="error">{error}</Alert>}
       {leftoverPending && <Alert tone="info">{leftoverNight ? "Leftovers night is on." : "Leftovers night is off."} Regenerate to apply it to this week&apos;s plan.</Alert>}
       <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
-        <Stat label="This week's groceries" value={fmtMoney(s.weeklyCents)} hint={over ? <span className="text-tomato-600">{fmtMoney(s.weeklyCents - c.budgetCents)} over your {fmtMoney(c.budgetCents)} budget</span> : `${fmtMoney(c.budgetCents - s.weeklyCents)} under budget`} tone={over ? "red" : "green"} />
+        <Stat label="Amount due at checkout" value={fmtMoney(s.totalCents)} hint={cashOver > 0 ? <span className="text-tomato-600">{fmtMoney(cashOver)} over your {fmtMoney(c.budgetCents)} cap{s.staplesCents ? ` (${fmtMoney(s.staplesCents)} is staples that last weeks)` : ""}</span> : `${fmtMoney(-cashOver)} left under your ${fmtMoney(c.budgetCents)} cap · estimate until you check prices in store`} tone={cashOver > 0 ? "red" : "green"} />
         <Stat label="Saved vs regular price" value={fmtMoney(s.savingsCents)} hint={`${fmtPercent(s.savingsPct)} off · ${fmtPercent(s.dealCoveragePct)} of the basket is on sale`} tone="green" />
-        <Stat label="Cart total incl. staples" value={fmtMoney(s.totalCents)} hint={s.staplesCents ? `${fmtMoney(s.staplesCents)} of pantry staples that last weeks` : "no staples to buy"} />
+        <Stat label="Food used this week" value={fmtMoney(s.weeklyCents)} hint={over ? <span className="text-tomato-600">{fmtMoney(s.weeklyCents - c.budgetCents)} over your {fmtMoney(c.budgetCents)} budget</span> : s.staplesCents ? `staples are counted only for the share this week uses` : "everything is used this week"} tone={over ? "red" : undefined} />
         <Stat label="Per plate" value={fmtMoney(Math.round(s.weeklyCents / Math.max(1, plan.slots.reduce((a, x) => a + x.servings, 0))))} hint={`${plan.slots.length} meals · ${fmtServings(plan.slots.reduce((a, x) => a + x.servings, 0))} servings`} />
       </div>
       {tgt && (

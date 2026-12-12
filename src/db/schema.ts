@@ -380,6 +380,8 @@ export type PlanSummary = {
   storeIds: string[];
   storeNames: string[];
   travelMiles: number;
+  /** Stores on the route whose street location is not confirmed (their miles are not in travelMiles). */
+  unlocatedStoreNames?: string[];
   explanation: string;
   tips: string[];
   aiModel: string | null;

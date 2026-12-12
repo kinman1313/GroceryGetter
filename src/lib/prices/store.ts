@@ -2,6 +2,7 @@ import { and, desc, eq, gte, inArray, like, lt, sql } from "drizzle-orm";
 import { getDb, schema } from "@/db";
 import { newId } from "@/lib/ids";
 import { storeRegularCents } from "@/lib/normalize";
+import { dealNameFitsProduct } from "@/lib/normalize/match";
 import { currentCircularWeek } from "@/lib/ingest/types";
 import { HISTORY_WEEKS, priceRegion, type PriceObservation } from "./history";
 
@@ -68,7 +69,7 @@ export async function loadHistory(chainSlug: string, zip: string, canonicalIds: 
     const rows = await db.select({
       canonicalId: schema.priceObservations.canonicalId, weekKey: schema.priceObservations.weekKey, pricePerUnitMicros: schema.priceObservations.pricePerUnitMicros,
       regularPerUnitMicros: schema.priceObservations.regularPerUnitMicros, packageQty: schema.priceObservations.packageQty, packageUnit: schema.priceObservations.packageUnit,
-      source: schema.priceObservations.source,
+      source: schema.priceObservations.source, rawName: schema.priceObservations.rawName,
     }).from(schema.priceObservations).where(and(
       eq(schema.priceObservations.chainSlug, chainSlug), eq(schema.priceObservations.region, priceRegion(zip)),
       inArray(schema.priceObservations.canonicalId, ids.slice(i, i + 200)), gte(schema.priceObservations.weekKey, since),
@@ -77,6 +78,8 @@ export async function loadHistory(chainSlug: string, zip: string, canonicalIds: 
     ));
     for (const r of rows) {
       if (!r.canonicalId || r.pricePerUnitMicros == null) continue;
+      // History is permanent and never edited, but a price recorded under the wrong animal (pork steaks filed as beef) must not set a beef product's regular price.
+      if (!dealNameFitsProduct(r.rawName, r.canonicalId)) continue;
       const list = out.get(r.canonicalId) ?? [];
       list.push({ weekKey: r.weekKey, pricePerUnitMicros: r.pricePerUnitMicros, regularPerUnitMicros: r.regularPerUnitMicros, packageQty: r.packageQty, packageUnit: r.packageUnit, source: r.source });
       out.set(r.canonicalId, list);

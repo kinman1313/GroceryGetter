@@ -67,6 +67,8 @@ export type ListLine = {
   usedFraction: number;
   /** Sponsorship shown on this line because the sponsor's own product is the cheapest offer, if any. */
   sponsorshipId: string | null;
+  /** Quantity this line buys, in the product's base unit (oz / fl oz / count). Not stored; used to check the list against the recipes. */
+  baseQty?: number;
 };
 
 export type PlanResult = {
@@ -78,7 +80,9 @@ export type PlanResult = {
   staplesCents: number;
   /** Budget-relevant cost: perishables in full plus the share of staples this week consumes. */
   weeklyCents: number;
-  macrosPerPersonPerDay: MacroTargets; travelMiles: number; budgetCents: number; overBudget: boolean;
+  macrosPerPersonPerDay: MacroTargets;
+  /** Round-trip miles to stores with a confirmed location. Stores known only by ZIP are listed in unlocatedStoreNames, never counted as 0 miles. */
+  travelMiles: number; unlocatedStoreNames: string[]; budgetCents: number; overBudget: boolean;
   explanation: string; tips: string[]; aiModel: string | null;
   candidatesBySlot: Record<string, string[]>; // "day:meal" -> alternative recipe ids
   objective: number;

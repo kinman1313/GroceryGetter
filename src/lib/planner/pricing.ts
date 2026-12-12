@@ -1,4 +1,5 @@
 import { HEAVY_DISCOUNT, storeRegularCents } from "@/lib/normalize";
+import { dealNameFitsProduct } from "@/lib/normalize/match";
 import type { Offer, PlanCatalog, PlanDeal, PlanSponsorship, PlanStore, PriceIndex, RetailBasis } from "./types";
 
 /**
@@ -35,6 +36,8 @@ export function bestDealsByChain(deals: PlanDeal[], sponsorships: PlanSponsorshi
   for (const d of deals) {
     if (d.status === "dead" || d.matchConfidence < MIN_DEAL_CONFIDENCE || d.pricePerUnitMicros == null || d.pricePerUnitMicros <= 0) continue;
     if (d.discountPct <= 0) continue; // not cheaper than typical shelf price: no reason to route around it
+    // Never price a recipe's beef with an ad for pork: rows matched before the species guard existed can still carry a wrong product.
+    if (!dealNameFitsProduct(d.rawName, d.canonicalId)) continue;
     let m = out.get(d.chainSlug);
     if (!m) out.set(d.chainSlug, (m = new Map()));
     const prev = m.get(d.canonicalId);

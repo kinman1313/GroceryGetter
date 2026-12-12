@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { LegalPage } from "@/components/LegalPage";
-import { GOVERNING_LAW_STATE, SUPPORT_EMAIL } from "@/lib/legal";
+import { GOVERNING_LAW_STATE, SPONSORSHIP_POLICY, SUPPORT_EMAIL } from "@/lib/legal";
 import { PRO_TRIAL_DAYS } from "@/lib/auth/access";
 import { PRO_YEARLY_LABEL } from "@/lib/pricing";
 
@@ -57,7 +57,7 @@ export default function Terms() {
         },
         {
           id: "sponsored", title: "Sponsored products",
-          body: <p>Brands may pay for their product to be suggested in plans. A sponsored product is shown only when it is already the cheapest option for that item, and it is labeled as sponsored. You never pay more because of a sponsorship.</p>,
+          body: <p>{SPONSORSHIP_POLICY.terms}</p>,
         },
         {
           id: "third", title: "Other services",
