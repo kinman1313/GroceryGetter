@@ -179,3 +179,27 @@ describe("a protein in the name is never filed as the cheese or biscuit on it", 
     for (const n of ["Red Lobster Cheddar Bay Biscuit Cod, 11.6 ounces", "Red Lobster Cheddar Bay Biscuit Shrimp Scampi"]) expect(dealUnsafeFor(n, ["fish"])).toBe(true);
   });
 });
+
+describe("broth and vegetarian diets", () => {
+  it("keeps meat broth and vegetable broth as separate products", () => {
+    expect(idOf("Swanson Vegetable Broth, 32 oz")).toBe("vegetable_broth");
+    expect(idOf("Kitchen Basics Unsalted Vegetable Stock")).toBe("vegetable_broth");
+    expect(idOf("Swanson Chicken Broth, 32 oz")).toBe("chicken_broth");
+    expect(idOf("Swanson Beef Bone Broth")).toBe("chicken_broth");
+    expect(idOf("Swanson Broth")).toBe("chicken_broth"); // unlabeled broth is treated as meat-based, never as vegetarian
+  });
+  it("never lets a vegetarian or vegan recipe carry meat broth, and the meat broth item is poultry-tagged", async () => {
+    const { RECIPES, deriveRecipeTags } = await import("@/data/recipes");
+    const cat = staticCatalog() as unknown as Record<string, { id: string; tags: string[] }>;
+    const byId = Object.fromEntries(Object.values(cat).map((c) => [c.id, c]));
+    expect(byId["chicken_broth"].tags).toContain("poultry");
+    expect(byId["vegetable_broth"].tags).toContain("vegetarian");
+    const offenders: string[] = [];
+    for (const r of RECIPES) {
+      const tags = deriveRecipeTags(r, byId);
+      if (!tags.includes("vegetarian")) continue;
+      if (r.ingredients.some((x) => x.id === "chicken_broth")) offenders.push(r.id);
+    }
+    expect(offenders).toEqual([]);
+  });
+});

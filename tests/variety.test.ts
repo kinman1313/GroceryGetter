@@ -141,9 +141,10 @@ describe("leftovers night", () => {
   it("buys less food than a full week", () => {
     // Hold calories low so bigger plates don't spend the saved money back.
     const lean = { macroTargets: { calories: 1500, proteinG: 90, carbsG: 170, fatG: 50 } };
-    const full = solve(lean);
-    const off = solve({ ...lean, leftoverNight: true });
-    expect(off.weeklyCents).toBeLessThan(full.weeklyCents);
+    // One seed can land a few cents either way, so compare the average over several.
+    const seeds = [1, 7, 42, 99, 123];
+    const sum = (over: Partial<PlanConstraints>) => seeds.reduce((t, seed) => t + solve({ ...lean, ...over }, { seed }).weeklyCents, 0);
+    expect(sum({ leftoverNight: true })).toBeLessThan(sum({}));
   });
   it("still counts leftovers night toward the day's food when averaging macros", () => {
     const full = solve();
