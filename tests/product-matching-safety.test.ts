@@ -159,3 +159,23 @@ describe("cash total", () => {
     expect(res.totalCents).toBe(res.list.reduce((s, l) => s + l.estPriceCents, 0));
   });
 });
+
+describe("a protein in the name is never filed as the cheese or biscuit on it", () => {
+  it("files Cheddar Bay Biscuit Cod as fish and Cheddar Bay Biscuit Shrimp as shrimp, not cheddar", async () => {
+    expect(idOf("Red Lobster Cheddar Bay Biscuit Cod, 11.6 ounces")).toBe("cod");
+    expect(idOf("Red Lobster Cheddar Bay Biscuit Shrimp Scampi")).toBe("shrimp");
+  });
+  it("does not call the biscuit or its mix cheese either", () => {
+    expect(idOf("Red Lobster Cheddar Bay Biscuit Mix")).not.toBe("cheddar");
+    expect(idOf("Cheddar Bay Biscuit")).not.toBe("cheddar");
+  });
+  it("still files real cheese as cheese, and cheese-stuffed meat as meat", () => {
+    expect(idOf("Kraft Sharp Cheddar Cheese")).toBe("cheddar");
+    expect(idOf("Tillamook Sharp Cheddar, 8 oz")).toBe("cheddar");
+    expect(idOf("Cheddar Brats")).toBe("sausage");
+  });
+  it("keeps these items off a fish or shellfish household's plan by name, whatever they match", async () => {
+    const { dealUnsafeFor } = await import("@/data/allergens");
+    for (const n of ["Red Lobster Cheddar Bay Biscuit Cod, 11.6 ounces", "Red Lobster Cheddar Bay Biscuit Shrimp Scampi"]) expect(dealUnsafeFor(n, ["fish"])).toBe(true);
+  });
+});

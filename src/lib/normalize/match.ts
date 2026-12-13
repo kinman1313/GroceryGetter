@@ -96,7 +96,10 @@ export function matchCanonical(rawName: string, opts: { flippCategory?: string |
     if (wa !== wb) return wb - wa;
     return a.position - b.position;
   });
-  const top = candidates[0];
+  // A protein named in the same product mention is the product: "Cheddar Bay Biscuit Cod" is fish with a cheese-biscuit
+  // topping, not cheese. Filing it as cheese would hide it from fish and shellfish shoppers' item lists and price it by the wrong unit.
+  const protein = candidates.find((c) => c.item.category === "Meat & Seafood" && segmentOf(c.position) === segmentOf(candidates[0].position));
+  const top = candidates[0].item.category === "Dairy & Eggs" && protein ? protein : candidates[0];
   // Prepared dishes that merely contain a raw ingredient ("Homemade Chicken with Spinach", "Mussels in Garlic Butter").
   if (RAW_CATEGORIES.has(top.item.category) && PREPARED_RE.test(name)) return null;
   let confidence = top.confidence;
