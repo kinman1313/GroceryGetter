@@ -3,7 +3,7 @@ import { fmtCents, fmtUnitPrice } from "@/lib/money";
 import { fmtQty } from "@/lib/normalize/units";
 
 const trimNum = (n: number) => (Math.round(n * 100) / 100).toString();
-import type { ListLine, PantryStock, PlanCatalog, PlanStore, PlannedSlot, PriceIndex } from "./types";
+import type { ListLine, PantryStock, PlanCatalog, PlanDeal, PlanStore, PlannedSlot, PriceIndex } from "./types";
 import { regularUnitPrice } from "./pricing";
 import { dealNameFitsProduct } from "@/lib/normalize/match";
 
@@ -23,6 +23,12 @@ export function aggregateNeeds(slots: PlannedSlot[]): Map<string, Need> {
     }
   }
   return needs;
+}
+
+/** True when this line must be bought as whole packages: the ad is for a fixed package (not per-lb), or it is produce normally sold only bagged. */
+export function wholePackageOnly(item: PlanCatalog[string], deal: PlanDeal | null): boolean {
+  if (deal) return deal.dealType !== "per_lb" && deal.packageQty != null && deal.packageQty > 0;
+  return item.tags.includes("bagged");
 }
 
 const isByWeight = (item: PlanCatalog[string]) => item.baseUnit === "oz" && (item.tags.includes("by_weight") || item.category === "Meat & Seafood" || item.category === "Deli");
@@ -66,7 +72,9 @@ export function buildShoppingList(slots: PlannedSlot[], catalog: PlanCatalog, pr
     const regular = regularUnitPrice(item, deal);
     const regularCents = (regular.micros / 1_000_000) * 100;
     let qty: number, unit: string, est: number, retail: number, detail: string, baseQty: number;
-    if (item.baseUnit === "oz" && (isByWeight(item) || deal?.dealType === "per_lb")) {
+    // Loose produce and meat are bought by the quarter pound. A bag, tray or family pack is bought whole: an ad for a
+    // 5 lb bag at $3.99 is $3.99 even when the recipes need a pound.
+    if (item.baseUnit === "oz" && !wholePackageOnly(item, deal) && (isByWeight(item) || deal?.dealType === "per_lb")) {
       const lbs = Math.max(0.25, Math.ceil((remaining / 16) * 4) / 4);
       qty = lbs; unit = "lb"; baseQty = lbs * 16;
       const perLbCents = ((deal?.pricePerUnitMicros ?? item.baselinePricePerUnitMicros) / 1_000_000) * 16 * 100;

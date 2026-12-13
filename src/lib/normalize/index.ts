@@ -1,5 +1,5 @@
 import type { CatalogItem } from "@/data/catalog";
-import { extractSizes, pickSize } from "./units";
+import { extractSizes, pickSize, unrecognizedSizeToken } from "./units";
 import { parsePrice, type RawPriceInput } from "./price";
 import { matchCanonical, isLikelyNonFood } from "./match";
 import type { DealConditions, DealType } from "@/db/schema";
@@ -44,6 +44,11 @@ export function storeRegularCents(effectiveCents: number | null, originalCents: 
   return originalCents > effectiveCents && originalCents <= effectiveCents * 10 ? originalCents : null;
 }
 
+/** Meat, deli and frozen entrees print their total weight next to the count; canned and bottled goods print the size of ONE. */
+export function weightIsTotalFor(canonical: { category: string; tags: string[] }, name: string): boolean {
+  return canonical.category === "Meat & Seafood" || canonical.category === "Deli" || canonical.tags.includes("by_weight") || /\b(patt(?:y|ies)|burgers?|sausages?|brats?|links?|nuggets?|meatballs?|fillets?|cutlets?|wings?|tenders?)\b/i.test(name);
+}
+
 export function normalizeDeal(raw: RawDealInput): NormalizedDeal {
   raw = { ...raw, name: raw.name ?? "" };
   const price = parsePrice(raw);
@@ -73,7 +78,7 @@ export function normalizeDeal(raw: RawDealInput): NormalizedDeal {
   if (!canonical) return base;
 
   const sizes = extractSizes(raw.name);
-  let size = pickSize(sizes, canonical.baseUnit, canonical.gramsPerBaseUnit);
+  let size = pickSize(sizes, canonical.baseUnit, canonical.gramsPerBaseUnit, { weightIsTotal: weightIsTotalFor(canonical, raw.name) });
   if (!size && raw.sizeText) {
     // The fine print can describe several products ("2 lb or Peanuts, 12 oz"): trust it a little less than the name.
     const fine = sizeFromFinePrint(raw.sizeText, canonical);
@@ -88,6 +93,12 @@ export function normalizeDeal(raw: RawDealInput): NormalizedDeal {
     const perUnitOz = canonical.gramsPerBaseUnit / 28.3495;
     size = { qty: 16 / perUnitOz, unit: "ct", raw: "per lb", confidence: 0.7 };
     sizeConfidence = 0.7;
+  }
+  if (!size && unrecognizedSizeToken(raw.name)) {
+    // The ad states a size in a unit we do not read: assuming the typical package would invent a unit price.
+    base.notes.push("unit price unknown (size not recognized)");
+    base.matchConfidence = round(match!.confidence * 0.3, 3);
+    return base;
   }
   if (!size) {
     size = { qty: canonical.typicalPackageQty, unit: canonical.baseUnit, raw: "assumed", confidence: 0.45 };
