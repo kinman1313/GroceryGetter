@@ -15,6 +15,11 @@ updates:
       # because they are the ones that can break the build.
       npm-minor-and-patch:
         update-types: [minor, patch]
+    # TypeScript stays on 5.x until eslint-config-next supports 6+/7: its peer range is <6.1.0, so a major bump
+    # makes `npm install` fail on Vercel and CI (this broke the build on 2026-12-14 and earlier).
+    ignore:
+      - dependency-name: typescript
+        update-types: ["version-update:semver-major"]
     labels: [dependencies]
 
   - package-ecosystem: github-actions
