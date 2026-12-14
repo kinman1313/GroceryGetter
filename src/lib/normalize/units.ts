@@ -11,11 +11,11 @@ export type ParsedSize = {
   perPiece?: boolean;
 };
 
-const WEIGHT: Record<string, number> = { oz: 1, onz: 1, onza: 1, onzas: 1, ounce: 1, ounces: 1, libra: 16, libras: 16, lb: 16, lbs: 16, pound: 16, pounds: 16, g: 1 / 28.3495, gram: 1 / 28.3495, grams: 1 / 28.3495, kg: 35.274 };
-const VOLUME: Record<string, number> = { floz: 1, "fl oz": 1, "fl. oz": 1, "fl.oz": 1, ml: 0.033814, l: 33.814, liter: 33.814, liters: 33.814, litre: 33.814, ltr: 33.814, gal: 128, gallon: 128, gallons: 128, qt: 32, quart: 32, quarts: 32, pt: 16, pint: 16, pints: 16 };
+const WEIGHT: Record<string, number> = { oz: 1, ozs: 1, onz: 1, onza: 1, onzas: 1, ounce: 1, ounces: 1, libra: 16, libras: 16, lb: 16, lbs: 16, pound: 16, pounds: 16, g: 1 / 28.3495, gram: 1 / 28.3495, grams: 1 / 28.3495, kg: 35.274 };
+const VOLUME: Record<string, number> = { floz: 1, fo: 1, "fl oz": 1, "fl. oz": 1, "fl.oz": 1, ml: 0.033814, l: 33.814, liter: 33.814, liters: 33.814, litre: 33.814, ltr: 33.814, gal: 128, gallon: 128, gallons: 128, qt: 32, quart: 32, quarts: 32, pt: 16, pint: 16, pints: 16 };
 const COUNT: Record<string, number> = { ct: 1, count: 1, pk: 1, pack: 1, pc: 1, pcs: 1, piece: 1, pieces: 1, each: 1, ea: 1, dozen: 12, dz: 12, doz: 12, roll: 1, rolls: 1, bar: 1, bars: 1, cans: 1, bottles: 1, pods: 1, "k-cup": 1, "k-cups": 1, cups: 1, sticks: 1, slices: 1 };
 
-const UNIT_RE = "(fl\\.? ?oz|floz|ounces?|onzas?|onz|oz|libras?|lbs?|pounds?|kg|grams?|g|ml|liters?|litres?|ltr|l|gallons?|gal|quarts?|qt|pints?|pt|count|ct|pack|pk|pcs?|pieces?|dozen|doz|dz|each|ea|rolls?|bars?|cans|bottles|pods|k-cups?|cups|sticks|slices)";
+const UNIT_RE = "(fl\\.? ?oz|floz|ounces?|onzas?|onz|ozs|oz|fo|libras?|lbs?|pounds?|kg|grams?|g|ml|liters?|litres?|ltr|l|gallons?|gal|quarts?|qt|pints?|pt|count|ct|pack|pk|pcs?|pieces?|dozen|doz|dz|each|ea|rolls?|bars?|cans|bottles|pods|k-cups?|cups|sticks|slices)";
 const NUM = "(\\d+(?:[.,]\\d+)?)";
 // e.g. "12 oz", "12-oz", "12oz", "4.4 - 13.1 oz", "4.4-13.1 oz.", "2 x 8 oz", "6/12 oz"
 const SIZE_RE = new RegExp(`(?:${NUM}\\s*[x×/]\\s*)?${NUM}(?:\\s*(?:-|–|to)\\s*${NUM})?\\s*-?\\s*${UNIT_RE}\\b\\.?`, "gi");
@@ -65,18 +65,26 @@ export function extractSizes(text: string): ParsedSize[] {
   return out;
 }
 
-const NOT_A_SIZE = new Set(["inch", "inches", "in", "min", "mins", "hr", "hrs", "day", "days", "week", "weeks", "off", "for", "of", "per", "with", "free", "and", "or", "the", "get", "buy", "at", "to", "up", "on", "new", "by", "pm", "am", "star", "stars", "pct", "percent", "cal", "cals", "calorie", "calories", "mg", "mcg", "gb", "tb", "mm", "cm", "ft", "feet", "th", "st", "nd", "rd", "yr", "yrs", "year", "years", "size", "sizes", "plus", "pcs", "ply", "wk", "mo", "x", "grain", "whole", "organic", "natural", "calorie", "proof"]);
+const KNOWN_UNIT_WORDS = ["oz", "lb", "lbs", "ct", "gal", "qt", "pt", "ml", "kg", "pound", "pounds", "ounce", "ounces", "count", "pack", "liter", "gallon", "quart"];
+/** Short words that sit next to a number and are one letter from a unit, but are not a size. */
+const NEAR_BUT_NOT_A_UNIT = new Set(["or", "on", "of", "at", "up", "us", "no", "in", "to", "pm", "am", "pc", "pcs", "pkg", "ctn", "ea", "mg", "mm", "cm", "ft", "gb", "tb", "st", "nd", "rd", "th", "pts", "cts", "packs", "packed", "counts"]);
+const editDistance = (a: string, b: string) => {
+  const d = Array.from({ length: a.length + 1 }, (_, i) => [i, ...Array(b.length).fill(0)] as number[]);
+  for (let j = 1; j <= b.length; j++) d[0][j] = j;
+  for (let i = 1; i <= a.length; i++) for (let j = 1; j <= b.length; j++) d[i][j] = Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+  return d[a.length][b.length];
+};
 /**
- * A number followed by a word that looks like a unit but is not one we read ("5 onz", "10 pds"): the ad states a size we cannot
- * parse, so the typical package size must not be assumed in its place.
+ * A number followed by a word that is a near-miss of a unit but not one we read ("5 ozz", "2 lbz"): the ad states a size we
+ * cannot parse, so the typical package size must not be assumed in its place. Ordinary words ("90/10 grass-fed", "#1 russet",
+ * "80 total") are not near-misses and never trigger this.
  */
 export function unrecognizedSizeToken(text: string): string | null {
   const t = text.replace(/,/g, " ");
-  for (const m of t.matchAll(/(?:^|[^a-z0-9.])(\d+(?:[.]\d+)?)\s*-?\s*([a-z]{2,6})\b/gi)) {
+  for (const m of t.matchAll(/(?:^|[^a-z0-9.])(\d+(?:[.]\d+)?)\s*-?\s*([a-z]{2,7})\b/gi)) {
     const word = m[2].toLowerCase();
-    if (NOT_A_SIZE.has(word) || classify(word)) continue;
-    if (/^(ounces?|lbs?|pounds?)$/.test(word)) continue;
-    return `${m[1]} ${m[2]}`;
+    if (NEAR_BUT_NOT_A_UNIT.has(word) || classify(word)) continue;
+    if (KNOWN_UNIT_WORDS.some((u) => editDistance(word, u) <= 1)) return `${m[1]} ${m[2]}`;
   }
   return null;
 }

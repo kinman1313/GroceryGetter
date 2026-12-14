@@ -59,7 +59,7 @@ describe("reprocessing stored prices", () => {
 
   it("an unreadable size with an assumed typical package is cleared, never invented", async () => {
     const db = await getDb();
-    await db.insert(schema.priceObservations).values({ ...base, id: "p5", externalId: "e", weekKey: "2026-12-02", rawName: "Mahatma Long Grain White Rice 32 xyzz", canonicalId: "rice", priceCents: 299, packageQty: CATALOG_BY_ID["rice"].typicalPackageQty, packageUnit: "oz", pricePerUnitMicros: 3_000 });
+    await db.insert(schema.priceObservations).values({ ...base, id: "p5", externalId: "e", weekKey: "2026-12-02", rawName: "Mahatma Long Grain White Rice 32 ozz", canonicalId: "rice", priceCents: 299, packageQty: CATALOG_BY_ID["rice"].typicalPackageQty, packageUnit: "oz", pricePerUnitMicros: 3_000 });
     const [row] = await db.select().from(schema.priceObservations).where(eq(schema.priceObservations.id, "p5"));
     const r = reprocessObservation(row)!;
     expect(r.patch).toMatchObject({ packageQty: null, pricePerUnitMicros: null });

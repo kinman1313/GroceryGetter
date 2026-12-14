@@ -42,13 +42,21 @@ describe("rice sold in 'onz'", () => {
     expect(extractSizes("Arroz 2 libras")[0].qty).toBe(32);
   });
   it("never invents the typical package size for a size it cannot read", () => {
-    const n = normalizeDeal({ name: "Mahatma Long Grain White Rice 32 xyzz", currentPrice: 2.99 } as never);
+    const n = normalizeDeal({ name: "Mahatma Long Grain White Rice 32 ozz", currentPrice: 2.99 } as never);
     expect(n.packageQty).toBeNull();
     expect(n.pricePerUnitMicros).toBeNull();
     expect(n.notes.join(" ")).toMatch(/size not recognized/);
     expect(unrecognizedSizeToken("Rice 5 lb")).toBeNull();
     expect(unrecognizedSizeToken("Cheese 2 for $5")).toBeNull();
     expect(unrecognizedSizeToken("Salsa 16 oz 3 inch")).toBeNull();
+  });
+  it("does not mistake ordinary words after numbers for a size (real ad names)", () => {
+    for (const n of ["Thousand Hills 90/10 Grass-fed Ground Beef", "U.S. #1 Russet Potatoes", "40-50 HO White Shrimp", "Shochu Potato Satsuma 3var.", "Tea Gift Collection, 4 Tins, 80 Total Plant Based Pyramid Bags", "Kellogg's Cracker Collection, Variety Pack, 13-stacks", "Smoked Sausage 12 oz. or Pods 12 ct."]) expect(unrecognizedSizeToken(n), n).toBeNull();
+    expect(unrecognizedSizeToken("Rice 5 ozz")).not.toBeNull();
+  });
+  it("reads a truncated '24 fo' as fluid ounces and 'ozs' as ounces", () => {
+    expect(extractSizes("Claussen Kosher Dill Pickle Spears Jar, 24 fo")[0]).toMatchObject({ qty: 24, unit: "floz" });
+    expect(extractSizes("Rice 32 ozs")[0]).toMatchObject({ qty: 32, unit: "oz" });
   });
 });
 
