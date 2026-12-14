@@ -159,3 +159,47 @@ describe("cash total", () => {
     expect(res.totalCents).toBe(res.list.reduce((s, l) => s + l.estPriceCents, 0));
   });
 });
+
+describe("a protein in the name is never filed as the cheese or biscuit on it", () => {
+  it("files Cheddar Bay Biscuit Cod as fish and Cheddar Bay Biscuit Shrimp as shrimp, not cheddar", async () => {
+    expect(idOf("Red Lobster Cheddar Bay Biscuit Cod, 11.6 ounces")).toBe("cod");
+    expect(idOf("Red Lobster Cheddar Bay Biscuit Shrimp Scampi")).toBe("shrimp");
+  });
+  it("does not call the biscuit or its mix cheese either", () => {
+    expect(idOf("Red Lobster Cheddar Bay Biscuit Mix")).not.toBe("cheddar");
+    expect(idOf("Cheddar Bay Biscuit")).not.toBe("cheddar");
+  });
+  it("still files real cheese as cheese, and cheese-stuffed meat as meat", () => {
+    expect(idOf("Kraft Sharp Cheddar Cheese")).toBe("cheddar");
+    expect(idOf("Tillamook Sharp Cheddar, 8 oz")).toBe("cheddar");
+    expect(idOf("Cheddar Brats")).toBe("sausage");
+  });
+  it("keeps these items off a fish or shellfish household's plan by name, whatever they match", async () => {
+    const { dealUnsafeFor } = await import("@/data/allergens");
+    for (const n of ["Red Lobster Cheddar Bay Biscuit Cod, 11.6 ounces", "Red Lobster Cheddar Bay Biscuit Shrimp Scampi"]) expect(dealUnsafeFor(n, ["fish"])).toBe(true);
+  });
+});
+
+describe("broth and vegetarian diets", () => {
+  it("keeps meat broth and vegetable broth as separate products", () => {
+    expect(idOf("Swanson Vegetable Broth, 32 oz")).toBe("vegetable_broth");
+    expect(idOf("Kitchen Basics Unsalted Vegetable Stock")).toBe("vegetable_broth");
+    expect(idOf("Swanson Chicken Broth, 32 oz")).toBe("chicken_broth");
+    expect(idOf("Swanson Beef Bone Broth")).toBe("chicken_broth");
+    expect(idOf("Swanson Broth")).toBe("chicken_broth"); // unlabeled broth is treated as meat-based, never as vegetarian
+  });
+  it("never lets a vegetarian or vegan recipe carry meat broth, and the meat broth item is poultry-tagged", async () => {
+    const { RECIPES, deriveRecipeTags } = await import("@/data/recipes");
+    const cat = staticCatalog() as unknown as Record<string, { id: string; tags: string[] }>;
+    const byId = Object.fromEntries(Object.values(cat).map((c) => [c.id, c]));
+    expect(byId["chicken_broth"].tags).toContain("poultry");
+    expect(byId["vegetable_broth"].tags).toContain("vegetarian");
+    const offenders: string[] = [];
+    for (const r of RECIPES) {
+      const tags = deriveRecipeTags(r, byId);
+      if (!tags.includes("vegetarian")) continue;
+      if (r.ingredients.some((x) => x.id === "chicken_broth")) offenders.push(r.id);
+    }
+    expect(offenders).toEqual([]);
+  });
+});

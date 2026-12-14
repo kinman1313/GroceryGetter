@@ -3,15 +3,31 @@ import { dealNameFitsProduct } from "@/lib/normalize/match";
 import type { Offer, PlanCatalog, PlanDeal, PlanSponsorship, PlanStore, PriceIndex, RetailBasis } from "./types";
 
 /**
+ * A "regular price" more than this many times our typical unit price is almost always a mislabeled or mismatched ad
+ * (a multipack's or case's price on a single bag, a per-pound price read as per-package). Savings measured against it would be inflated,
+ * so we fall back to a believable regular price rather than overstate.
+ */
+export const MAX_REGULAR_VS_TYPICAL = 3;
+export function regularIsPlausible(regularPerUnitMicros: number, baselinePerUnitMicros: number): boolean {
+  return !(baselinePerUnitMicros > 0) || regularPerUnitMicros <= baselinePerUnitMicros * MAX_REGULAR_VS_TYPICAL;
+}
+
+/**
  * The regular (non-sale) unit price that savings are measured against: the store's own regular price when its
  * ad printed one; else the regular price learned from the store's own past prices; else our typical U.S. price. Sample (demo) ads never count as the store's.
  */
 export function regularUnitPrice(item: { baselinePricePerUnitMicros: number }, deal: PlanDeal | null): { micros: number; basis: RetailBasis } {
   if (deal && deal.source !== "demo" && deal.priceCents != null && deal.priceCents > 0) {
     const reg = storeRegularCents(deal.priceCents, deal.originalPriceCents ?? null);
-    if (reg != null) return { micros: Math.round((deal.pricePerUnitMicros * reg) / deal.priceCents), basis: "store" };
+    if (reg != null) {
+      const micros = Math.round((deal.pricePerUnitMicros * reg) / deal.priceCents);
+      if (regularIsPlausible(micros, item.baselinePricePerUnitMicros)) return { micros, basis: "store" };
+    }
     const learned = storeRegularCents(deal.priceCents, deal.historyRegularCents ?? null);
-    if (learned != null) return { micros: Math.round((deal.pricePerUnitMicros * learned) / deal.priceCents), basis: "history" };
+    if (learned != null) {
+      const micros = Math.round((deal.pricePerUnitMicros * learned) / deal.priceCents);
+      if (regularIsPlausible(micros, item.baselinePricePerUnitMicros)) return { micros, basis: "history" };
+    }
   }
   return { micros: item.baselinePricePerUnitMicros, basis: "typical" };
 }

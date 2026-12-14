@@ -22,6 +22,7 @@
     "postinstall": "node scripts/postinstall.mjs",
     "db:sql": "tsx scripts/sql.ts",
     "db:purge-demo": "tsx scripts/purge-demo.ts",
+    "db:reprocess-prices": "tsx scripts/reprocess-prices.ts",
     "plan": "tsx scripts/plan.ts",
     "coverage": "tsx scripts/coverage.ts"
   },

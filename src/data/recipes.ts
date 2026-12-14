@@ -85,7 +85,7 @@ const RAW_RECIPES: RecipeSpec[] = [
     [i("chicken_breast", 24), i("brown_rice_quinoa", 8), i("cucumbers", 1), i("tomatoes", 10), i("feta", 4), i("greek_yogurt", 8), i("lemons_limes", 2), i("olive_oil", 2), i("spices", 0.05, false, "oregano, garlic powder"), i("pickles_olives", 3, true, "kalamata olives")],
     ["Cook quinoa. Toss chicken with oil, lemon, oregano; grill or pan-sear 6 min per side, slice.", "Mix yogurt with lemon and garlic powder.", "Assemble bowls with quinoa, chicken, vegetables, feta, olives and yogurt sauce."]),
   r("lentil_soup", "Hearty Lentil Soup", "🍲", "Mediterranean", "lunch", 10, 40, "Lentils simmered with carrots, celery, tomatoes and cumin. Freezes beautifully.", ["meal_prep", "comfort"],
-    [i("dry_beans_lentils", 12), i("carrots", 8), i("celery", 0.4), i("onions", 6), i("garlic", 1), i("canned_tomatoes", 14.5), i("chicken_broth", 48, false, "vegetable broth for vegan"), i("olive_oil", 1.5), i("spices", 0.05, false, "cumin, bay leaf"), i("spinach", 3, true)],
+    [i("dry_beans_lentils", 12), i("carrots", 8), i("celery", 0.4), i("onions", 6), i("garlic", 1), i("canned_tomatoes", 14.5), i("vegetable_broth", 48), i("olive_oil", 1.5), i("spices", 0.05, false, "cumin, bay leaf"), i("spinach", 3, true)],
     ["Sauté onion, carrot, celery and garlic in oil 6 minutes.", "Add lentils, tomatoes, broth and spices; simmer 30 minutes.", "Stir in spinach; season to taste."], 6),
   r("chicken_caesar_salad", "Chicken Caesar Salad", "🥗", "American", "lunch", 10, 15, "Crisp romaine, grilled chicken, parmesan and croutons made from leftover bread.", ["quick"],
     [i("chicken_breast", 20), i("lettuce", 2), i("parmesan", 2), i("vinegar_dressing", 4, false, "Caesar dressing"), i("bread", 4), i("olive_oil", 1), i("lemons_limes", 1)],
@@ -112,7 +112,7 @@ const RAW_RECIPES: RecipeSpec[] = [
     [i("shrimp", 16), i("tortillas", 8), i("cabbage", 10), i("sour_cream", 4), i("lemons_limes", 2), i("fresh_herbs", 1, false, "cilantro"), i("spices", 0.05, false, "chili powder, cumin"), i("cooking_oil", 1), i("avocados", 1, true)],
     ["Toss shrimp with spices; sear 2 minutes per side.", "Mix sliced cabbage with lime, cilantro and a little sour cream.", "Fill warm tortillas with slaw and shrimp."]),
   r("minestrone", "Big-Batch Minestrone", "🍝", "Italian", "lunch", 15, 35, "Vegetable and bean soup with pasta — a whole week of lunches.", ["meal_prep", "comfort"],
-    [i("canned_beans", 30), i("canned_tomatoes", 29), i("pasta", 6), i("carrots", 8), i("celery", 0.4), i("onions", 6), i("zucchini", 12), i("garlic", 1), i("chicken_broth", 48, false, "vegetable broth for vegan"), i("olive_oil", 1.5), i("spices", 0.05, false, "Italian seasoning"), i("parmesan", 2, true)],
+    [i("canned_beans", 30), i("canned_tomatoes", 29), i("pasta", 6), i("carrots", 8), i("celery", 0.4), i("onions", 6), i("zucchini", 12), i("garlic", 1), i("vegetable_broth", 48), i("olive_oil", 1.5), i("spices", 0.05, false, "Italian seasoning"), i("parmesan", 2, true)],
     ["Sauté onion, carrot, celery, garlic in oil.", "Add tomatoes, broth, seasoning; simmer 15 min. Add zucchini, beans, pasta; cook 10 min more.", "Top with parmesan."], 6),
 
   /* -------------------------------- Dinner -------------------------------- */
@@ -243,7 +243,7 @@ const RAW_RECIPES: RecipeSpec[] = [
     [i("chicken_wings", 48), i("bbq_sauce", 6, false, "buffalo or BBQ"), i("carrots", 8), i("celery", 0.5), i("vinegar_dressing", 4, false, "ranch"), i("spices", 0.05, false, "baking powder, garlic powder"), i("potatoes", 24, true, "for oven fries")],
     ["Toss dry wings with baking powder and spices; bake on a rack at 425°F 40–45 min.", "Toss in sauce; serve with veggie sticks and ranch."]),
   r("creamy_tomato_soup_grilled_cheese", "Tomato Soup & Grilled Cheese", "🥣", "American", "dinner", 10, 25, "Blender tomato soup from canned tomatoes with crispy cheddar grilled cheese.", ["comfort", "kid_friendly"],
-    [i("canned_tomatoes", 29), i("chicken_broth", 16), i("onions", 4), i("garlic", 1), i("heavy_cream", 4), i("butter", 2), i("bread", 8), i("cheddar", 8), i("spices", 0.03, false, "basil")],
+    [i("canned_tomatoes", 29), i("vegetable_broth", 16), i("onions", 4), i("garlic", 1), i("heavy_cream", 4), i("butter", 2), i("bread", 8), i("cheddar", 8), i("spices", 0.03, false, "basil")],
     ["Sauté onion and garlic in half the butter; add tomatoes, broth, basil; simmer 15 min, blend, stir in cream.", "Griddle buttered bread with cheddar until golden."]),
 
   /* ------------------------- American classics (dinner) ------------------- */
@@ -327,7 +327,7 @@ const RAW_RECIPES: RecipeSpec[] = [
     [i("ground_turkey", 12), i("eggs", 1), i("bread", 1, false, "for crumbs"), i("parmesan", 1.5), i("onions", 3), i("carrots", 6), i("chicken_broth", 64), i("pasta", 6, false, "orzo or ditalini"), i("spinach", 5)],
     ["Mix turkey, egg, crumbs and half the parmesan; roll small meatballs.", "Sauté onion and carrot, add broth and bring to a boil; drop in meatballs and pasta, simmer 10 minutes.", "Stir in spinach and remaining parmesan."]),
   r("pasta_e_fagioli", "Pasta e Fagioli", "🫘", "Italian", "lunch", 10, 25, "Hearty bean, tomato and pasta soup. Cheap, filling and better the next day.", ["meal_prep"],
-    [i("pasta", 6, false, "ditalini"), i("canned_beans", 30, false, "cannellini or kidney"), i("canned_tomatoes", 14.5), i("chicken_broth", 32), i("onions", 4), i("carrots", 4), i("celery", 0.25), i("garlic", 1), i("olive_oil", 1), i("parmesan", 1)],
+    [i("pasta", 6, false, "ditalini"), i("canned_beans", 30, false, "cannellini or kidney"), i("canned_tomatoes", 14.5), i("vegetable_broth", 32), i("onions", 4), i("carrots", 4), i("celery", 0.25), i("garlic", 1), i("olive_oil", 1), i("parmesan", 1)],
     ["Sauté onion, carrot, celery and garlic in olive oil.", "Add tomatoes, broth and beans; simmer 10 minutes, then add pasta and cook until tender.", "Top with parmesan."]),
   r("italian_hoagies", "Italian Hoagies", "🥖", "Italian", "lunch", 10, 0, "Stacked deli subs with provolone, lettuce, tomato, pepperoncini and oil-and-vinegar.", ["quick"],
     [i("deli_ham", 8), i("deli_turkey", 8), i("mozzarella", 4, false, "provolone"), i("lettuce", 0.25), i("tomatoes", 6), i("pickles_olives", 2, false, "pepperoncini"), i("vinegar_dressing", 2, false, "Italian dressing"), i("buns", 4, false, "sub rolls")],
@@ -546,7 +546,7 @@ const RAW_RECIPES: RecipeSpec[] = [
     [i("shrimp", 16), i("pasta", 12, false, "linguine"), i("canned_tomatoes", 28), i("garlic", 2), i("olive_oil", 2), i("fresh_herbs", 1, false, "parsley"), i("spices", 0.04, false, "red pepper flakes, oregano")],
     ["Cook pasta. Sauté garlic and pepper flakes in oil 1 minute.", "Add tomatoes and oregano; simmer 10 minutes.", "Add shrimp for 3 minutes; toss with pasta and parsley."]),
   r("mushroom_risotto", "Parmesan Mushroom Risotto", "🍄", "Italian", "dinner", 10, 30, "Creamy, slowly-stirred risotto with browned mushrooms, parmesan and peas.", ["comfort"],
-    [i("rice", 14, false, "arborio"), i("mushrooms", 12), i("onions", 4), i("garlic", 1), i("chicken_broth", 40, false, "use vegetable broth for vegetarian"), i("parmesan", 3), i("butter", 2), i("frozen_vegetables", 6, false, "peas"), i("olive_oil", 1)],
+    [i("rice", 14, false, "arborio"), i("mushrooms", 12), i("onions", 4), i("garlic", 1), i("vegetable_broth", 40), i("parmesan", 3), i("butter", 2), i("frozen_vegetables", 6, false, "peas"), i("olive_oil", 1)],
     ["Brown mushrooms in oil; remove. Soften onion and garlic in butter, toast the rice 1 minute.", "Add warm broth a ladle at a time, stirring, for about 22 minutes.", "Stir in peas, mushrooms, parmesan and the last of the butter."]),
   r("zucchini_parmesan_bake", "Zucchini Parmesan Bake", "🥒", "Italian", "dinner", 20, 35, "Breaded zucchini rounds layered with marinara and mozzarella, with garlic bread.", ["kid_friendly", "comfort"],
     [i("zucchini", 32), i("eggs", 2), i("bread", 12, false, "4 oz for crumbs, the rest for garlic bread"), i("parmesan", 2), i("pasta_sauce", 24), i("mozzarella", 8), i("butter", 1), i("garlic", 1), i("olive_oil", 1)],
