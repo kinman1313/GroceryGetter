@@ -1,5 +1,5 @@
 import { eq } from "drizzle-orm";
-import { getDb, schema } from "@/db";
+import { getDb, schema, type DB } from "@/db";
 import { CATALOG_BY_ID } from "@/data/catalog";
 import { extractSizes, pickSize, unrecognizedSizeToken } from "@/lib/normalize/units";
 import { matchCanonical, isLikelyNonFood } from "@/lib/normalize/match";
@@ -58,8 +58,8 @@ export function reprocessObservation(row: Obs): Reprocessed {
 export type ReprocessSummary = { scanned: number; changed: number; byReason: Record<string, number>; samples: { id: string; rawName: string; reasons: string[] }[] };
 
 /** Walk every stored price and re-derive it. Dry run unless apply is true. Never deletes. */
-export async function reprocessObservations(opts: { apply: boolean; batch?: number } = { apply: false }): Promise<ReprocessSummary> {
-  const db = await getDb();
+export async function reprocessObservations(opts: { apply: boolean; batch?: number; db?: DB; onProgress?: (scanned: number, changed: number) => void } = { apply: false }): Promise<ReprocessSummary> {
+  const db = opts.db ?? (await getDb());
   const batch = opts.batch ?? 500;
   const summary: ReprocessSummary = { scanned: 0, changed: 0, byReason: {}, samples: [] };
   for (let offset = 0; ; offset += batch) {
@@ -74,6 +74,7 @@ export async function reprocessObservations(opts: { apply: boolean; batch?: numb
       if (summary.samples.length < 25) summary.samples.push({ id: row.id, rawName: row.rawName, reasons: r.reasons });
       if (opts.apply) await db.update(schema.priceObservations).set(r.patch).where(eq(schema.priceObservations.id, row.id));
     }
+    opts.onProgress?.(summary.scanned, summary.changed);
     if (rows.length < batch) break;
   }
   return summary;
