@@ -5,9 +5,10 @@ import { nearbyContext, queryDeals, userVotes, dealStats } from "@/lib/services/
 export const GET = route(async (req) => {
   const v = await requireViewer();
   const sp = req.nextUrl.searchParams;
-  const zip = sp.get("zip") || v.profile.zip;
+  // A guest browses their own ZIP only: another ZIP, or a forced refresh, would make us scan on demand.
+  const zip = (v.isGuest ? null : sp.get("zip")) || v.profile.zip;
   if (!zip) return fail(400, "Set your ZIP code first");
-  const ctx = await nearbyContext({ userId: v.user.id, zip, radiusMiles: v.profile.radiusMiles, known: v.profile, excludedStoreIds: v.profile.excludedStoreIds, refresh: sp.get("refresh") === "1" });
+  const ctx = await nearbyContext({ userId: v.user.id, zip, radiusMiles: v.profile.radiusMiles, known: v.profile, excludedStoreIds: v.profile.excludedStoreIds, refresh: sp.get("refresh") === "1" && !v.isGuest });
   const sort = (sp.get("sort") as "score" | "discount" | "unit_price" | "price" | "newest" | null) ?? "score";
   const { deals, total } = await queryDeals(ctx, {
     category: sp.get("category"), chainSlug: sp.get("store"), q: sp.get("q"), sort,

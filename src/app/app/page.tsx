@@ -26,7 +26,7 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
   const chains = [...new Set(ctx.stores.filter((s) => ctx.chainSlugs.includes(s.chainSlug)).map((s) => s.chainName))];
   return (
     <div className="space-y-6">
-      {sp.welcome && <Alert tone="success">Welcome, {v.user.name.split(" ")[0]}! We scanned {stats.chains} store circulars within {v.profile.radiusMiles} miles of {v.profile.city ?? zip}. {v.trial ? `Your ${Math.round(PRO_TRIAL_DAYS / 7)} free weeks of Pro start now, so your first meal plan is one click away.` : v.isPro ? "Your first meal plan is one click away." : "Browse the deals, or go Pro to get a meal plan built from them."}</Alert>}
+      {sp.welcome && <Alert tone="success">Welcome{v.isGuest ? "" : `, ${v.user.name.split(" ")[0]}`}! We scanned {stats.chains} store circulars within {v.profile.radiusMiles} miles of {v.profile.city ?? zip}. {v.trial ? `Your ${Math.round(PRO_TRIAL_DAYS / 7)} free weeks of Pro start now, so your first meal plan is one click away.` : v.isPro ? "Your first meal plan is one click away." : "Browse the deals, or go Pro to get a meal plan built from them."}</Alert>}
       {sp.upgraded && <Alert tone="success">You&apos;re on Pro. Generate your first plan below.</Alert>}
       {pending ? (
         <div className="card flex flex-wrap items-center justify-between gap-3 border-leaf-500/40 bg-leaf-50 p-4 text-sm text-leaf-900">

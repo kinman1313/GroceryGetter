@@ -1,10 +1,10 @@
 import { z } from "zod";
 import { route, body, json, fail } from "@/lib/api";
-import { requireViewer } from "@/lib/auth";
+import { requireMember } from "@/lib/auth";
 import { billingMode, createCheckout, sandboxSetPlan } from "@/lib/services/billing";
 
 export const POST = route(async (req) => {
-  const v = await requireViewer();
+  const v = await requireMember("start your subscription");
   const { interval } = await body(req, z.object({ interval: z.enum(["month", "year"]).default("month") }));
   const mode = billingMode();
   if (mode === "stripe") return json(await createCheckout(v.user, interval));

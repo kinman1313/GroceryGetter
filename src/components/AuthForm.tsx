@@ -6,7 +6,7 @@ import { api, ApiError } from "@/lib/client";
 import { SUPPORT_EMAIL } from "@/lib/legal";
 import { Alert, Spinner } from "./ui";
 
-export function AuthForm({ mode }: { mode: "login" | "signup" }) {
+export function AuthForm({ mode, guest = false }: { mode: "login" | "signup"; guest?: boolean }) {
   const router = useRouter();
   const sp = useSearchParams();
   const [busy, setBusy] = useState(false);
@@ -41,8 +41,8 @@ export function AuthForm({ mode }: { mode: "login" | "signup" }) {
       <div><label className="label" htmlFor="email">Email</label><input id="email" name="email" type="email" className="input" required autoComplete="email" placeholder="you@example.com" /></div>
       <div><label className="label" htmlFor="password">Password</label><input id="password" name="password" type="password" className="input" required minLength={8} autoComplete={mode === "signup" ? "new-password" : "current-password"} placeholder={mode === "signup" ? "8+ characters, letters and a number" : "••••••••"} /></div>
       {mode === "signup" && (
-        <div className="grid grid-cols-2 gap-3">
-          <div><label className="label" htmlFor="zip">ZIP code</label><input id="zip" name="zip" className="input" inputMode="numeric" pattern="\d{5}" placeholder="60614" /></div>
+        <div className={guest ? "" : "grid grid-cols-2 gap-3"}>
+          {!guest && <div><label className="label" htmlFor="zip">ZIP code</label><input id="zip" name="zip" className="input" inputMode="numeric" pattern="\d{5}" placeholder="60614" /></div>}
           <div><label className="label" htmlFor="invite">Household invite (optional)</label><input id="invite" value={invite} onChange={(e) => setInvite(e.target.value.toUpperCase())} className="input uppercase" placeholder="ABC123" /></div>
         </div>
       )}

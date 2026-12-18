@@ -19,6 +19,7 @@ export async function sendTrialReminders(now = Date.now()): Promise<{ sent: numb
   if (!env.email.enabled) return { sent: 0, skipped: 0, failed: 0, disabled: true };
   const db = await getDb();
   const due = await db.select().from(schema.users).where(and(
+    eq(schema.users.isGuest, false),
     isNull(schema.users.trialReminderSentAt),
     gt(schema.users.trialEndsAt, now),
     lte(schema.users.trialEndsAt, now + TRIAL_REMINDER_DAYS * DAY_MS),

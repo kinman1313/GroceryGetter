@@ -295,6 +295,14 @@ const RUN_STALE_MS = 10 * 60 * 1000;
 
 export type FreshResult = { fresh: boolean; ran: boolean; refreshing?: boolean; result?: IngestionResult };
 
+/** True when we already hold ads for this ZIP that are still running (so showing it costs no scrape). */
+export async function zipHasCurrentAds(zip: string): Promise<boolean> {
+  const db = await getDb();
+  const [row] = await db.select({ id: schema.circulars.id }).from(schema.circulars)
+    .where(and(eq(schema.circulars.zip, zip), gte(schema.circulars.validTo, Date.now()), ...(env.demoDealsAllowed ? [] : [ne(schema.circulars.source, "demo")]))).limit(1);
+  return Boolean(row);
+}
+
 /**
  * Makes sure a ZIP has this week's ads without making the shopper wait for a scrape.
  *

@@ -17,9 +17,9 @@ import { DIET_OPTIONS, ALLERGEN_OPTIONS } from "@/data/recipes";
 import { suggestMacros } from "@/lib/nutrition";
 
 type StoreRow = { id: string; chainSlug: string; name: string; chainName: string; distanceMiles: number; locationPrecision?: "exact" | "zip_centroid"; hasCircular: boolean; excluded: boolean; address: string | null };
-type Props = { profile: Profile; user: { email: string; name: string; avatarUrl: string | null; plan: string; planSource: string; isPro: boolean; trialDaysLeft: number | null; trialEndsLabel: string | null }; billing: "stripe" | "sandbox" | "off"; yearly?: boolean; cards: LoyaltyCardView[]; loyaltyChains: { slug: string; name: string; program: string }[]; kroger: "off" | "available" | "connected" };
+type Props = { profile: Profile; user: { email: string; name: string; avatarUrl: string | null; plan: string; planSource: string; isPro: boolean; trialDaysLeft: number | null; trialEndsLabel: string | null }; billing: "stripe" | "sandbox" | "off"; yearly?: boolean; cards: LoyaltyCardView[]; loyaltyChains: { slug: string; name: string; program: string }[]; kroger: "off" | "available" | "connected"; guest?: boolean };
 
-export function SettingsPanel({ profile, user, billing, yearly = false, cards, loyaltyChains, kroger }: Props) {
+export function SettingsPanel({ profile, user, billing, yearly = false, cards, loyaltyChains, kroger, guest = false }: Props) {
   const router = useRouter();
   const [p, setP] = useState(profile);
   const [dislikes, setDislikes] = useState(profile.dislikes.join(", "));
@@ -69,8 +69,8 @@ export function SettingsPanel({ profile, user, billing, yearly = false, cards, l
 
   return (
     <div className="space-y-6">
-      <div><h1 className="text-2xl font-bold">Settings</h1><p className="text-sm text-ink-soft">{user.name} · {user.email}</p></div>
-      <ProfileCard user={{ name: user.name, email: user.email, avatarUrl: user.avatarUrl }} />
+      <div><h1 className="text-2xl font-bold">Settings</h1><p className="text-sm text-ink-soft">{guest ? "Trying GroceryGetter: nothing here is saved to an account yet." : `${user.name} · ${user.email}`}</p></div>
+      {!guest && <ProfileCard user={{ name: user.name, email: user.email, avatarUrl: user.avatarUrl }} />}
       {msg && <Alert tone={msg.tone}>{msg.text}</Alert>}
 
       <Card as="section">
@@ -120,8 +120,10 @@ export function SettingsPanel({ profile, user, billing, yearly = false, cards, l
         )}
       </Card>
 
-      <div id="store-cards"><LoyaltyWallet initialCards={cards} chains={loyaltyChains} nearbyChainSlugs={[...new Set((stores ?? []).map((s) => s.chainSlug))]} /></div>
+      {!guest && <div id="store-cards"><LoyaltyWallet initialCards={cards} chains={loyaltyChains} nearbyChainSlugs={[...new Set((stores ?? []).map((s) => s.chainSlug))]} /></div>}
 
+      {!guest && (
+        <>
       <Card as="section">
         <h2 id="billing" className="flex items-center gap-2 font-bold"><CreditCard className="h-4 w-4 text-leaf-700" />Plan and billing</h2>
         <p className="mt-1 text-sm">You&apos;re on <b>{user.isPro ? "Pro" : "Free"}</b>{user.trialDaysLeft != null ? <> (free trial: {user.trialDaysLeft} day{user.trialDaysLeft === 1 ? "" : "s"} left, until {user.trialEndsLabel})</> : user.planSource === "admin" ? " (complimentary)" : user.planSource === "sandbox" ? " (sandbox)" : ""}.</p>
@@ -150,6 +152,8 @@ export function SettingsPanel({ profile, user, billing, yearly = false, cards, l
         <p className="mt-1 text-sm text-ink-soft">Removes your account, profile, photo and history, and cancels any Pro subscription right away. If you&apos;re the last member, the household&apos;s lists, pantry, plans, receipt scans and share pages go too; otherwise they stay with the others, so delete any scan or share page you want gone first. <Link href="/privacy#retention" className="underline">What gets deleted</Link></p>
         <button className="btn-ghost mt-3 text-tomato-600" disabled={busy === "del"} onClick={() => { if (confirm("Delete your account permanently?")) run("del", async () => { await api("/api/account/delete", { method: "POST" }); router.push("/"); router.refresh(); }); }}>Delete my account</button>
       </Card>
+        </>
+      )}
     </div>
   );
 }

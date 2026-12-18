@@ -17,6 +17,6 @@ const Input = z.object({
 export const POST = route(async (req) => {
   const v = await requirePro();
   const input = await body(req, Input);
-  const res = await createPlanForViewer({ householdId: v.household.id, userId: v.user.id, profile: v.profile, useAi: input.useAi, overrides: input.overrides, keepRecipeIds: input.keepRecipeIds });
+  const res = await createPlanForViewer({ householdId: v.household.id, userId: v.user.id, profile: v.profile, useAi: v.isGuest ? false : input.useAi, overrides: input.overrides, keepRecipeIds: input.keepRecipeIds });
   return json({ planId: res.planId, listId: res.listId, summary: { totalCents: res.result.totalCents, weeklyCents: res.result.weeklyCents, savingsCents: res.result.savingsCents, overBudget: res.result.overBudget, aiModel: res.result.aiModel } });
 });

@@ -53,7 +53,7 @@ export default async function Pricing() {
               {mode === "off" ? <Link href="/app/plan" className="btn-primary w-full">Open your plan</Link> : buy("Keep Pro after the trial · $5/mo")}
               {mode !== "off" && <p className="text-center text-xs text-ink-soft">Your remaining trial days stay free; billing starts when the trial ends.</p>}
             </div>
-          ) : v?.isPro ? <Link href="/app/plan" className="btn-primary w-full">You&apos;re on Pro · open your plan</Link> : !v ? <Link href="/signup" className="btn-primary w-full">Start your 4 free weeks</Link> : mode === "off" ? <button className="btn-primary w-full" disabled>Pro is coming soon</button> : buy("Upgrade to Pro · $5/mo")}</div>
+          ) : v?.isGuest ? <Link href="/signup" className="btn-primary w-full">Create your account · 4 free weeks of Pro</Link> : v?.isPro ? <Link href="/app/plan" className="btn-primary w-full">You&apos;re on Pro · open your plan</Link> : !v ? <Link href="/signup" className="btn-primary w-full">Start your 4 free weeks</Link> : mode === "off" ? <button className="btn-primary w-full" disabled>Pro is coming soon</button> : buy("Upgrade to Pro · $5/mo")}</div>
           {sandbox && <p className="mt-3 text-center text-xs text-ink-soft">Billing is in sandbox mode on this deployment: upgrading is instant and free.</p>}
         </div>
       </div>

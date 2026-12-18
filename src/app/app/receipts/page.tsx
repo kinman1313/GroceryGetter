@@ -3,6 +3,7 @@ import { ChevronRight, ShieldCheck } from "lucide-react";
 import { requireViewer } from "@/lib/auth";
 import { listReceipts, receiptSavings } from "@/lib/services/receipts";
 import { ReceiptScanner } from "@/components/ReceiptScanner";
+import { GuestWall } from "@/components/GuestPrompts";
 import { Stat } from "@/components/ui";
 import { fmtMoney } from "@/lib/client";
 
@@ -10,6 +11,7 @@ export const metadata = { title: "Receipts" };
 
 export default async function ReceiptsPage() {
   const v = await requireViewer();
+  if (v.isGuest) return <GuestWall title="Snap your receipt" body="Scanning a receipt logs what you really paid and saved, and it needs an account to keep. Create a free account and your first scan is one photo away." />;
   const [rows, real] = await Promise.all([listReceipts(v.household.id), receiptSavings(v.household.id)]);
   return (
     <div className="mx-auto max-w-3xl space-y-6">

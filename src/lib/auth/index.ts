@@ -11,7 +11,7 @@ export * from "./access";
 import { proAccess, type TrialState } from "./access";
 
 export class AuthError extends Error {
-  constructor(public status: 401 | 402 | 403, message: string) { super(message); }
+  constructor(public status: 401 | 402 | 403, message: string, public code?: "guest") { super(message); }
 }
 
 /**
@@ -25,7 +25,7 @@ export function adminUpgradePatch(user: Pick<User, "email" | "role" | "plan" | "
   return { role: "admin" as const, plan: "pro" as const, planSource: "admin" as const, planCancelAt: null, planRenewsAt: null };
 }
 
-export type Viewer = { user: User; profile: Profile; household: Household; isPro: boolean; isAdmin: boolean; trial: TrialState | null; trialEnded: boolean };
+export type Viewer = { user: User; profile: Profile; household: Household; isPro: boolean; isAdmin: boolean; isGuest: boolean; trial: TrialState | null; trialEnded: boolean };
 
 /**
  * Resolves the signed-in user with fresh DB state (plan, household) or null. Memoized per server
@@ -52,12 +52,23 @@ async function loadViewer(): Promise<Viewer | null> {
   if (!profile || !household) return null;
   const access = proAccess(user, Date.now(), env.billingSandboxAllowed);
   void db.update(schema.users).set({ lastSeenAt: Date.now() }).where(eq(schema.users.id, user.id)).catch(() => {});
-  return { user, profile, household, isPro: access.isPro, isAdmin: user.role === "admin", trial: access.trial, trialEnded: access.trialEnded };
+  return { user, profile, household, isPro: access.isPro, isAdmin: user.role === "admin", isGuest: user.isGuest, trial: access.trial, trialEnded: access.trialEnded };
 }
 
 export async function requireViewer(): Promise<Viewer> {
   const v = await getViewer();
   if (!v) throw new AuthError(401, "Sign in required");
+  return v;
+}
+
+/**
+ * For everything that makes something permanent or reaches outside the app: saving, sharing, inviting, receipts,
+ * billing, voting. A guest is told to create an account (the client turns `code: "guest"` into a sign-up prompt).
+ * `what` finishes the sentence "Create a free account to ...".
+ */
+export async function requireMember(what = "do that"): Promise<Viewer> {
+  const v = await requireViewer();
+  if (v.isGuest) throw new AuthError(403, `Create a free account to ${what}.`, "guest");
   return v;
 }
 
