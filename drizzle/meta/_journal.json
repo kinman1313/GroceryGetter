@@ -92,6 +92,13 @@
       "when": 1797116573248,
       "tag": "0012_password_resets",
       "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "6",
+      "when": 1797564293821,
+      "tag": "0013_guest_accounts",
+      "breakpoints": true
     }
   ]
 }

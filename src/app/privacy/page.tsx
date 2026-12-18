@@ -27,6 +27,8 @@ export default function Privacy() {
               <li><b>Store loyalty cards:</b> card numbers you add so your household can scan them in store. They are encrypted before they are stored.</li>
               <li><b>Messages</b> you send us.</li>
             </ul>
+            <h3>If you try it without an account</h3>
+            <p>You can try GroceryGetter before you sign up. We then keep what you enter (ZIP code, household size, budget, diet and allergy choices, pantry, plan and list) under an anonymous guest session in your browser, with no name or email attached. We keep only a short, one-way fingerprint of your connection to limit abuse, never the address itself. Receipt scanning, sharing, household invites and billing need an account.</p>
             <h3>Information collected automatically</h3>
             <ul>
               <li><b>Usage events</b> inside the app, such as &ldquo;generated a plan&rdquo; or &ldquo;started checkout&rdquo;, tied to your account, so we can understand what works and fix what doesn&apos;t.</li>
@@ -91,6 +93,7 @@ export default function Privacy() {
         {
           id: "retention", title: "How long we keep it",
           body: <>
+            <p><b>Guest sessions:</b> if you try GroceryGetter without an account and don&apos;t come back for 14 days, we delete that session and everything in it automatically. If you sign up, the same information simply becomes your account.</p>
             <p>We keep your information while your account is open. When you delete your account, we delete your account, profile, photo, usage events and cart-handoff history, and cancel any active subscription. If you were the last member of your household, we also delete the household&apos;s lists, pantry, plans, trips, receipt scans, share pages and loyalty cards. If others remain, those stay with the household.</p>
             <p><b>Receipts:</b> photos are never stored. The lines read from a receipt belong to your household&apos;s Receipts page and stay there until someone in the household deletes the scan, or until the last member deletes their account. If other people remain in your household when you delete your account, the household&apos;s receipt scans and share pages stay with them. To remove one first, delete the scan in Receipts or turn off the share page.</p>
             <p>Copies can remain in backups and logs for a limited time before they are overwritten. Stripe keeps payment records as financial law requires.</p>

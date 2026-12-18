@@ -12,7 +12,7 @@ export default async function OnboardingPage() {
   if (!v) redirect("/login?next=/onboarding");
   return (
     <main className="mx-auto max-w-2xl px-4 py-10 sm:px-6">
-      <div className="mb-8 flex items-center justify-between"><Brand /><span className="text-xs text-ink-soft">Signed in as {v.user.email}</span></div>
+      <div className="mb-8 flex items-center justify-between"><Brand /><span className="text-xs text-ink-soft">{v.isGuest ? "Trying it free: nothing is saved until you create an account" : `Signed in as ${v.user.email}`}</span></div>
       <OnboardingWizard profile={v.profile} quickPicks={PANTRY_QUICK_PICKS} />
     </main>
   );

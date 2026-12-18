@@ -16,7 +16,7 @@ export function route<P = Record<string, string>>(handler: Handler<P>) {
       const params = (await ctx?.params) ?? ({} as P);
       return await handler(req, { params });
     } catch (e) {
-      if (e instanceof AuthError) return fail(e.status, e.message, e.status === 402 ? { upgrade: "/pricing" } : {});
+      if (e instanceof AuthError) return fail(e.status, e.message, e.status === 402 ? { upgrade: "/pricing" } : e.code === "guest" ? { code: "guest", signup: "/signup" } : {});
       if (e instanceof UserError) return fail(e.status, e.message);
       if (e instanceof ZodError) return fail(400, e.issues.map((i) => `${i.path.join(".") || "input"}: ${i.message}`).join("; "));
       console.error(`[api] ${req.method} ${req.nextUrl.pathname}:`, e);

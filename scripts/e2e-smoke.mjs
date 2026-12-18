@@ -64,6 +64,104 @@ async function main() {
     await step("forgot-password gives the same answer for any email", async () => { await page.goto(`${base}/forgot-password`); await page.getByLabel(/email/i).fill("nobody-here@example.com"); await page.getByRole("button", { name: /reset link/i }).click(); await page.getByTestId("forgot-sent").waitFor(); const t = await page.getByTestId("forgot-sent").innerText(); if (!/If that email has an account/.test(t)) throw new Error(t); });
     await step("reset page rejects a bad link", async () => { await page.goto(`${base}/reset-password?token=${"x".repeat(43)}`); await page.getByLabel(/new password/i).fill("Newpass12345"); await page.getByRole("button", { name: /save new password/i }).click(); await page.getByText(/invalid or has expired/i).waitFor(); });
     await step("signup explains the 28-day trial", async () => { await page.goto(`${base}/signup`); const t = await page.getByTestId("signup-trial-note").innerText(); if (!/28 days/.test(t) || !/no card/i.test(t)) throw new Error(t); });
+    // ---- Try it first: a visitor builds a plan with no account, then signs up and keeps it all. ----
+    const gctx = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+    const gpage = await gctx.newPage();
+    gpage.on("pageerror", (e) => console.log("  [guest pageerror]", e.message));
+    const gapi = apiFrom(gpage);
+    const guestEmail = `guest+${stamp}@example.com`;
+    await step("guest: the landing page offers a no-signup trial", async () => {
+      await gpage.goto(base);
+      await gpage.getByTestId("try-it").first().click();
+      await gpage.waitForURL(/\/onboarding/, { timeout: 60000 });
+      await gpage.getByText(/Trying it free: nothing is saved until you create an account/).waitFor();
+    });
+    await step("guest: setup runs without an account", async () => {
+      const zip = gpage.getByPlaceholder("60614"); if (!(await zip.inputValue())) await zip.fill("60614");
+      await gpage.getByRole("button", { name: /continue/i }).click();
+      await gpage.getByText("Who are we feeding").waitFor({ timeout: 90000 });
+      await gpage.getByRole("button", { name: /continue/i }).click();
+      await gpage.getByText("Weekly grocery budget").waitFor();
+      await gpage.getByRole("button", { name: /continue/i }).click();
+      await gpage.getByText("Diet and allergies").waitFor();
+      await gpage.getByRole("button", { name: /continue/i }).click();
+      await gpage.getByText("Macro targets").waitFor();
+      await gpage.getByRole("button", { name: /continue/i }).click();
+      await gpage.getByText("already in your pantry").waitFor();
+      await gpage.getByRole("button", { name: "Olive oil" }).click();
+      await gpage.getByRole("button", { name: /show me this week/i }).click();
+      await gpage.waitForURL(/\/app/, { timeout: 60000 });
+      await gpage.getByText("Best deal per product").waitFor();
+    });
+    await step("guest: a banner says nothing is saved, and account-only pages are locked", async () => {
+      await gpage.getByTestId("guest-banner").waitFor();
+      if (!/free for 28 days/.test(await gpage.getByTestId("guest-banner").innerText())) throw new Error("banner does not mention the 28-day trial");
+      if (await gpage.locator('[data-testid="trial-badge"]:visible').count()) throw new Error("a guest has no trial clock");
+      if (await gpage.getByRole("link", { name: /^Receipts$/ }).count()) throw new Error("Receipts should not be offered to a guest");
+      for (const p of ["/app/receipts", "/app/household"]) { await gpage.goto(`${base}${p}`); await gpage.getByTestId("guest-wall").waitFor(); }
+      await gpage.goto(`${base}/app/settings`);
+      await gpage.getByText("Trying GroceryGetter: nothing here is saved to an account yet.").waitFor();
+      if (await gpage.getByText("Delete account").count()) throw new Error("a guest should not see account deletion");
+    });
+    await step("guest: saving and sharing are refused with a sign-up prompt", async () => {
+      for (const [path, data] of [["/api/receipts", {}], ["/api/billing/checkout", {}], ["/api/cart/instacart", { listId: "x" }], ["/api/list/complete", { listId: "x" }], ["/api/household/invite", {}], ["/api/account/password", { current: "a", next: "b" }]]) {
+        const r = await gapi(path, { method: "POST", data });
+        if (r.status !== 403 || r.body?.code !== "guest" || r.body?.signup !== "/signup" || !/Create a free account to/.test(r.body?.error ?? "")) throw new Error(`${path}: ${JSON.stringify(r)}`);
+      }
+    });
+    await step("guest: plan, shopping list and pantry work like a member's", async () => {
+      await gpage.goto(`${base}/app/plan`);
+      await gpage.getByRole("button", { name: /generate my plan/i }).click();
+      await gpage.getByText("Why this plan").waitFor({ timeout: 120000 });
+      const meals = await gpage.getByRole("button", { name: /swap/i }).count();
+      if (meals !== 21) throw new Error(`expected 21 meals, got ${meals}`);
+      await gpage.goto(`${base}/app/list`);
+      await gpage.getByText(/left · live/).waitFor({ timeout: 30000 });
+      await gpage.goto(`${base}/app/pantry`);
+      await gpage.getByText("Olive oil").first().waitFor();
+    });
+    await step("guest: a guest cannot make us scan another ZIP on demand", async () => {
+      const r = await gapi("/api/deals?zip=10001&refresh=1");
+      if (r.status !== 200) throw new Error(`deals: ${r.status}`);
+      const prof = await gapi("/api/profile");
+      if (prof.body.profile.zip !== "60614") throw new Error("profile ZIP changed");
+    });
+    await step("guest: signing up keeps the pantry, plan and list and starts the trial", async () => {
+      await gpage.goto(`${base}/app`);
+      await gpage.getByTestId("guest-signup").click();
+      await gpage.waitForURL(/\/signup/);
+      if (!/pantry, meal plan and shopping list come with you/.test(await gpage.getByTestId("signup-lede").innerText())) throw new Error("signup page does not tell a guest their work is kept");
+      if (await gpage.getByLabel(/zip/i).count()) throw new Error("a guest was asked for a ZIP they already gave");
+      await gpage.getByLabel(/name/i).fill("Guest Converted");
+      await gpage.getByLabel(/email/i).fill(guestEmail);
+      await gpage.getByLabel(/password/i).fill(password);
+      await gpage.getByRole("button", { name: /create my account/i }).click();
+      await gpage.waitForURL(/\/app(\?|$)/, { timeout: 60000 });
+      const badge = gpage.locator('[data-testid="trial-badge"]:visible'); await badge.waitFor();
+      if (!/28 days left/.test(await badge.textContent())) throw new Error(`trial badge says: ${await badge.textContent()}`);
+      if (await gpage.getByTestId("guest-banner").count()) throw new Error("the guest banner is still showing");
+      await gpage.goto(`${base}/app/plan`);
+      await gpage.getByText("Why this plan").waitFor({ timeout: 30000 });
+      await gpage.goto(`${base}/app/pantry`); await gpage.getByText("Olive oil").first().waitFor();
+      await gpage.goto(`${base}/app/receipts`); await gpage.getByText("Snap your receipt").waitFor();
+      if (await gpage.getByTestId("guest-wall").count()) throw new Error("receipts still locked after signing up");
+      const me = await gapi("/api/profile");
+      if (me.body.user.email !== guestEmail || me.body.profile.onboarded !== true) throw new Error(JSON.stringify(me.body));
+    });
+    await step("guest: the new account signs in, and a guest session is not a login", async () => {
+      const fresh = await browser.newContext(); const fp = await fresh.newPage();
+      await fp.goto(`${base}/login`);
+      await fp.getByLabel(/email/i).fill(guestEmail); await fp.getByLabel(/password/i).fill(password);
+      await fp.getByRole("button", { name: /sign in/i }).click();
+      await fp.waitForURL(/\/app/, { timeout: 60000 });
+      await fresh.close();
+      const anon = await browser.newContext(); const ap = await anon.newPage();
+      const r = await ap.goto(`${base}/app`); // a visitor with no session still hits the login wall
+      if (!/\/login/.test(ap.url())) throw new Error(`anonymous visitor reached ${ap.url()} (${r?.status()})`);
+      await anon.close();
+    });
+    await gctx.close();
+
     await step("signup", async () => {
       await page.goto(`${base}/signup`);
       await page.getByLabel(/name/i).fill("Smoke Tester");

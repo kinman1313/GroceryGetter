@@ -4,6 +4,7 @@ import { Brand, BrandMark } from "@/components/Brand";
 import { ThemeToggle } from "@/components/Theme";
 import { ReceiptDemo } from "@/components/ReceiptDemo";
 import { getViewer } from "@/lib/auth";
+import { TryItButton } from "@/components/GuestPrompts";
 
 export const dynamic = "force-dynamic";
 
@@ -22,8 +23,8 @@ export default async function Landing() {
         <Brand />
         <nav className="flex items-center gap-2 text-sm">
           <ThemeToggle />
-          <Link href="/pricing" className="btn-ghost">Pricing</Link>
-          {v ? <Link href="/app" className="btn-primary">Open app<ArrowRight className="h-4 w-4" /></Link> : <><Link href="/login" className="btn-ghost">Sign in</Link><Link href="/signup" className="btn-primary">Start free</Link></>}
+          <Link href="/pricing" className="btn-ghost hidden sm:inline-flex">Pricing</Link>
+          {v ? <Link href="/app" className="btn-primary whitespace-nowrap">{v.isGuest ? "Back to my trial" : "Open app"}<ArrowRight className="h-4 w-4" /></Link> : <><Link href="/login" className="btn-ghost whitespace-nowrap">Sign in</Link><Link href="/signup" className="btn-primary whitespace-nowrap">Start free</Link></>}
         </nav>
       </header>
 
@@ -34,11 +35,12 @@ export default async function Landing() {
           <h1 className="mt-4 text-4xl font-bold leading-tight tracking-tight sm:text-5xl">Eat for your macros. Pay the discount price. Every week.</h1>
           <p className="mt-5 max-w-xl text-lg text-ink-soft">GroceryGetter scans every weekly circular within 5 miles of you, finds what&apos;s actually cheap this week, and turns it into a 7-day meal plan and a store-by-store shopping list your whole household can check off together.</p>
           <div className="mt-8 flex flex-wrap gap-3">
-            <Link href={v ? "/app" : "/signup"} className="btn-primary btn-lg">{v ? "See this week's deals near me" : "Sign up free to see deals near me"}<ArrowRight className="h-4 w-4" /></Link>
-            <Link href="/pricing" className="btn-secondary btn-lg">How Pro works</Link>
+            {v ? <Link href="/app" className="btn-primary btn-lg">{v.isGuest ? "Back to my trial" : "See this week's deals near me"}<ArrowRight className="h-4 w-4" /></Link> : <TryItButton>Try it free, no signup</TryItButton>}
+            {!v && <Link href="/signup" className="btn-secondary btn-lg">Create free account</Link>}
+            <Link href="/pricing" className="btn-ghost btn-lg">How Pro works</Link>
           </div>
           <ul className="mt-8 grid gap-2 text-sm text-ink-soft sm:grid-cols-2">
-            {["Free: all deals near you, unit prices, shared list", "Pro: AI meal plan + macros + aisle list, 4 weeks free, then $5/mo", "No app to install, works on any phone", "Refreshes Tuesday night, before Wednesday ads"].map((t) => <li key={t} className="flex items-start gap-2"><Check className="mt-0.5 h-4 w-4 shrink-0 text-leaf-600" />{t}</li>)}
+            {["Try it with no signup: set your pantry, get a plan and a shopping list", "Free: all deals near you, unit prices, shared list", "Pro: meal plan + macros + aisle list, 4 weeks free, then $5/mo", "No app to install, works on any phone"].map((t) => <li key={t} className="flex items-start gap-2"><Check className="mt-0.5 h-4 w-4 shrink-0 text-leaf-600" />{t}</li>)}
           </ul>
         </div>
         <ReceiptDemo />
@@ -69,8 +71,8 @@ export default async function Landing() {
       <section className="mx-auto max-w-6xl px-4 pb-20 sm:px-6">
         <div className="card banner flex flex-col items-center gap-4 p-10 text-center">
           <h2 className="text-2xl font-bold">Your first plan takes about a minute.</h2>
-          <p className="max-w-lg text-on-banner/80">We&apos;ll scan the ads in your ZIP the moment you sign up. Your first 4 weeks of Pro meal plans are on us, no card needed. Deals and the shared list are free forever.</p>
-          <Link href={v ? "/app" : "/signup"} className="btn-banner btn-lg">Get started<ArrowRight className="h-4 w-4" /></Link>
+          <p className="max-w-lg text-on-banner/80">Try it now with no signup: we&apos;ll scan the ads in your ZIP and build your plan. Create a free account when you want to keep it, and your first 4 weeks of Pro are on us, no card needed. Deals and the shared list are free forever.</p>
+          {v ? <Link href="/app" className="btn-banner btn-lg">{v.isGuest ? "Back to my trial" : "Get started"}<ArrowRight className="h-4 w-4" /></Link> : <TryItButton variant="banner">Try it free</TryItButton>}
         </div>
       </section>
       <footer className="border-t border-line py-8 text-center text-xs text-ink-soft">© {new Date().getFullYear()} GroceryGetter · Prices come from retailers&apos; published weekly ads and can change in store. · <Link href="/pricing" className="underline">Pricing</Link> · <Link href="/privacy" className="underline">Privacy</Link> · <Link href="/terms" className="underline">Terms</Link></footer>

@@ -1,10 +1,10 @@
 import { z } from "zod";
 import { route, body, json, fail } from "@/lib/api";
-import { requireViewer } from "@/lib/auth";
+import { requireMember } from "@/lib/auth";
 import { billingMode, sandboxSetPlan } from "@/lib/services/billing";
 
 export const POST = route(async (req) => {
-  const v = await requireViewer();
+  const v = await requireMember("change your plan");
   const { action } = await body(req, z.object({ action: z.enum(["subscribe", "cancel"]) }));
   // Free upgrades only where sandbox billing is allowed; cancelling a sandbox plan is always allowed.
   if (action === "subscribe" && billingMode() !== "sandbox") return fail(403, "Upgrades go through checkout");

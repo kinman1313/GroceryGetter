@@ -48,8 +48,17 @@ describe("what the pages promise", () => {
     expect(form).toContain('data-testid="login-recovery"');
     expect(form).toMatch(/mailto:\$\{SUPPORT_EMAIL\}/);
   });
-  it("the landing button does not promise deals before it asks for an account", () => {
+  it("the landing page only says 'no signup' where that is true, and labels the sign-up button as one", () => {
     const home = src("src/app/page.tsx");
-    expect(home).toMatch(/Sign up free to see deals near me/);
+    // The no-signup button really starts a guest session, with no account form in between.
+    expect(home).toMatch(/Try it free, no signup/);
+    expect(src("src/components/GuestPrompts.tsx")).toMatch(/api<[^>]*>\("\/api\/auth\/guest", \{ method: "POST" \}\)/);
+    expect(src("src/app/api/auth/guest/route.ts")).toMatch(/createGuest/);
+    // The button that does lead to the sign-up form says so, and none promises deals while asking for an account.
+    expect(home).toMatch(/href="\/signup"[^>]*>Create free account/);
+    expect(home).not.toMatch(/Sign up free to see deals/);
+  });
+  it("the sign-up page tells a guest their pantry, plan and list come with them", () => {
+    expect(src("src/app/signup/page.tsx")).toMatch(/pantry, meal plan and shopping list come with you/);
   });
 });

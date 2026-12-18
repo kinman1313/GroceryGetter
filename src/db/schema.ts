@@ -25,12 +25,17 @@ export const users = sqliteTable(
     stripeCustomerId: text("stripe_customer_id"),
     stripeSubscriptionId: text("stripe_subscription_id"),
     householdId: text("household_id"),
+    /**
+     * A try-it-first visitor: a real user and household behind a placeholder email nobody can sign in with,
+     * so the whole app works for them. Signing up converts the row in place; housekeeping deletes stale ones.
+     */
+    isGuest: integer("is_guest", { mode: "boolean" }).notNull().default(false),
     createdAt: now(),
     lastSeenAt: integer("last_seen_at"),
     /** Set when the user has a profile photo (stored in user_avatars); also busts image caches. */
     avatarUpdatedAt: integer("avatar_updated_at"),
   },
-  (t) => [uniqueIndex("users_email_idx").on(t.email), index("users_household_idx").on(t.householdId)],
+  (t) => [uniqueIndex("users_email_idx").on(t.email), index("users_household_idx").on(t.householdId), index("users_guest_idx").on(t.isGuest, t.lastSeenAt)],
 );
 
 export type MacroTargets = { calories: number; proteinG: number; carbsG: number; fatG: number };

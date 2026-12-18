@@ -19,11 +19,11 @@ describe("Pro free trial", () => {
 
   it("falls back to Free when the trial ends, and says so", () => {
     const a = proAccess({ ...free, trialEndsAt: now - 1 }, now, false);
-    expect(a).toEqual({ isPro: false, paid: false, trial: null, trialEnded: true });
+    expect(a).toEqual({ isPro: false, paid: false, trial: null, trialEnded: true, guest: false });
   });
 
   it("leaves accounts from before trials existed exactly as they were", () => {
-    expect(proAccess(free, now, false)).toEqual({ isPro: false, paid: false, trial: null, trialEnded: false });
+    expect(proAccess(free, now, false)).toEqual({ isPro: false, paid: false, trial: null, trialEnded: false, guest: false });
   });
 
   it("lets a paid plan take over from the trial", () => {

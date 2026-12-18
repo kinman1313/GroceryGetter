@@ -33,6 +33,7 @@ export function AdminConsole({ overview: o, sponsorships: initialSponsors, produ
         <Stat label="Trips" value={o.trips.total} hint={`${fmtMoney(o.trips.savingsCents)} saved`} tone="green" />
         <Stat label="Cart clicks" value={Object.values(o.affiliate).reduce((a, p) => a + p.clicks, 0)} hint={`est. ${fmtMoney(Object.values(o.affiliate).reduce((a, p) => a + p.commissionCents, 0))} commission on attributed clicks · ${Object.entries(o.affiliate).map(([k, p]) => `${k} ${p.clicks}`).join(", ") || "none yet"}`} />
         <Stat label="Deal votes" value={o.votes.total} hint={`${o.votes.day} today`} />
+        <Stat label="Trying it" value={o.guests.active} hint={`${o.guests.newWeek} started this week · no account yet, not counted as users`} />
       </div>
       <Card>
         <h2 className="font-bold">Configuration</h2>
