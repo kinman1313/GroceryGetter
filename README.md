@@ -38,6 +38,7 @@ To become an admin (and get Pro for free), put your email in `ADMIN_EMAILS` befo
 npm run ingest -- 60614 --sources=flipp,kroger,demo --radius=5   # pull circulars for a ZIP
 npm run plan -- 60614 --budget=75 --people=4 --meals=3 --no-ai      # print a plan + list in the terminal
 npm run db:sql -- "select chain_name, count(*) from deals group by 1"
+npm run benchmarks -- --source=bls --dry-run                       # fetch government benchmarks without storing
 ```
 
 ### Verify
@@ -61,6 +62,10 @@ All settings live in `.env` (see `.env.example`). Everything is optional except 
 | `DEAL_SOURCE_MODE` | `both` (default: live, demo fallback), `live`, or `demo`. Ignored on the live site: sample (demo) ads are never created or shown on Vercel production or against a remote Turso database |
 | `ALLOW_DEMO_DEALS` | Outside Vercel production only: `1` forces sample ads on, `0` off (default: on for a local SQLite file, off for a remote database) |
 | `KROGER_CLIENT_ID/SECRET` | Kroger Developer app: shelf prices for Kroger banners + customer cart handoff |
+| `BENCHMARKS_BLS`, `BLS_API_KEY` | Collect BLS CPI average retail prices (monthly, by census region). Off unless both are set |
+| `BENCHMARKS_USDA`, `USDA_MARS_API_KEY`, `USDA_RETAIL_REPORTS` | Collect USDA AMS weekly retail feature (advertised) prices. Off unless both are set; default reports 3324, 3228, 2757 |
+| `BENCHMARK_TYPICAL_PRICES` | `1` = use the BLS regional average as the typical price (see Government benchmarks). Off by default |
+| `BENCHMARK_SALE_PRICES` | `1` = show the USDA average advertised price beside matching deals. Off by default |
 | `ANTHROPIC_API_KEY`, `ANTHROPIC_MODEL` | Enables the AI refinement pass (`claude-opus-5-5` by default); the deterministic planner runs without it |
 | `BILLING_SANDBOX` | Free instant "sandbox" upgrades. On by default locally and on Vercel previews, **off on Vercel production** (Pro shows "coming soon" until Stripe is set). `1` forces on, `0` forces off |
 | `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, `STRIPE_PRICE_ID_PRO_MONTHLY` | Real billing. Webhook endpoint: `/api/billing/webhook` (`checkout.session.completed`, `customer.subscription.*`) |
@@ -100,6 +105,13 @@ tests/            normalization (real corpus), planner, list builder, flyer pars
 **Honesty rules baked in.** A unit price is published only when the package size is known or safely inferable; items whose implied price is implausible are kept at shelf price with no discount claim. A sponsor appears only when its own product is already the cheapest option. **Safety rules:** every recipe with raw meat, poultry or fish ends with a verify-the-temperature step and never stops below the USDA minimum (145°F + 3 min rest for beef/pork/lamb cuts, 160°F ground, 165°F poultry; `src/data/food-safety.ts`, enforced by `tests/food-safety.test.ts`); a raw ad name that says "pork" can never be matched to a beef product (`src/lib/normalize/species.ts`), and the shopping list is reconciled against the menu on every plan; the plan headlines the amount due at the register against your cap; a store known only by ZIP is never counted as 0 miles. Savings on share cards are computed from the user's own list.
 
 **Regular prices, and where they come from.** Savings are measured against, in order: the regular price the store printed in this week's ad; the regular price learned from that store's own past prices (`src/lib/prices/history.ts`: the median of regular prices it printed in earlier ads, else the highest price it charged in at least 3 of the last 26 weeks, for the same product in a similar package size, in the same ZIP3 region); or our typical U.S. price. Only the last is an estimate, and receipts mark it with "~".
+
+**Government benchmarks (optional, off by default).** `src/lib/benchmarks` collects two public price series into `benchmark_prices`, a table kept apart from `price_observations` because these are regional averages, not prices a store charged:
+
+- **BLS** CPI average retail prices: 30 catalog products mapped one-to-one to BLS items in an exactly convertible unit (`src/lib/benchmarks/bls.ts`), monthly, for the U.S. average and the four census regions. With `BENCHMARK_TYPICAL_PRICES=1` the shopper's region (else the U.S. average) replaces our catalog's typical price, the last fallback above: a store's printed price and its own history always come first. It also prices non-sale ingredients in plans. A benchmark is used only within 0.5×–2× of the catalog price, so a unit mix-up cannot swing savings. BLS averages come from prices collected in stores, which can include sale prices, so they can sit below shelf prices; savings measured against them err on the conservative side.
+- **USDA** AMS weekly retail feature reports: the national average *advertised* price per product, store-weighted (`src/lib/benchmarks/usda.ts`). With `BENCHMARK_SALE_PRICES=1` it is shown beside matching deals ("ads avg"). It is never used as a regular price.
+
+Both are pulled by the daily housekeeping cron only when switched on and due (BLS weekly check, USDA every 6 days); `npm run benchmarks` pulls on demand, `--dry-run` stores nothing, and `--inspect` prints a raw USDA row (the MARS field names are read by trying common spellings; add any that are missing to `FIELD` in `usda.ts`). Turning a `BENCHMARK_*` switch off restores the catalog price on the next plan and the next ingest of each ZIP. Counts and switch states are in the admin console under Price history.
 
 **Price history is kept permanently.** Deals are purged two weeks after their ad ends, but every real price (never sample ads, never non-food) is also written to `price_observations`, one row per ad item per ZIP per circular week, with the raw ad text so it can be re-matched later. Prices that shoppers vote down are flagged and ignored. Admins can see its size in the console and download it all as CSV from `/api/admin/price-history`.
 

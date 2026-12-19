@@ -6,8 +6,18 @@ import { api, fmtMoney, fmtPercent } from "@/lib/client";
 import { cn } from "./ui";
 import { CATALOG_BY_ID } from "@/data/catalog";
 import { fmtQty, unitLabel } from "@/lib/normalize/units";
+import type { Benchmark } from "@/lib/benchmarks/types";
 
-export type DealWithVote = Deal & { myVote?: string | null; sponsored?: boolean };
+export type DealWithVote = Deal & { myVote?: string | null; sponsored?: boolean; benchmark?: { typical: Benchmark | null; sale: Benchmark | null } };
+
+/** A per-base-unit price in the units shoppers read: $/lb for weight, ¢/fl oz for volume, $ each for counts. */
+export function perUnitText(dollarsPerUnit: number, baseUnit: string): string {
+  if (baseUnit === "oz") return `$${(dollarsPerUnit * 16).toFixed(2)}/lb`;
+  if (baseUnit === "floz") return `${(dollarsPerUnit * 100).toFixed(1)}¢/fl oz`;
+  return `$${dollarsPerUnit.toFixed(2)} ${unitLabel(baseUnit)}`;
+}
+
+const benchTitle = (b: Benchmark, what: string) => `${what}: ${b.source === "BLS" ? "U.S. Bureau of Labor Statistics average price" : "USDA Market News average advertised price"}, ${b.region === "0000" ? "U.S. average" : b.region === "national" ? "national" : "your region"}, ${b.period}`;
 
 export function unitPriceText(d: Deal) {
   if (d.pricePerUnitMicros == null || !d.packageUnit) return null;
@@ -60,7 +70,10 @@ export function DealCard({ deal, compact, onAdd }: { deal: DealWithVote; compact
       </div>
       <div className="mt-2 flex flex-wrap items-center gap-1.5 text-xs text-ink-soft">
         {up && <span className="font-semibold text-ink">{up}</span>}
-        {product && d.pricePerUnitMicros != null && <span>· usually {product.baseUnit === "oz" ? `$${(product.baselinePricePerUnit * 16).toFixed(2)}/lb` : product.baseUnit === "floz" ? `${(product.baselinePricePerUnit * 100).toFixed(1)}¢/fl oz` : `$${product.baselinePricePerUnit.toFixed(2)} ${unitLabel(product.baseUnit)}`}</span>}
+        {product && d.pricePerUnitMicros != null && (d.benchmark?.typical
+          ? <span title={benchTitle(d.benchmark.typical, "Typical price")}>· usually {perUnitText(d.benchmark.typical.micros / 1e6, product.baseUnit)} <span className="text-[10px]">(BLS avg)</span></span>
+          : <span>· usually {perUnitText(product.baselinePricePerUnit, product.baseUnit)}</span>)}
+        {product && d.benchmark?.sale && <span title={benchTitle(d.benchmark.sale, "Average sale price in ads")}>· ads avg {perUnitText(d.benchmark.sale.micros / 1e6, product.baseUnit)} <span className="text-[10px]">(USDA)</span></span>}
         {bits.map((b) => <span key={b} className="chip px-2 py-0.5 text-[11px]">{b}</span>)}
         {d.status === "suspect" && <span className="badge-amber">reported</span>}
         {d.status === "dead" && <span className="badge-red">deal dead</span>}

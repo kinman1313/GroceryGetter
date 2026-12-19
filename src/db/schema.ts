@@ -294,6 +294,41 @@ export const priceObservations = sqliteTable(
   ],
 );
 
+/**
+ * Government price benchmarks (src/lib/benchmarks), kept apart from price_observations on purpose: these are regional
+ * averages, not prices a store charged, so they never feed a store's learned regular price.
+ *
+ * - source "bls": BLS CPI average retail price for a month, kind "average" (prices collected in stores).
+ * - source "usda": USDA AMS weekly retail feature report, kind "advertised" (an average SALE price in ads).
+ */
+export const benchmarkPrices = sqliteTable(
+  "benchmark_prices",
+  {
+    id: text("id").primaryKey(),
+    source: text("source", { enum: ["bls", "usda"] }).notNull(),
+    kind: text("kind", { enum: ["average", "advertised"] }).notNull(),
+    /** BLS series ID (APU0300708111), or "usda:<slug>:<item text>" for USDA rows. */
+    seriesId: text("series_id").notNull(),
+    canonicalId: text("canonical_id").notNull(),
+    /** BLS area code ("0000" U.S., "0300" South) or "national" for USDA. */
+    region: text("region").notNull(),
+    /** "2026-10" for a BLS month; the report week's end date "2026-12-12" for USDA. */
+    period: text("period").notNull(),
+    pricePerUnitMicros: integer("price_per_unit_micros").notNull(),
+    /** The figure as published and its unit ("3.45", "per lb"), for audit. */
+    rawPrice: real("raw_price").notNull(),
+    rawUnit: text("raw_unit").notNull(),
+    rawItem: text("raw_item").notNull(),
+    /** Stores (USDA) behind the average, when published. */
+    sampleSize: integer("sample_size"),
+    fetchedAt: integer("fetched_at").notNull(),
+  },
+  (t) => [
+    uniqueIndex("benchmark_unique_idx").on(t.source, t.seriesId, t.region, t.period),
+    index("benchmark_lookup_idx").on(t.source, t.canonicalId, t.region, t.period),
+  ],
+);
+
 export const dealVotes = sqliteTable(
   "deal_votes",
   {

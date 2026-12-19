@@ -24,7 +24,8 @@
     "db:purge-demo": "tsx scripts/purge-demo.ts",
     "db:reprocess-prices": "tsx scripts/reprocess-prices.ts",
     "plan": "tsx scripts/plan.ts",
-    "coverage": "tsx scripts/coverage.ts"
+    "coverage": "tsx scripts/coverage.ts",
+    "benchmarks": "tsx scripts/benchmarks.ts"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.20.0",

@@ -13,6 +13,7 @@ import { enrichFlippSizes, fetchFlippCirculars } from "./flipp";
 import { buildDemoCirculars } from "./demo";
 import { fetchKroger } from "./kroger";
 import { applyShelfRegular, indexShelf, type ShelfPrice } from "@/lib/prices/shelf";
+import { applyBenchmarkTypical, typicalIfEnabled, type Benchmark } from "@/lib/benchmarks";
 import type { Logger, RawCircular } from "./types";
 
 export type IngestSource = "flipp" | "demo" | "kroger";
@@ -188,6 +189,10 @@ export async function upsertCircular(c: RawCircular, center: GeoPoint, logger: L
   const history = c.source === "demo" ? new Map() : await loadHistory(chain.slug, center.zip, normalized.map((x) => x.n.canonicalId).filter((id): id is string => Boolean(id)), weekKey);
   let learned = 0;
   let shelfPriced = 0;
+  // Optional (BENCHMARK_TYPICAL_PRICES): where neither the ad nor the store's history gives a regular price, measure
+  // against the BLS regional average instead of our catalog's typical price. Empty when switched off.
+  const typical = c.source === "demo" ? new Map<string, Benchmark>() : await typicalIfEnabled(center.state, normalized.map((x) => x.n.canonicalId).filter((id): id is string => Boolean(id)));
+  let benchmarked = 0;
 
   const rows: DealInsert[] = [];
   let matched = 0;
@@ -203,6 +208,11 @@ export async function upsertCircular(c: RawCircular, center: GeoPoint, logger: L
       const reg = learnRegularPrice({ weekKey: weekKeyOf(item.validFrom ?? c.validFrom), pricePerUnitMicros: n.pricePerUnitMicros, packageQty: n.packageQty, packageUnit: n.packageUnit }, past);
       n = applyLearnedRegular(n, reg?.micros ?? null);
       if (n.historyRegularCents != null) learned++;
+    }
+    if (typical.size && n.canonicalId) {
+      const withTypical = applyBenchmarkTypical(n, typical.get(n.canonicalId));
+      if (withTypical !== n) benchmarked++;
+      n = withTypical;
     }
     if (n.canonicalId) matched++;
     rows.push({
@@ -265,7 +275,7 @@ export async function upsertCircular(c: RawCircular, center: GeoPoint, logger: L
     originalPriceCents: r.originalPriceCents ?? null, qtyRequired: r.qtyRequired ?? 1, packageQty: r.packageQty ?? null, packageUnit: r.packageUnit ?? null,
     pricePerUnitMicros: r.pricePerUnitMicros ?? null, conditions: r.conditions, validFrom: r.validFrom, validTo: r.validTo, isFood: r.isFood ?? true,
   })));
-  logger(`${chain.name}: ${rows.length} deals (${matched} matched to catalog,${shelfPriced ? ` ${shelfPriced} priced against the store's shelf price,` : ""} ${learned} priced against this store's history, ${observed} prices recorded)`);
+  logger(`${chain.name}: ${rows.length} deals (${matched} matched to catalog,${shelfPriced ? ` ${shelfPriced} priced against the store's shelf price,` : ""} ${learned} priced against this store's history,${benchmarked ? ` ${benchmarked} against the BLS regional average,` : ""} ${observed} prices recorded)`);
   return { items: c.items.length, upserted: rows.length, matched };
 }
 

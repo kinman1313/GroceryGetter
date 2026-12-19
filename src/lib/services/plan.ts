@@ -9,6 +9,7 @@ import { mergeAllergens } from "@/data/allergens";
 import { roundMacros } from "@/lib/nutrition";
 import type { PlanCatalog, PlanRecipe, PlannedSlot } from "@/lib/planner/types";
 import { UserError } from "./users";
+import { catalogForZip } from "@/lib/benchmarks";
 import { track } from "./events";
 
 export function constraintsFromProfile(p: Profile): PlanConstraints {
@@ -78,7 +79,9 @@ export async function householdAllergens(householdId: string): Promise<string[]>
  */
 async function planContext(plan: MealPlan, householdId: string) {
   const c: PlanConstraints = { ...plan.constraints, allergens: mergeAllergens(plan.constraints.allergens, await householdAllergens(householdId)) };
-  const [catalog, recipes, sponsorships, stores] = await Promise.all([loadCatalog(), loadRecipes(), loadSponsorships(), loadStoresForZip(c.zip, c.radiusMiles)]);
+  const [baseCatalog, recipes, sponsorships, stores] = await Promise.all([loadCatalog(), loadRecipes(), loadSponsorships(), loadStoresForZip(c.zip, c.radiusMiles)]);
+  // Typical prices on the same basis as a new plan (BLS regional averages when BENCHMARK_TYPICAL_PRICES is on).
+  const catalog = await catalogForZip(baseCatalog, c.zip);
   const planStores = stores.filter((s) => plan.summary.storeIds.includes(s.id));
   const deals = safeDeals(await loadActiveDeals(c.zip, planStores.map((s) => s.chainSlug)), c.allergens);
   const pantry = await loadPantry(householdId, catalog);
