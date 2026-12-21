@@ -1,136 +1,312 @@
 @import "tailwindcss";
 
 @theme {
-  --font-sans: var(--font-inter), ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --font-display: var(--font-fraunces), Georgia, "Times New Roman", serif;
+  --font-sans: var(--font-jakarta), ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   --font-mono: var(--font-plex-mono), ui-monospace, SFMono-Regular, Menlo, monospace;
-  --color-ink: #14201a;
-  --color-ink-soft: #4b5a52;
-  --color-paper: #faf8f2;
-  --color-paper-2: #f1ede2;
-  --color-line: #e3ddcd;
-  --color-leaf-50: #eef7ee;
-  --color-leaf-100: #d5ecd6;
-  --color-leaf-500: #2f8f4e;
-  --color-leaf-600: #1f7a3f;
-  --color-leaf-700: #176233;
-  --color-leaf-900: #0e3d20;
-  --color-citrus-100: #fff1c7;
-  --color-citrus-400: #f6b73c;
-  --color-citrus-600: #d98c00;
-  --color-tomato-100: #fde2dc;
-  --color-tomato-600: #c8402a;
-  /* Surfaces and contrast pairs, so themes never depend on hard-coded white */
-  --color-surface: #ffffff;
-  --color-surface-2: #fbfbf7;
-  --color-on-accent: #ffffff;
-  --color-banner: #0e3d20;
-  --color-banner-2: #176233;
-  --color-on-banner: #ffffff;
+
+  /* Daylight Paper — 1979 Supermarket Ledger */
+  --color-ink: #1b281e;
+  --color-ink-soft: #4e5d52;
+  --color-paper: #f4ecd8;
+  --color-paper-2: #e9dec4;
+  --color-line: #d4c4a2;
+  --color-line-strong: #b69f73;
+
+  /* Station Wagon Pine (Avocado / Forest) */
+  --color-leaf-50: #e7f0e4;
+  --color-leaf-100: #cfe1cb;
+  --color-leaf-500: #2f6b47;
+  --color-leaf-600: #1f5a38;
+  --color-leaf-700: #164429;
+  --color-leaf-900: #0f2e1c;
+
+  /* Harvest Gold (high-contrast ochre for WCAG AA text on paper/citrus-100) */
+  --color-citrus-100: #f9e6b3;
+  --color-citrus-400: #e7a82e;
+  --color-citrus-600: #995f06;
+
+  /* Burnt Terracotta Rust */
+  --color-tomato-100: #f9ded3;
+  --color-tomato-600: #b8421f;
+
+  /* Woodgrain & Brushed Brass accents */
+  --color-wood: #5e3820;
+  --color-wood-dark: #3d2211;
+  --color-wood-light: #8a5733;
+  --color-brass: #d4a13e;
+
+  /* Surfaces & contrast pairs */
+  --color-surface: #fdfaf1;
+  --color-surface-2: #f7f1e1;
+  --color-on-accent: #fdfaf1;
+  --color-banner: #183a27;
+  --color-banner-2: #245238;
+  --color-on-banner: #f8efd7;
+
   --radius-xl: 1rem;
-  --shadow-card: 0 1px 2px rgb(20 32 26 / 0.06), 0 8px 24px -12px rgb(20 32 26 / 0.18);
+  --shadow-card: 0 2px 0 rgb(45 30 16 / 0.14), 0 8px 20px -10px rgb(34 22 10 / 0.16);
+  --shadow-tactile: 0 3px 0 rgb(20 34 24 / 0.32);
+  --shadow-tactile-sm: 0 2px 0 rgb(20 34 24 / 0.22);
 }
 
 html { color-scheme: light; }
 
 /* Themes: chosen in Settings → Appearance, stored per device, applied before first paint (see ThemeScript). */
+/* Late-Night Pantry: warm walnut-charcoal dark mode. */
 :root[data-theme="dark"] {
   color-scheme: dark;
-  --color-ink: #e6ece8;
-  --color-ink-soft: #9fb0a6;
-  --color-paper: #0e1411;
-  --color-paper-2: #1b251f;
-  --color-line: #2a362f;
-  --color-surface: #151d19;
-  --color-surface-2: #18211c;
-  --color-leaf-50: #12291b;
-  --color-leaf-100: #1c3d29;
-  --color-leaf-500: #45b06b;
-  --color-leaf-600: #278a4b;
-  --color-leaf-700: #4fb877;
-  --color-leaf-900: #b5e6c6;
-  --color-citrus-100: #3b2f12;
-  --color-citrus-400: #e8a93a;
-  --color-citrus-600: #f0bb55;
-  --color-tomato-100: #3e1c16;
-  --color-tomato-600: #e0654a;
-  --color-on-accent: #ffffff;
-  --color-banner: #0b2616;
-  --color-banner-2: #145130;
-  --color-on-banner: #f1f7f2;
-  --shadow-card: 0 1px 2px rgb(0 0 0 / 0.4), 0 8px 24px -12px rgb(0 0 0 / 0.65);
+  --color-ink: #f3e8d0;
+  --color-ink-soft: #bca98c;
+  --color-paper: #17120d;
+  --color-paper-2: #241c15;
+  --color-line: #3c2f23;
+  --color-line-strong: #584534;
+  --color-surface: #211912;
+  --color-surface-2: #2a2017;
+  --color-leaf-50: #1b2f21;
+  --color-leaf-100: #25422e;
+  --color-leaf-500: #57a974;
+  --color-leaf-600: #3a8b57;
+  --color-leaf-700: #6dc48b;
+  --color-leaf-900: #cbeed6;
+  --color-citrus-100: #3d2d12;
+  --color-citrus-400: #ebb13b;
+  --color-citrus-600: #f3c663;
+  --color-tomato-100: #3f2017;
+  --color-tomato-600: #e57552;
+  --color-wood: #6e4225;
+  --color-wood-dark: #2c180b;
+  --color-wood-light: #9c653f;
+  --color-brass: #e0ae49;
+  --color-on-accent: #fdfaf1;
+  --color-banner: #132c1d;
+  --color-banner-2: #204831;
+  --color-on-banner: #f5ebd4;
+  --shadow-card: 0 2px 0 rgb(0 0 0 / 0.55), 0 10px 26px -12px rgb(0 0 0 / 0.72);
+  --shadow-tactile: 0 3px 0 rgb(0 0 0 / 0.65);
+  --shadow-tactile-sm: 0 2px 0 rgb(0 0 0 / 0.5);
 }
-/* Emerald: the logo's palette. Deep emerald, cream type, gold actions, rust banners. */
+
+/* Station Wagon (emerald): the logo's palette. Deep pine, cream type, harvest gold actions, burnt rust banners. */
 :root[data-theme="emerald"] {
   color-scheme: dark;
-  --color-ink: #f3e7c6;
-  --color-ink-soft: #c9bd99;
-  --color-paper: #173526;
-  --color-paper-2: #21452f;
-  --color-line: #31593f;
-  --color-surface: #1c3d2c;
-  --color-surface-2: #20422f;
-  --color-leaf-50: #29482f;
-  --color-leaf-100: #3a5530;
-  --color-leaf-500: #e0b450;
-  --color-leaf-600: #d9a441;
-  --color-leaf-700: #f0c45c;
-  --color-leaf-900: #f6dc94;
-  --color-citrus-100: #4a3a1a;
-  --color-citrus-400: #f0b94a;
-  --color-citrus-600: #f2c25e;
-  --color-tomato-100: #4b2a1e;
-  --color-tomato-600: #dd7449;
-  --color-on-accent: #173526;
-  --color-banner: #af5430;
-  --color-banner-2: #8f4122;
-  --color-on-banner: #f8ecd0;
-  --shadow-card: 0 1px 2px rgb(0 0 0 / 0.3), 0 8px 24px -12px rgb(0 0 0 / 0.55);
+  --color-ink: #f6ebd1;
+  --color-ink-soft: #cbbd98;
+  --color-paper: #153123;
+  --color-paper-2: #1e422f;
+  --color-line: #315b42;
+  --color-line-strong: #497d5d;
+  --color-surface: #1a3a2a;
+  --color-surface-2: #214633;
+  --color-leaf-50: #244832;
+  --color-leaf-100: #335c3e;
+  --color-leaf-500: #e7b54a;
+  --color-leaf-600: #dda534;
+  --color-leaf-700: #f2c65e;
+  --color-leaf-900: #fae2a3;
+  --color-citrus-100: #493817;
+  --color-citrus-400: #f2ba46;
+  --color-citrus-600: #f7cd6d;
+  --color-tomato-100: #4c271b;
+  --color-tomato-600: #e87a52;
+  --color-wood: #744423;
+  --color-wood-dark: #482712;
+  --color-wood-light: #a2673b;
+  --color-brass: #f0be52;
+  --color-on-accent: #152b1e;
+  --color-banner: #b04b24;
+  --color-banner-2: #8c3718;
+  --color-on-banner: #faf0d7;
+  --shadow-card: 0 2px 0 rgb(8 20 13 / 0.55), 0 10px 26px -12px rgb(6 16 10 / 0.65);
+  --shadow-tactile: 0 3px 0 rgb(8 20 13 / 0.7);
+  --shadow-tactile-sm: 0 2px 0 rgb(8 20 13 / 0.55);
 }
-body { @apply bg-paper text-ink antialiased; }
-* { @apply border-line; }
+
+@layer base {
+  *, ::before, ::after { border-color: var(--color-line); }
+  body {
+    @apply bg-paper text-ink antialiased;
+    font-feature-settings: "ss01" on, "cv01" on;
+  }
+  h1, h2, h3 {
+    font-family: var(--font-display);
+    font-optical-sizing: auto;
+    letter-spacing: -0.02em;
+  }
+}
 
 /* Base utilities (Tailwind v4: only @utility definitions can be used inside @apply) */
-@utility btn { @apply inline-flex items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-sm font-semibold transition disabled:cursor-not-allowed disabled:opacity-50; }
-@utility badge { @apply inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-semibold; }
-
-@layer components {
-  .card { @apply rounded-2xl border border-line bg-surface shadow-[var(--shadow-card)]; }
-  .btn-primary { @apply btn bg-leaf-600 text-on-accent hover:bg-leaf-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-leaf-600; }
-  .btn-secondary { @apply btn border border-line bg-surface text-ink hover:bg-paper-2; }
-  .btn-ghost { @apply btn text-ink-soft hover:bg-paper-2 hover:text-ink; }
-  .btn-danger { @apply btn bg-tomato-600 text-on-accent hover:brightness-95; }
-  .btn-sm { @apply px-3 py-1.5 text-xs; }
-  .btn-lg { @apply px-5 py-3 text-base; }
-  .input { @apply w-full rounded-xl border border-line bg-surface px-3.5 py-2.5 text-sm text-ink placeholder:text-ink-soft/60 focus:border-leaf-500 focus:outline-none focus:ring-2 focus:ring-leaf-100; }
-  .label { @apply mb-1.5 block text-xs font-semibold uppercase tracking-wide text-ink-soft; }
-  .badge-green { @apply badge bg-leaf-100 text-leaf-900; }
-  .badge-amber { @apply badge bg-citrus-100 text-citrus-600; }
-  .badge-red { @apply badge bg-tomato-100 text-tomato-600; }
-  .badge-gray { @apply badge bg-paper-2 text-ink-soft; }
-  .chip { @apply inline-flex cursor-pointer items-center rounded-full border border-line bg-surface px-3 py-1.5 text-xs font-medium text-ink-soft transition hover:border-leaf-500 hover:text-ink; }
-  .banner { @apply bg-banner text-on-banner; }
-  .btn-banner { @apply btn bg-on-banner text-banner hover:opacity-90; }
-  .chip-on { @apply border-leaf-600 bg-leaf-50 text-leaf-900; }
-  /* Landing-page Receipt Flex mockup: the theme's banner colors as a stage, the real receipt paper on top. */
-  .receipt-stage { position: relative; overflow: hidden; color: var(--color-on-banner); background: radial-gradient(120% 90% at 0% 0%, var(--color-banner-2), var(--color-banner) 70%); }
-  .receipt-stage::before { content: ""; position: absolute; inset: 0; pointer-events: none; opacity: 0.08; background-image: radial-gradient(var(--color-on-banner) 1px, transparent 1.4px); background-size: 14px 14px; }
-  .receipt-stage > * { position: relative; }
-  .receipt-tilt { transform: rotate(-1.2deg); }
-  .receipt-sticker { background: var(--color-citrus-400); color: #14201a; transform: rotate(10deg); box-shadow: 0 6px 16px -6px rgb(0 0 0 / 0.45), inset 0 0 0 3px rgb(255 255 255 / 0.35); }
-  @media (prefers-reduced-motion: reduce) { .receipt-tilt, .receipt-sticker { transform: none; } }
-  /* Receipt Flex: thermal paper with torn ends. Paper stays paper-white in every theme, like the real thing. */
-  .receipt-paper { position: relative; margin: 8px 0; background: #fbf9f2; color: #2b2b28; font-family: var(--font-mono); filter: drop-shadow(0 10px 18px rgb(0 0 0 / 0.16)); }
-  .receipt-paper::before, .receipt-paper::after { content: ""; position: absolute; left: 0; right: 0; height: 8px; background-repeat: repeat-x; }
-  .receipt-paper::before { top: -8px; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='8'%3E%3Cpath d='M0 8L7 0L14 8Z' fill='%23fbf9f2'/%3E%3C/svg%3E"); }
-  .receipt-paper::after { bottom: -8px; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='8'%3E%3Cpath d='M0 0L7 8L14 0Z' fill='%23fbf9f2'/%3E%3C/svg%3E"); }
-  .receipt-faded { color: #6f6d66; }
-  .receipt-rule { border-top: 2px dashed rgb(111 109 102 / 0.55); }
-  .receipt-highlight { background: rgb(255 221 64 / 0.75); transform: rotate(-0.6deg); }
-  .receipt-edge { -webkit-mask: radial-gradient(circle at 10px -4px, transparent 9px, #000 10px) -10px 0 / 20px 100%; mask: radial-gradient(circle at 10px -4px, transparent 9px, #000 10px) -10px 0 / 20px 100%; }
+@utility btn {
+  @apply inline-flex min-h-[44px] cursor-pointer items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-sm font-semibold transition duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-leaf-600 disabled:cursor-not-allowed disabled:opacity-50;
+}
+@utility badge {
+  @apply inline-flex items-center gap-1 rounded-md border border-transparent px-2 py-0.5 font-mono text-[11px] font-bold uppercase tracking-wide;
 }
 
-@keyframes fade-up { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
-.fade-up { animation: fade-up 0.35s ease-out both; }
+@layer components {
+  .font-display { font-family: var(--font-display); font-optical-sizing: auto; }
+
+  /* 1979 Station Wagon wood-panel + brass pinstripe accent trim */
+  .wood-trim {
+    height: 6px;
+    background:
+      linear-gradient(180deg, var(--color-brass) 0 1.5px, transparent 1.5px),
+      repeating-linear-gradient(
+        92deg,
+        var(--color-wood-dark) 0px,
+        var(--color-wood) 16px,
+        var(--color-wood-light) 28px,
+        var(--color-wood) 46px
+      );
+    box-shadow: inset 0 -1px 0 rgb(0 0 0 / 0.28);
+  }
+
+  /* Subtle graph-ledger paper pattern for feature stages */
+  .ledger-grid {
+    background-image:
+      linear-gradient(to right, color-mix(in srgb, var(--color-line) 42%, transparent) 1px, transparent 1px),
+      linear-gradient(to bottom, color-mix(in srgb, var(--color-line) 42%, transparent) 1px, transparent 1px);
+    background-size: 24px 24px;
+  }
+
+  .ledger-rule { border-top: 2px dashed var(--color-line-strong); }
+
+  /* Surfaces */
+  .card {
+    @apply rounded-2xl border border-line bg-surface shadow-[var(--shadow-card)];
+  }
+  .card-ledger {
+    @apply rounded-xl border border-line-strong/80 bg-surface shadow-[var(--shadow-card)];
+  }
+
+  /* Tactile buttons */
+  .btn-primary {
+    @apply btn border border-leaf-700/40 bg-leaf-600 text-on-accent shadow-[var(--shadow-tactile-sm)] hover:bg-leaf-700 active:translate-y-[1px] active:shadow-none;
+  }
+  .btn-accent {
+    @apply btn border border-wood/30 bg-citrus-400 text-[#19241c] shadow-[var(--shadow-tactile-sm)] hover:brightness-95 active:translate-y-[1px] active:shadow-none;
+  }
+  .btn-secondary {
+    @apply btn border border-line-strong/70 bg-surface text-ink shadow-[var(--shadow-tactile-sm)] hover:bg-paper-2 active:translate-y-[1px] active:shadow-none;
+  }
+  .btn-ghost {
+    @apply btn text-ink-soft hover:bg-paper-2 hover:text-ink;
+  }
+  .btn-danger {
+    @apply btn border border-black/15 bg-tomato-600 text-on-accent shadow-[var(--shadow-tactile-sm)] hover:brightness-95 active:translate-y-[1px] active:shadow-none;
+  }
+  .btn-sm { @apply min-h-[36px] px-3 py-1.5 text-xs; }
+  .btn-lg { @apply min-h-[48px] px-5 py-3 text-base; }
+
+  /* Forms */
+  .input {
+    @apply min-h-[44px] w-full rounded-xl border border-line-strong/75 bg-surface px-3.5 py-2.5 text-sm text-ink placeholder:text-ink-soft/65 focus:border-leaf-600 focus:outline-none focus:ring-2 focus:ring-leaf-100;
+  }
+  .label {
+    @apply mb-1.5 block font-mono text-[11px] font-bold uppercase tracking-wider text-ink-soft;
+  }
+
+  /* Supermarket Ledger Badges & Price Tags */
+  .badge-green { @apply badge border-leaf-500/30 bg-leaf-100 text-leaf-900; }
+  .badge-amber { @apply badge border-citrus-600/25 bg-citrus-100 text-citrus-600; }
+  .badge-red { @apply badge border-tomato-600/25 bg-tomato-100 text-tomato-600; }
+  .badge-gray { @apply badge border-line bg-paper-2 text-ink-soft; }
+
+  .price-tag {
+    @apply inline-flex items-center gap-1 rounded-md border border-wood/35 bg-citrus-400 px-2 py-0.5 font-mono text-xs font-bold tabular-nums text-[#19241c] shadow-[0_1px_0_rgb(45_30_16/0.25)];
+  }
+  .stamp {
+    @apply inline-flex items-center gap-1 rounded-md border-2 border-dashed px-2.5 py-1 font-mono text-[11px] font-bold uppercase tracking-widest;
+    transform: rotate(-2deg);
+  }
+  .ticket-edge {
+    @apply rounded-xl border-2 border-dashed border-line-strong bg-surface-2;
+  }
+
+  /* Filter chips */
+  .chip {
+    @apply inline-flex min-h-[36px] cursor-pointer items-center rounded-full border border-line-strong/70 bg-surface px-3 py-1.5 text-xs font-semibold text-ink-soft transition hover:border-leaf-600 hover:text-ink;
+  }
+  .chip-on {
+    @apply border-leaf-600 bg-leaf-50 text-leaf-900 shadow-[0_1px_0_rgb(20_34_24/0.15)];
+  }
+
+  .banner { @apply bg-banner text-on-banner; }
+  .btn-banner {
+    @apply btn border border-black/15 bg-on-banner text-banner shadow-[var(--shadow-tactile-sm)] hover:opacity-95 active:translate-y-[1px] active:shadow-none;
+  }
+
+  /* Landing-page Receipt Flex mockup: the theme's banner colors as a stage, the real receipt paper on top. */
+  .receipt-stage {
+    position: relative;
+    overflow: hidden;
+    color: var(--color-on-banner);
+    background: radial-gradient(120% 90% at 0% 0%, var(--color-banner-2), var(--color-banner) 70%);
+  }
+  .receipt-stage::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    opacity: 0.09;
+    background-image: radial-gradient(var(--color-on-banner) 1px, transparent 1.4px);
+    background-size: 14px 14px;
+  }
+  .receipt-stage > * { position: relative; }
+  .receipt-tilt { transform: rotate(-1.2deg); }
+  .receipt-sticker {
+    background: var(--color-citrus-400);
+    color: #19241c;
+    transform: rotate(9deg);
+    box-shadow: 0 6px 16px -6px rgb(0 0 0 / 0.45), inset 0 0 0 3px rgb(255 255 255 / 0.38);
+  }
+
+  /* Receipt Flex: thermal paper with torn ends. Paper stays warm thermal-white in every theme, like the real thing. */
+  .receipt-paper {
+    position: relative;
+    margin: 8px 0;
+    background: #fbf8ee;
+    color: #262520;
+    font-family: var(--font-mono);
+    filter: drop-shadow(0 12px 20px rgb(20 14 6 / 0.2));
+  }
+  .receipt-paper::before, .receipt-paper::after {
+    content: "";
+    position: absolute;
+    left: 0;
+    right: 0;
+    height: 8px;
+    background-repeat: repeat-x;
+  }
+  .receipt-paper::before {
+    top: -8px;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='8'%3E%3Cpath d='M0 8L7 0L14 8Z' fill='%23fbf8ee'/%3E%3C/svg%3E");
+  }
+  .receipt-paper::after {
+    bottom: -8px;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='8'%3E%3Cpath d='M0 0L7 8L14 0Z' fill='%23fbf8ee'/%3E%3C/svg%3E");
+  }
+  .receipt-faded { color: #6c685d; }
+  .receipt-rule { border-top: 2px dashed rgb(108 104 93 / 0.55); }
+  .receipt-highlight { background: rgb(231 168 46 / 0.45); transform: rotate(-0.6deg); }
+  .receipt-edge {
+    -webkit-mask: radial-gradient(circle at 10px -4px, transparent 9px, #000 10px) -10px 0 / 20px 100%;
+    mask: radial-gradient(circle at 10px -4px, transparent 9px, #000 10px) -10px 0 / 20px 100%;
+  }
+}
+
+@keyframes fade-up {
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: none; }
+}
+.fade-up { animation: fade-up 0.3s ease-out both; }
+
+@media (prefers-reduced-motion: reduce) {
+  .fade-up { animation: none; }
+  .receipt-tilt, .receipt-sticker, .stamp, .receipt-highlight { transform: none; }
+  .btn-primary:active, .btn-accent:active, .btn-secondary:active, .btn-danger:active, .btn-banner:active { transform: none; }
+}
 
 /* Privacy Policy and Terms of Service prose */
 .legal p { margin-top: 0.75rem; line-height: 1.7; }
