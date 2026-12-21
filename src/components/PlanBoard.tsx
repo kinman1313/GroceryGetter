@@ -2,10 +2,11 @@
 import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { RefreshCw, Shuffle, Pin, PinOff, Sparkles, ListChecks, Store, Car, Info, Refrigerator, ChevronDown, ChevronUp } from "lucide-react";
+import { RefreshCw, Shuffle, Pin, PinOff, Sparkles, ListChecks, Store, Car, Info, Refrigerator, ChevronDown, ChevronUp, ChefHat } from "lucide-react";
 import type { PlanView } from "@/lib/services/plan";
 import type { MacroTargets } from "@/db/schema";
 import { api, ApiError, fmtMoney, fmtPercent, fmtPortion, fmtServings } from "@/lib/client";
+import { skillLabel, styleLabel, adventurousnessLabel, type Adventurousness, type CookingSkill } from "@/lib/planner/cooking-prefs";
 import { Alert, Modal, Progress, Spinner, Stamp, Stat, Toggle, cn } from "./ui";
 import { RecipeDetail } from "./RecipeDetail";
 
@@ -18,10 +19,19 @@ type Props = {
     maxStores: number;
     macroTargets: MacroTargets | null;
     leftoverNight: boolean;
+    cuisinePrefs?: string[];
+    cookingSkill?: CookingSkill;
+    adventurousness?: Adventurousness;
   };
   aiAvailable: boolean;
 };
 const MEAL_LABEL: Record<string, string> = { breakfast: "Breakfast", lunch: "Lunch", dinner: "Dinner", snack: "Snack" };
+
+function sameStringSet(a?: readonly string[], b?: readonly string[]) {
+  const sa = [...(a ?? [])].sort();
+  const sb = [...(b ?? [])].sort();
+  return sa.length === sb.length && sa.every((v, i) => v === sb[i]);
+}
 
 export function PlanBoard({ initial, profile, aiAvailable }: Props) {
   const router = useRouter();
@@ -95,6 +105,11 @@ export function PlanBoard({ initial, profile, aiAvailable }: Props) {
       return n;
     });
 
+  const profStyles = profile.cuisinePrefs ?? [];
+  const profSkill = profile.cookingSkill ?? "everyday";
+  const profAdv = profile.adventurousness ?? "mix";
+  const hasCustomPrefs = profStyles.length > 0 || profSkill !== "everyday" || profAdv !== "mix";
+
   if (!plan) {
     return (
       <div className="card mx-auto max-w-xl overflow-hidden">
@@ -109,6 +124,17 @@ export function PlanBoard({ initial, profile, aiAvailable }: Props) {
             {profile.mealsPerDay} meals a day × 7 days for {profile.householdSize} {profile.householdSize === 1 ? "person" : "people"} on{" "}
             <b className="font-mono text-ink tabular-nums">{fmtMoney(profile.budgetCents)}</b>, using only items that are 20%+ below their normal price at up to {profile.maxStores} {profile.maxStores === 1 ? "store" : "stores"} near you.
           </p>
+          <div className="flex flex-wrap items-center justify-center gap-1.5 text-xs">
+            {profStyles.slice(0, 3).map((id) => (
+              <span key={id} className="chip chip-on">{styleLabel(id)}</span>
+            ))}
+            {profSkill !== "everyday" && <span className="chip">{skillLabel(profSkill)}</span>}
+            {profAdv !== "mix" && <span className="chip">{adventurousnessLabel(profAdv)}</span>}
+            <Link href="/app/settings#cooking-preferences" className="inline-flex items-center gap-1 font-semibold text-leaf-700 hover:underline">
+              <ChefHat className="h-3.5 w-3.5" />
+              {hasCustomPrefs ? "Edit cooking preferences" : "Set cooking preferences"}
+            </Link>
+          </div>
           <div className="flex flex-col items-center gap-3">
             {aiAvailable && (
               <label className="inline-flex cursor-pointer items-center gap-2 text-sm">
@@ -137,6 +163,10 @@ export function PlanBoard({ initial, profile, aiAvailable }: Props) {
   const cashOver = s.totalCents - c.budgetCents;
   const leftoverDay = c.leftoverNight && c.days >= 2 ? c.days - 1 : -1;
   const leftoverPending = leftoverNight !== Boolean(c.leftoverNight);
+  const planStyles = c.cuisinePrefs ?? [];
+  const planSkill = c.cookingSkill ?? "everyday";
+  const planAdv = c.adventurousness ?? "mix";
+  const prefsPending = !sameStringSet(profStyles, planStyles) || profSkill !== planSkill || profAdv !== planAdv;
 
   return (
     <div className="space-y-6">
@@ -176,6 +206,18 @@ export function PlanBoard({ initial, profile, aiAvailable }: Props) {
               ) : null}
             </span>
           </p>
+          <div className="mt-2 flex flex-wrap items-center gap-1.5 text-xs">
+            {planStyles.slice(0, 3).map((id) => (
+              <span key={id} className="badge-green">{styleLabel(id)}</span>
+            ))}
+            {planStyles.length > 3 && <span className="badge-gray">+{planStyles.length - 3} more</span>}
+            {planSkill !== "everyday" && <span className="badge-gray">{skillLabel(planSkill)}</span>}
+            {planAdv !== "mix" && <span className="badge-gray">{adventurousnessLabel(planAdv)}</span>}
+            <Link href="/app/settings#cooking-preferences" className="inline-flex items-center gap-1 font-semibold text-leaf-700 hover:underline">
+              <ChefHat className="h-3.5 w-3.5" />
+              {planStyles.length || planSkill !== "everyday" || planAdv !== "mix" ? "Edit cooking prefs" : "Add cooking prefs"}
+            </Link>
+          </div>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
@@ -200,6 +242,11 @@ export function PlanBoard({ initial, profile, aiAvailable }: Props) {
       {leftoverPending && (
         <Alert tone="info">
           {leftoverNight ? "Leftovers night is on." : "Leftovers night is off."} Regenerate to apply it to this week&apos;s plan.
+        </Alert>
+      )}
+      {prefsPending && (
+        <Alert tone="info">
+          Your cooking preferences changed since this plan was built. Regenerate to apply them to this week&apos;s menu.
         </Alert>
       )}
 

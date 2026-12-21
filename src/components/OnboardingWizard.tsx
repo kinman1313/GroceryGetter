@@ -1,14 +1,16 @@
 "use client";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { ArrowLeft, ArrowRight, Check, MapPin, Users, Wallet, Salad, Dumbbell, Store, Radio } from "lucide-react";
+import { ArrowLeft, ArrowRight, Check, MapPin, Users, Wallet, Salad, ChefHat, Dumbbell, Store, Radio } from "lucide-react";
 import { api, ApiError } from "@/lib/client";
 import { Alert, Spinner, cn } from "./ui";
+import { CookingPreferencesFields } from "./CookingPreferencesFields";
 import { DIET_OPTIONS, ALLERGEN_OPTIONS } from "@/data/recipes";
 import { suggestMacros } from "@/lib/nutrition";
+import type { Adventurousness, CookingSkill } from "@/lib/planner/cooking-prefs";
 import type { Profile } from "@/db/schema";
 
-const STEPS = ["Location", "Household", "Budget", "Diet", "Macros", "Pantry"] as const;
+const STEPS = ["Location", "Household", "Budget", "Diet", "Kitchen", "Macros", "Pantry"] as const;
 
 export function OnboardingWizard({ profile, quickPicks }: { profile: Profile; quickPicks: { id: string; name: string }[] }) {
   const router = useRouter();
@@ -25,6 +27,9 @@ export function OnboardingWizard({ profile, quickPicks }: { profile: Profile; qu
   const [diet, setDiet] = useState<string[]>(profile.dietTags);
   const [allergens, setAllergens] = useState<string[]>(profile.allergens);
   const [dislikes, setDislikes] = useState(profile.dislikes.join(", "));
+  const [cuisinePrefs, setCuisinePrefs] = useState<string[]>(profile.cuisinePrefs ?? []);
+  const [cookingSkill, setCookingSkill] = useState<CookingSkill>(profile.cookingSkill ?? "everyday");
+  const [adventurousness, setAdventurousness] = useState<Adventurousness>(profile.adventurousness ?? "mix");
   const [goal, setGoal] = useState<"maintain" | "lose" | "gain" | "high_protein">("maintain");
   const [macros, setMacros] = useState(profile.macroTargets ?? suggestMacros({ goal: "maintain" }));
   const [customMacros, setCustomMacros] = useState(Boolean(profile.macroTargets));
@@ -50,8 +55,9 @@ export function OnboardingWizard({ profile, quickPicks }: { profile: Profile; qu
       if (step === 1) await api("/api/profile", { method: "PUT", json: { householdSize: people, mealsPerDay: meals } });
       if (step === 2) await api("/api/profile", { method: "PUT", json: { weeklyBudgetCents: budget * 100, maxStores: stores, maxPrepMinutes: prep } });
       if (step === 3) await api("/api/profile", { method: "PUT", json: { dietTags: diet, allergens, dislikes: dislikes.split(",").map((s) => s.trim()).filter(Boolean) } });
-      if (step === 4) await api("/api/profile", { method: "PUT", json: { macroTargets: macros } });
-      if (step === 5) {
+      if (step === 4) await api("/api/profile", { method: "PUT", json: { cuisinePrefs, cookingSkill, adventurousness } });
+      if (step === 5) await api("/api/profile", { method: "PUT", json: { macroTargets: macros } });
+      if (step === 6) {
         for (const id of pantry) {
           const q = quickPicks.find((p) => p.id === id)!;
           await api("/api/pantry", { method: "POST", json: { label: q.name, canonicalId: id } });
@@ -70,7 +76,7 @@ export function OnboardingWizard({ profile, quickPicks }: { profile: Profile; qu
     }
   }
 
-  const icons = [MapPin, Users, Wallet, Salad, Dumbbell, Store];
+  const icons = [MapPin, Users, Wallet, Salad, ChefHat, Dumbbell, Store];
   const perPlate = (budget / Math.max(1, people * 7 * meals)).toFixed(2);
 
   return (
@@ -78,7 +84,7 @@ export function OnboardingWizard({ profile, quickPicks }: { profile: Profile; qu
       <div className="wood-trim" aria-hidden />
 
       {/* Ledger Step Rail */}
-      <ol className="grid grid-cols-6 border-b border-line bg-paper-2/75 text-xs" aria-label="Setup steps">
+      <ol className="grid grid-cols-7 border-b border-line bg-paper-2/75 text-xs" aria-label="Setup steps">
         {STEPS.map((s, i) => {
           const Icon = icons[i];
           const active = i === step;
@@ -94,7 +100,7 @@ export function OnboardingWizard({ profile, quickPicks }: { profile: Profile; qu
             >
               {active && <span className="absolute inset-x-0 bottom-0 h-[3px] bg-leaf-600" aria-hidden />}
               {done ? <Check className="h-3.5 w-3.5 shrink-0" /> : <Icon className="h-3.5 w-3.5 shrink-0" />}
-              <span className="hidden sm:inline">{s}</span>
+              <span className="hidden md:inline">{s}</span>
             </li>
           );
         })}
@@ -159,11 +165,11 @@ export function OnboardingWizard({ profile, quickPicks }: { profile: Profile; qu
                   <span>{scanning}</span>
                 </div>
                 <div className="flex flex-wrap gap-2 font-mono text-[11px] text-ink-soft">
-                  <span className="inline-flex items-center gap-1 rounded bg-surface px-2 py-0.5 border border-line">
+                  <span className="inline-flex items-center gap-1 rounded border border-line bg-surface px-2 py-0.5">
                     <Radio className="h-3 w-3 text-leaf-600" />Geocoding {zip}
                   </span>
-                  <span className="rounded bg-surface px-2 py-0.5 border border-line">Reading weekly flyers</span>
-                  <span className="rounded bg-surface px-2 py-0.5 border border-line">Normalizing ¢/oz</span>
+                  <span className="rounded border border-line bg-surface px-2 py-0.5">Reading weekly flyers</span>
+                  <span className="rounded border border-line bg-surface px-2 py-0.5">Normalizing ¢/oz</span>
                 </div>
                 <p className="text-xs text-ink-soft">First time for a ZIP takes ~10–20 s while we normalize local store ads.</p>
               </div>
@@ -300,6 +306,26 @@ export function OnboardingWizard({ profile, quickPicks }: { profile: Profile; qu
         {step === 4 && (
           <section className="fade-up space-y-5">
             <div>
+              <h2 className="font-display text-2xl font-bold">Cooking preferences</h2>
+              <p className="mt-1.5 text-sm text-ink-soft">
+                Tell us what your household actually likes to eat and how simple you want recipes to be. All optional — you can tune this anytime in Settings.
+              </p>
+            </div>
+            <CookingPreferencesFields
+              compact
+              value={{ cuisinePrefs, cookingSkill, adventurousness }}
+              onChange={(next) => {
+                setCuisinePrefs(next.cuisinePrefs);
+                setCookingSkill(next.cookingSkill);
+                setAdventurousness(next.adventurousness);
+              }}
+            />
+          </section>
+        )}
+
+        {step === 5 && (
+          <section className="fade-up space-y-5">
+            <div>
               <h2 className="font-display text-2xl font-bold">Macro targets (per person, per day)</h2>
               <p className="mt-1.5 text-sm text-ink-soft">Pick a preset or dial in your exact daily targets.</p>
             </div>
@@ -351,7 +377,7 @@ export function OnboardingWizard({ profile, quickPicks }: { profile: Profile; qu
           </section>
         )}
 
-        {step === 5 && (
+        {step === 6 && (
           <section className="fade-up space-y-5">
             <div className="flex flex-wrap items-baseline justify-between gap-2">
               <div>

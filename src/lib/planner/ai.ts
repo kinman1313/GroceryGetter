@@ -1,3 +1,4 @@
+import { adventurousnessLabel, skillLabel, styleLabel } from "./cooking-prefs";
 import Anthropic from "@anthropic-ai/sdk";
 import { zodOutputFormat } from "@anthropic-ai/sdk/helpers/zod";
 import { z } from "zod";
@@ -41,6 +42,7 @@ export async function enrichWithClaude(input: PlanInput, result: PlanResult, opt
   const prompt = [
     `Household: ${c.householdSize} people, ${c.days} days, ${c.mealsPerDay} meals/day, weekly budget $${(c.budgetCents / 100).toFixed(0)}.`,
     `Diet: ${c.dietTags.join(", ") || "none"}. Allergens: ${c.allergens.join(", ") || "none"}. Dislikes: ${c.dislikes.join(", ") || "none"}. Max prep ${c.maxPrepMinutes} min.`,
+	`Cooking preferences: styles=${c.cuisinePrefs?.length ? c.cuisinePrefs.map(styleLabel).join(", ") : "any"}; comfort=${skillLabel(c.cookingSkill)}; adventurousness=${adventurousnessLabel(c.adventurousness)}.`,
     `Macro targets per person per day: ${c.macroTargets ? `${c.macroTargets.calories} kcal, ${c.macroTargets.proteinG}g protein, ${c.macroTargets.carbsG}g carbs, ${c.macroTargets.fatG}g fat` : "defaults"}.`,
     `Current plan result: total $${(result.totalCents / 100).toFixed(2)} (${result.overBudget ? "OVER" : "under"} budget), savings $${(result.savingsCents / 100).toFixed(2)} (${Math.round(result.savingsPct * 100)}%), ${Math.round(result.dealCoveragePct * 100)}% of spend on sale. Macros per person/day: ${JSON.stringify(result.macrosPerPersonPerDay)}.`,
     ...(leftoverNightDay(c) >= 0 ? [`Day ${leftoverNightDay(c)} dinner is LEFTOVERS NIGHT: the household eats what is in the fridge. It has no slot; do not plan or mention a recipe for it.`] : []),

@@ -4,6 +4,7 @@ import { DEFAULT_MACROS, addMacros, macrosFromNutrition, roundMacros, scaleMacro
 import { HEAVY_DISCOUNT } from "@/lib/normalize";
 import { bestDealsByChain, buildPriceIndex, rankChains, regularUnitPrice, storeSubsets } from "./pricing";
 import { buildShoppingList, listTotals } from "./list";
+import { cookingPrefPlanCents, cookingPrefSlotBonus, cuisineStreakApplies, matchesCookingStyle, skillLabel, styleLabel } from "./cooking-prefs";
 import type { ListLine, PlanCatalog, PlanInput, PlanRecipe, PlanResult, PlanStore, PlannedSlot, PriceIndex } from "./types";
 
 /* ----------------------------------- knobs ---------------------------------- */
@@ -130,7 +131,7 @@ export function repeatLimit(poolSize: number, slotsOfType: number, mealType = "d
 }
 
 /** Variety cost of a whole plan in cents (0 for a fully varied week). */
-export function varietyPenaltyCents(slots: PlannedSlot[], catalog: PlanCatalog, recent: Set<string>): number {
+export function varietyPenaltyCents(slots: PlannedSlot[], catalog: PlanCatalog, recent: Set<string>, skipCuisineStreak = false): number {
   let cents = 0;
   const counts = new Map<string, { n: number; main: boolean }>();
   for (const s of slots) {
@@ -155,10 +156,12 @@ export function varietyPenaltyCents(slots: PlannedSlot[], catalog: PlanCatalog, 
     if (fam.get(`${Number(d) - 1}:${m}`) === f) cents += VARIETY_PROTEIN_STREAK_CENTS;
     if (m === "dinner" && fam.get(`${d}:lunch`) === f) cents += VARIETY_PROTEIN_STREAK_CENTS;
   }
-  const dinners = slots.filter((s) => s.mealType === "dinner").sort((a, b) => a.dayIndex - b.dayIndex);
-  for (let i = 2; i < dinners.length; i++) {
-    const c = dinners[i].recipe.cuisine;
-    if (dinners[i - 1].recipe.cuisine === c && dinners[i - 2].recipe.cuisine === c) cents += VARIETY_CUISINE_STREAK_CENTS;
+  if (!skipCuisineStreak) {
+    const dinners = slots.filter((s) => s.mealType === "dinner").sort((a, b) => a.dayIndex - b.dayIndex);
+    for (let i = 2; i < dinners.length; i++) {
+      const c = dinners[i].recipe.cuisine;
+      if (dinners[i - 1].recipe.cuisine === c && dinners[i - 2].recipe.cuisine === c) cents += VARIETY_CUISINE_STREAK_CENTS;
+    }
   }
   return cents;
 }
@@ -166,17 +169,17 @@ export function varietyPenaltyCents(slots: PlannedSlot[], catalog: PlanCatalog, 
 /* -------------------------------- recipe filters ---------------------------- */
 const DIET_REQUIRES: Record<string, string> = { vegetarian: "vegetarian", vegan: "vegan", pescatarian: "pescatarian", gluten_free: "gluten_free", dairy_free: "dairy_free", high_protein: "high_protein", low_carb: "low_carb", kid_friendly: "kid_friendly" };
 
+/** Drops ad items whose name names one of the household's allergens. */
+export function safeDeals<T extends { rawName: string }>(deals: T[], allergens: readonly string[]): T[] {
+  return allergens.length ? deals.filter((d) => !dealUnsafeFor(d.rawName, allergens)) : deals;
+}
+
 /**
  * True when a recipe is safe for every allergen. Two independent checks, both must pass: the recipe's
  * stored allergen-free tag (decided when the library was seeded) and a live look at every ingredient,
  * optional ones included, plus hidden sources named in notes. A stale or mistagged database row can
  * never put an allergen on the plan.
  */
-/** Drops ad items whose name names one of the household's allergens. */
-export function safeDeals<T extends { rawName: string }>(deals: T[], allergens: readonly string[]): T[] {
-  return allergens.length ? deals.filter((d) => !dealUnsafeFor(d.rawName, allergens)) : deals;
-}
-
 export function recipeSafeFor(r: Pick<PlanRecipe, "name" | "description" | "dietTags" | "ingredients">, allergens: readonly string[], catalog: PlanCatalog): boolean {
   const ids = allergens.filter(isAllergenId);
   if (!ids.length) return true;
@@ -290,7 +293,17 @@ export function macroPenalty(m: MacroTargets, t: MacroTargets): number {
   return cal * 0.6 + prot * 0.8;
 }
 
-type SlotVariety = { uses: number; limit: number; recent: boolean; proteinStreak: boolean; proteinUses: number; cuisineStreak: boolean; newCuisine: boolean; weekendSpecial?: boolean };
+type SlotVariety = {
+  uses: number;
+  limit: number;
+  recent: boolean;
+  proteinStreak: boolean;
+  proteinUses: number;
+  cuisineStreak: boolean;
+  newCuisine: boolean;
+  weekendSpecial?: boolean;
+  prefBonus?: number;
+};
 
 function slotScore(e: RecipeEval, mealType: string, ctx: Ctx, v: SlotVariety, rand: () => number): number {
   // Judge each recipe at the portion it would be served at, so a light, cheap recipe pays for the extra food it needs.
@@ -301,7 +314,7 @@ function slotScore(e: RecipeEval, mealType: string, ctx: Ctx, v: SlotVariety, ra
   const variety = (v.recent ? 1.5 : 0) + (v.proteinStreak ? 0.3 : 0) + Math.max(0, v.proteinUses - 2) * 0.15 + (v.cuisineStreak ? 0.15 : 0) - (v.newCuisine ? 0.12 : 0);
   // A weekend special earns the same credit the plan objective gives it, per serving, plus a nudge.
   const special = v.weekendSpecial ? WEEKEND_SPECIAL_BONUS + weekendSpecialCreditCents(e.costCentsPerServing * portion * ctx.people, ctx.budgetCents) / ctx.people / Math.max(50, ctx.budgetPerServing) : 0;
-  return -costTerm * 1.0 + e.dealShare * 0.9 - macro * 0.35 + e.sponsorBoost - repeat - variety + special + (rand() - 0.5) * CREATIVITY_JITTER;
+  return -costTerm * 1.0 + e.dealShare * 0.9 - macro * 0.35 + e.sponsorBoost - repeat - variety + special + (v.prefBonus ?? 0) + (rand() - 0.5) * CREATIVITY_JITTER;
 }
 
 function mulberry32(seed: number) {
@@ -375,9 +388,10 @@ export function solvePlan(rawInput: PlanInput): PlanResult {
             recent: MAIN_MEALS.has(m) && recent.has(e.recipe.id),
             proteinStreak: main && (slotFamily.get(`${day - 1}:${m}`) === f || (m === "dinner" && slotFamily.get(`${day}:lunch`) === f)),
             proteinUses: main ? familyUses.get(f) ?? 0 : 0,
-            cuisineStreak: dinnerCuisines.length >= 2 && dinnerCuisines.every((cu) => cu === e.recipe.cuisine),
-            newCuisine: MAIN_MEALS.has(m) && !mainCuisines.has(e.recipe.cuisine),
+            cuisineStreak: cuisineStreakApplies(c) && dinnerCuisines.length >= 2 && dinnerCuisines.every((cu) => cu === e.recipe.cuisine),
+            newCuisine: cuisineStreakApplies(c) && MAIN_MEALS.has(m) && !mainCuisines.has(e.recipe.cuisine),
             weekendSpecial: weekendDinner && !specialsSoFar && isSpecial(e.recipe),
+            prefBonus: cookingPrefSlotBonus(e.recipe, m, c),
           };
           return { e, s: slotScore(e, m, ctx, v, rand) };
         }).sort((a, b) => b.s - a.s);
@@ -528,7 +542,18 @@ function assemble(slots: PlannedSlot[], stores: PlanStore[], prices: PriceIndex,
   // One weekend special (a steak or a roast) is worth a few dollars of the bill; the budget still wins.
   const specials = weekendSpecialsOn(c) ? slots.filter((s) => s.mealType === "dinner" && isWeekendDay(s.dayIndex) && isSpecial(s.recipe)) : [];
   const special = !specials.length ? 0 : over > 0 ? WEEKEND_SPECIAL_CREDIT_CENTS : weekendSpecialCreditCents(Math.max(...specials.map((s) => s.costCents)), c.budgetCents);
-  const objective = weekCost + travelCents + over * 2.5 + cashOver * (hard ? HARD_CAP_WEIGHT : CASH_OVER_WEIGHT) + macroPen * 4000 - dealCoveragePct * 1500 + varietyPenaltyCents(slots, input.catalog, recent) - cuisines * CUISINE_SPREAD_CENTS - special;
+  const spreadBonus = cuisineStreakApplies(c) ? cuisines * CUISINE_SPREAD_CENTS : 0;
+  const objective =
+    weekCost +
+    travelCents +
+    over * 2.5 +
+    cashOver * (hard ? HARD_CAP_WEIGHT : CASH_OVER_WEIGHT) +
+    macroPen * 4000 -
+    dealCoveragePct * 1500 +
+    varietyPenaltyCents(slots, input.catalog, recent, !cuisineStreakApplies(c)) -
+    spreadBonus -
+    special +
+    cookingPrefPlanCents(slots, c);
   return {
     slots, list, stores, totalCents, retailCents, savingsCents, staplesCents, weeklyCents: Math.round(weekCost), savingsPct: retailCents > 0 ? savingsCents / retailCents : 0, dealCoveragePct,
     macrosPerPersonPerDay: roundMacros(perPersonDay), travelMiles: Math.round(travelMiles * 10) / 10, unlocatedStoreNames: unlocated.map((st) => st.name), budgetCents: c.budgetCents, overBudget: over > 0, hardCap: hard, capMet: !hard || cashOver === 0,
@@ -571,6 +596,18 @@ export function describePlan(res: PlanResult, constraints: PlanInput["constraint
   const calorieTip = budgetCalorieTip(res, constraints);
   if (calorieTip) tips.push(calorieTip);
   if (res.macrosPerPersonPerDay.proteinG < (constraints.macroTargets?.proteinG ?? 0) * 0.9) tips.push("Protein lands a little under target; add a hard-boiled egg or Greek yogurt as a snack on heavy training days.");
+  if (constraints.cuisinePrefs?.length) {
+    const mainSlots = res.slots.filter((s) => MAIN_MEALS.has(s.mealType));
+    const matched = mainSlots.filter((s) => matchesCookingStyle(s.recipe, constraints.cuisinePrefs)).length;
+    const names = constraints.cuisinePrefs.slice(0, 2).map(styleLabel).join(" & ");
+    if (mainSlots.length > 0 && matched < mainSlots.length && constraints.adventurousness === "stick") {
+      tips.push(`Matched ${matched} of ${mainSlots.length} main meals to ${names}; the rest use this week's steepest deals to keep variety and budget on track.`);
+    } else if (mainSlots.length > 0 && matched > 0) {
+      tips.push(`Tailored around ${names} (${matched} of ${mainSlots.length} main meals)${constraints.cookingSkill && constraints.cookingSkill !== "everyday" ? ` with "${skillLabel(constraints.cookingSkill)}" prep` : ""}.`);
+    }
+  } else if (constraints.cookingSkill && constraints.cookingSkill !== "everyday") {
+    tips.push(`Meals are ranked for "${skillLabel(constraints.cookingSkill)}" kitchen prep.`);
+  }
   tips.push(`Prices are estimates from the circulars; items marked "regular price (est.)" were not on sale this week.`);
   return { explanation: parts.join(" "), tips: tips.slice(0, 5) };
 }

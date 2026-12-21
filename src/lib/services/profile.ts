@@ -1,3 +1,4 @@
+import { COOKING_STYLE_IDS, COOKING_SKILL_IDS, ADVENTUROUSNESS_IDS } from "@/lib/planner/cooking-prefs";
 import { eq } from "drizzle-orm";
 import { z } from "zod";
 import { getDb, schema } from "@/db";
@@ -21,6 +22,9 @@ export const ProfileInput = z.object({
   leftoverNight: z.boolean().optional(),
   weekendSpecials: z.boolean().optional(),
   hardCap: z.boolean().optional(),
+  cuisinePrefs: z.array(z.enum(COOKING_STYLE_IDS)).max(8).optional(),
+  cookingSkill: z.enum(COOKING_SKILL_IDS).optional(),
+  adventurousness: z.enum(ADVENTUROUSNESS_IDS).optional(),
   excludedStoreIds: z.array(z.string()).max(50).optional(),
   onboarded: z.boolean().optional(),
 });
