@@ -13,13 +13,22 @@ type Fonts = { regular: Buffer; bold: Buffer; mono: Buffer; monoBold: Buffer };
 let fonts: Fonts | null = null;
 async function loadFonts(): Promise<Fonts> {
   if (!fonts) {
-    const [regular, bold, mono, monoBold] = await Promise.all(["Inter-Regular.ttf", "Inter-Bold.ttf", "IBMPlexMono-Regular.ttf", "IBMPlexMono-Bold.ttf"].map((f) => readFile(path.join(fontDir, f))));
+    const [regular, bold, mono, monoBold] = await Promise.all(
+      ["Inter-Regular.ttf", "Inter-Bold.ttf", "IBMPlexMono-Regular.ttf", "IBMPlexMono-Bold.ttf"].map((f) =>
+        readFile(path.join(fontDir, f)),
+      ),
+    );
     fonts = { regular, bold, mono, monoBold };
   }
   return fonts;
 }
 let logoUri: string | null = null;
-async function loadLogo() { if (!logoUri) logoUri = `data:image/png;base64,${(await readFile(path.join(process.cwd(), "src/assets/brand/logo-128.png"))).toString("base64")}`; return logoUri; }
+async function loadLogo() {
+  if (!logoUri) {
+    logoUri = `data:image/png;base64,${(await readFile(path.join(process.cwd(), "src/assets/brand/logo-128.png"))).toString("base64")}`;
+  }
+  return logoUri;
+}
 
 type Node = { type: string; props: Record<string, unknown> };
 type Child = Node | string | null | false;
@@ -28,14 +37,15 @@ const h = (type: string, style: Record<string, unknown>, ...children: Child[]): 
   return { type, props: { style: { display: "flex", ...style }, children: kids.length === 1 ? kids[0] : kids } };
 };
 
-// Card geometry. The receipt is a strip of thermal paper laid on the brand green, tilted a little, its tail running off the bottom edge.
+// Card geometry: warm thermal register tape laid on Station Wagon Pine with a wood-panel top trim and Harvest Gold seal.
 const W = 1200, H = 630;
-const PAPER = "#fbf9f2", INK = "#2b2b28", FADED = "#6f6d66";
-const RX = 64, RY = 34, RW = 484, PAD = 30;
+const PAPER = "#fbf7ec", INK = "#262520", FADED = "#6b6659";
+const GOLD = "#f2c14e", PINE_INK = "#19241c", MINT = "#8de0a8";
+const RX = 60, RY = 42, RW = 486, PAD = 30;
 const COLS = 34; // characters across the paper at 20px IBM Plex Mono (0.6em advance) inside the padding
 const SHOWN = 4; // item lines printed before "+ N MORE ITEMS"
 
-/** Torn top edge: paper-coloured teeth, drawn as an SVG strip. */
+/** Torn top edge: warm thermal-paper teeth, drawn as an SVG strip. */
 function tornEdge(width: number) {
   const tooth = 14;
   let d = `M0 12`;
@@ -72,12 +82,47 @@ export const GET = route<{ slug: string }>(async (_req, { params }) => {
     ];
   });
 
-  const receipt = h("div", { position: "absolute", left: RX, top: RY, width: RW, height: H + 80, flexDirection: "column", transform: "rotate(-1deg)", boxShadow: "0 18px 40px rgba(0,0,0,0.35)" },
+  // 1979 wood-panel station wagon trim strip along the top edge
+  const woodTrim = h("div", {
+    position: "absolute",
+    top: 0,
+    left: 0,
+    width: W,
+    height: 12,
+    backgroundImage: "linear-gradient(90deg, #6d431d 0%, #8d5b2d 28%, #774b22 55%, #966434 80%, #6d431d 100%)",
+    borderBottom: "2px solid #d4a84f",
+  });
+
+  const receipt = h(
+    "div",
+    {
+      position: "absolute",
+      left: RX,
+      top: RY,
+      width: RW,
+      height: H + 80,
+      flexDirection: "column",
+      transform: "rotate(-1deg)",
+      boxShadow: "0 20px 44px rgba(10, 18, 12, 0.45)",
+    },
     { type: "img", props: { src: tornEdge(RW), width: RW, height: 14, style: { position: "absolute", top: -13, left: 0, width: RW, height: 14 } } },
-    h("div", { flexDirection: "column", alignItems: "center", width: "100%", height: "100%", background: PAPER, padding: `18px ${PAD}px`, fontFamily: "Plex Mono", fontSize: 20, lineHeight: 1.32, color: INK },
+    h(
+      "div",
+      {
+        flexDirection: "column",
+        alignItems: "center",
+        width: "100%",
+        height: "100%",
+        background: PAPER,
+        padding: `18px ${PAD}px`,
+        fontFamily: "Plex Mono",
+        fontSize: 20,
+        lineHeight: 1.32,
+        color: INK,
+      },
       { type: "img", props: { src: logo, width: 52, height: 52, style: { width: 52, height: 52, borderRadius: 999, filter: "grayscale(100%) contrast(1.2)" } } },
       h("div", { marginTop: 6, fontSize: 26, fontWeight: 700, letterSpacing: 3 }, "GROCERYGETTER"),
-      h("div", { fontSize: 15, color: FADED, letterSpacing: 1 }, "THE INFLATION BUSTER"),
+      h("div", { fontSize: 14, color: FADED, letterSpacing: 2 }, "THE INFLATION BUSTER"),
       ...stores.map((n) => h("div", { fontSize: 15, color: FADED }, n)),
       row(date, `TRIP #${trip.shareSlug.toUpperCase()}`, { fontSize: 15, color: FADED, marginTop: 4 }),
       rule(),
@@ -85,41 +130,128 @@ export const GET = route<{ slug: string }>(async (_req, { params }) => {
       more > 0 ? h("div", { width: "100%", fontSize: 17, color: FADED, marginTop: 2 }, `+ ${more} MORE ITEM${more === 1 ? "" : "S"}`) : null,
       rule(),
       row("REG. PRICE", `${approx(est)}${tape(trip.retailCents)}`),
-      // A highlighter swipe over the line worth bragging about.
-      row(`YOU SAVED (${pct}%)`, `${approx(est)}${tape(trip.savingsCents)}-`, { fontWeight: 700, background: "rgba(255, 221, 64, 0.75)", margin: "2px -8px", padding: "0 8px", borderRadius: 4, transform: "rotate(-0.6deg)" }),
+      // Harvest Gold highlighter swipe over the savings line
+      row(`YOU SAVED (${pct}%)`, `${approx(est)}${tape(trip.savingsCents)}-`, {
+        fontWeight: 700,
+        background: "rgba(242, 193, 78, 0.78)",
+        margin: "2px -8px",
+        padding: "0 8px",
+        borderRadius: 4,
+        transform: "rotate(-0.6deg)",
+      }),
       row("TOTAL", `$${tape(trip.totalCents)}`, { fontSize: 27, fontWeight: 700, marginTop: 4 }),
       rule(),
-      h("div", { fontSize: 17, color: FADED, letterSpacing: 1 }, `${trip.itemCount} ITEMS${trip.mealCount ? ` · ${trip.mealCount} MEALS` : ""}${trip.receiptId ? " · PER STORE RECEIPT" : ""}${est ? " · ~ EST." : ""}`),
-      h("div", { marginTop: 10, height: 54, alignItems: "stretch" }, ...barcodeBars(trip.shareSlug).map((w, i) => h("div", { width: w * 2, background: i % 2 ? "transparent" : INK }))),
+      h(
+        "div",
+        { fontSize: 16, color: FADED, letterSpacing: 1 },
+        `${trip.itemCount} ITEMS${trip.mealCount ? ` · ${trip.mealCount} MEALS` : ""}${trip.receiptId ? " · PER STORE RECEIPT" : ""}${est ? " · ~ EST." : ""}`,
+      ),
+      h(
+        "div",
+        { marginTop: 10, height: 52, alignItems: "stretch" },
+        ...barcodeBars(trip.shareSlug).map((w, i) => h("div", { width: w * 2, background: i % 2 ? "transparent" : INK })),
+      ),
       h("div", { marginTop: 8, fontSize: 17, letterSpacing: 2 }, "*** THANK YOU ***"),
     ),
   );
 
-  const side = h("div", { position: "absolute", left: 630, top: 56, width: 520, height: H - 56 - 48, flexDirection: "column", color: "#ffffff", fontFamily: "Inter" },
-    h("div", { fontSize: 20, letterSpacing: 4, color: "#f2c14e", fontWeight: 700 }, "RECEIPT FLEX"),
-    h("div", { marginTop: 14, fontSize: 44, fontWeight: 700, lineHeight: 1.12 }, view.headline),
-    h("div", { marginTop: 22, alignItems: "baseline", gap: 14 },
-      h("span", { fontSize: 64, fontWeight: 700, color: "#7ee2a1" }, `$${tape(trip.savingsCents)}`),
-      h("span", { fontSize: 24, color: "rgba(255,255,255,0.8)" }, `saved · ${pct}% off`),
+  const seal =
+    pct > 0
+      ? h(
+          "div",
+          {
+            position: "absolute",
+            right: 42,
+            top: 38,
+            width: 112,
+            height: 112,
+            borderRadius: 999,
+            background: GOLD,
+            color: PINE_INK,
+            border: "3px dashed rgba(25, 36, 28, 0.38)",
+            flexDirection: "column",
+            alignItems: "center",
+            justifyContent: "center",
+            transform: "rotate(7deg)",
+            boxShadow: "0 10px 22px rgba(0, 0, 0, 0.28)",
+            fontFamily: "Plex Mono",
+          },
+          h("span", { fontSize: 13, fontWeight: 700, letterSpacing: 2 }, "SAVED"),
+          h("span", { fontSize: 34, fontWeight: 700, lineHeight: 1 }, `${pct}%`),
+        )
+      : null;
+
+  const side = h(
+    "div",
+    { position: "absolute", left: 618, top: 58, width: 530, height: H - 58 - 44, flexDirection: "column", color: "#fbf7ec", fontFamily: "Inter" },
+    h(
+      "div",
+      {
+        alignSelf: "flex-start",
+        padding: "5px 12px",
+        borderRadius: 8,
+        background: "rgba(242, 193, 78, 0.14)",
+        border: "1px solid rgba(242, 193, 78, 0.45)",
+        fontFamily: "Plex Mono",
+        fontSize: 16,
+        letterSpacing: 3,
+        color: GOLD,
+        fontWeight: 700,
+      },
+      "RECEIPT FLEX",
     ),
-    menu ? h("div", { marginTop: 12, fontSize: 20, lineHeight: 1.35, color: "rgba(255,255,255,0.75)" }, menu) : null,
+    h("div", { marginTop: 18, fontSize: 42, fontWeight: 700, lineHeight: 1.12, paddingRight: pct > 0 ? 115 : 0 }, view.headline),
+    h(
+      "div",
+      { marginTop: 22, alignItems: "baseline", gap: 14 },
+      h("span", { fontFamily: "Plex Mono", fontSize: 62, fontWeight: 700, color: MINT }, `$${tape(trip.savingsCents)}`),
+      h("span", { fontSize: 23, color: "rgba(251, 247, 236, 0.82)" }, `saved · ${pct}% off`),
+    ),
+    menu ? h("div", { marginTop: 14, fontSize: 19, lineHeight: 1.38, color: "rgba(251, 247, 236, 0.78)" }, menu) : null,
     h("div", { flexGrow: 1 }),
-    h("div", { alignItems: "center", gap: 12, fontSize: 24 },
-      { type: "img", props: { src: logo, width: 44, height: 44, style: { width: 44, height: 44, borderRadius: 999 } } },
-      h("span", { fontWeight: 700 }, "yourgrocerygetter.com"),
+    h(
+      "div",
+      {
+        alignItems: "center",
+        gap: 12,
+        paddingTop: 16,
+        borderTop: "2px dashed rgba(251, 247, 236, 0.24)",
+        fontSize: 22,
+      },
+      { type: "img", props: { src: logo, width: 44, height: 44, style: { width: 44, height: 44, borderRadius: 999, border: "2px solid #d4a84f" } } },
+      h("span", { fontWeight: 700, letterSpacing: 0.4 }, "yourgrocerygetter.com"),
     ),
   );
 
-  const tree = h("div", { width: W, height: H, position: "relative", overflow: "hidden", backgroundImage: "linear-gradient(135deg, #0b2616 0%, #145130 100%)" }, receipt, side);
+  const tree = h(
+    "div",
+    {
+      width: W,
+      height: H,
+      position: "relative",
+      overflow: "hidden",
+      backgroundImage: "linear-gradient(135deg, #11261b 0%, #193b29 55%, #23533a 100%)",
+    },
+    woodTrim,
+    receipt,
+    side,
+    seal,
+  );
+
   const svg = await satori(tree as unknown as ReactNode, {
-    width: W, height: H,
+    width: W,
+    height: H,
     fonts: [
-      { name: "Inter", data: f.regular, weight: 400, style: "normal" }, { name: "Inter", data: f.bold, weight: 700, style: "normal" },
-      { name: "Plex Mono", data: f.mono, weight: 400, style: "normal" }, { name: "Plex Mono", data: f.monoBold, weight: 700, style: "normal" },
+      { name: "Inter", data: f.regular, weight: 400, style: "normal" },
+      { name: "Inter", data: f.bold, weight: 700, style: "normal" },
+      { name: "Plex Mono", data: f.mono, weight: 400, style: "normal" },
+      { name: "Plex Mono", data: f.monoBold, weight: 700, style: "normal" },
     ],
   });
   const png = new Resvg(svg, { fitTo: { mode: "width", value: W } }).render().asPng();
-  return new Response(new Uint8Array(png), { headers: { "content-type": "image/png", "cache-control": "public, max-age=3600, s-maxage=86400" } });
+  return new Response(new Uint8Array(png), {
+    headers: { "content-type": "image/png", "cache-control": "public, max-age=3600, s-maxage=86400" },
+  });
 });
 
 /** "Fiesta Mart (near 75013)" → "Fiesta Mart": the zip hint is for the app, not the tape. */
