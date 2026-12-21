@@ -7,10 +7,10 @@ export type ThemeName = Exclude<ThemeChoice, "system">;
 
 export const THEME_STORAGE_KEY = "gg-theme";
 export const THEME_CHOICES: { id: ThemeChoice; label: string; hint: string }[] = [
-  { id: "light", label: "Light", hint: "Cream and green" },
-  { id: "dark", label: "Dark", hint: "Easy on the eyes at night" },
-  { id: "emerald", label: "Emerald", hint: "The logo's green, cream and gold" },
-  { id: "system", label: "Match device", hint: "Light or dark, like your phone" },
+  { id: "light", label: "Daylight Paper", hint: "Warm ledger cream & pine" },
+  { id: "dark", label: "Late-Night Pantry", hint: "Warm walnut dark mode" },
+  { id: "emerald", label: "Station Wagon", hint: "Logo pine, harvest gold & rust" },
+  { id: "system", label: "Match device", hint: "Follows your phone or computer" },
 ];
 /** Order the quick toggle cycles through. */
 const CYCLE: ThemeName[] = ["light", "dark", "emerald"];

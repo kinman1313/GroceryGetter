@@ -18,74 +18,202 @@ const STEPS = [
 export default async function Landing() {
   const v = await getViewer();
   return (
-    <main>
-      <header className="mx-auto flex max-w-6xl items-center justify-between px-4 py-5 sm:px-6">
-        <Brand />
-        <nav className="flex items-center gap-2 text-sm">
-          <ThemeToggle />
-          <Link href="/pricing" className="btn-ghost hidden sm:inline-flex">Pricing</Link>
-          {v ? <Link href="/app" className="btn-primary whitespace-nowrap">{v.isGuest ? "Back to my trial" : "Open app"}<ArrowRight className="h-4 w-4" /></Link> : <><Link href="/login" className="btn-ghost whitespace-nowrap">Sign in</Link><Link href="/signup" className="btn-primary whitespace-nowrap">Start free</Link></>}
-        </nav>
+    <main className="min-h-dvh">
+      <div className="wood-trim" aria-hidden />
+      <header className="border-b border-line bg-surface/85 backdrop-blur">
+        <div className="mx-auto flex max-w-6xl items-center justify-between px-4 py-3.5 sm:px-6">
+          <Brand tagline />
+          <nav className="flex items-center gap-2 text-sm">
+            <ThemeToggle />
+            <Link href="/pricing" className="btn-ghost hidden sm:inline-flex">Pricing</Link>
+            {v ? (
+              <Link href="/app" className="btn-primary whitespace-nowrap">
+                {v.isGuest ? "Back to my trial" : "Open app"}
+                <ArrowRight className="h-4 w-4" />
+              </Link>
+            ) : (
+              <>
+                <Link href="/login" className="btn-ghost whitespace-nowrap">Sign in</Link>
+                <Link href="/signup" className="btn-primary whitespace-nowrap">Start free</Link>
+              </>
+            )}
+          </nav>
+        </div>
       </header>
 
-      <section className="mx-auto grid max-w-6xl grid-cols-1 items-center gap-10 px-4 py-12 sm:px-6 lg:grid-cols-2 lg:py-20">
-        <div className="fade-up min-w-0">
-          <BrandMark size={128} className="mb-5 shadow-lg shadow-leaf-900/20" />
-          <span className="badge-green">The Inflation Buster</span>
-          <h1 className="mt-4 text-4xl font-bold leading-tight tracking-tight sm:text-5xl">Eat for your macros. Pay the discount price. Every week.</h1>
-          <p className="mt-5 max-w-xl text-lg text-ink-soft">GroceryGetter scans every weekly circular within 5 miles of you, finds what&apos;s actually cheap this week, and turns it into a 7-day meal plan and a store-by-store shopping list your whole household can check off together.</p>
-          <div className="mt-8 flex flex-wrap gap-3">
-            {v ? <Link href="/app" className="btn-primary btn-lg">{v.isGuest ? "Back to my trial" : "See this week's deals near me"}<ArrowRight className="h-4 w-4" /></Link> : <TryItButton>Try it free, no signup</TryItButton>}
-            {!v && <Link href="/signup" className="btn-secondary btn-lg">Create free account</Link>}
-            <Link href="/pricing" className="btn-ghost btn-lg">How Pro works</Link>
+      {/* Hero Stage */}
+      <section className="ledger-grid relative border-b-2 border-line">
+        <div className="mx-auto grid max-w-6xl grid-cols-1 items-center gap-10 px-4 py-12 sm:px-6 lg:grid-cols-2 lg:gap-12 lg:py-20">
+          <div className="fade-up min-w-0">
+            <div className="mb-5 flex flex-wrap items-center gap-3.5">
+              <BrandMark size={84} priority className="shadow-lg shadow-wood-dark/20" />
+              <div className="space-y-1">
+                <span className="badge-green">The Inflation Buster</span>
+                <div className="font-mono text-[11px] font-bold uppercase tracking-wider text-ink-soft">
+                  Weekly Circular Ledger · 5-Mile Radius
+                </div>
+              </div>
+            </div>
+
+            <h1 className="font-display text-4xl font-extrabold leading-[1.08] tracking-tight sm:text-5xl lg:text-[3.35rem]">
+              Eat for your macros. Pay the discount price.{" "}
+              <span className="text-leaf-700 underline decoration-citrus-400 decoration-4 underline-offset-4">
+                Every week.
+              </span>
+            </h1>
+
+            <p className="mt-5 max-w-xl text-base leading-relaxed text-ink-soft sm:text-lg">
+              GroceryGetter scans every weekly circular within 5 miles of you, finds what&apos;s actually cheap this week, and turns it into a 7-day meal plan and a store-by-store shopping list your whole household can check off together.
+            </p>
+
+            <div className="mt-8 flex flex-wrap items-center gap-3">
+              {v ? (
+                <Link href="/app" className="btn-primary btn-lg">
+                  {v.isGuest ? "Back to my trial" : "See this week's deals near me"}
+                  <ArrowRight className="h-4 w-4" />
+                </Link>
+              ) : (
+                <TryItButton variant="accent">Try it free, no signup</TryItButton>
+              )}
+              {!v && (
+                <Link href="/signup" className="btn-secondary btn-lg">
+                  Create free account
+                </Link>
+              )}
+              <Link href="/pricing" className="btn-ghost btn-lg">How Pro works</Link>
+            </div>
+
+            <ul className="mt-8 grid gap-2.5 rounded-2xl border border-line-strong/60 bg-surface/90 p-4 text-sm text-ink-soft shadow-[var(--shadow-card)] sm:grid-cols-2">
+              {[
+                "Try it with no signup: set your pantry, get a plan and a shopping list",
+                "Free: all deals near you, unit prices, shared list",
+                "Pro: meal plan + macros + aisle list, 4 weeks free, then $5/mo",
+                "No app to install, works on any phone",
+              ].map((t) => (
+                <li key={t} className="flex items-start gap-2">
+                  <Check className="mt-0.5 h-4 w-4 shrink-0 text-leaf-600" />
+                  <span>{t}</span>
+                </li>
+              ))}
+            </ul>
           </div>
-          <ul className="mt-8 grid gap-2 text-sm text-ink-soft sm:grid-cols-2">
-            {["Try it with no signup: set your pantry, get a plan and a shopping list", "Free: all deals near you, unit prices, shared list", "Pro: meal plan + macros + aisle list, 4 weeks free, then $5/mo", "No app to install, works on any phone"].map((t) => <li key={t} className="flex items-start gap-2"><Check className="mt-0.5 h-4 w-4 shrink-0 text-leaf-600" />{t}</li>)}
-          </ul>
+          <ReceiptDemo />
         </div>
-        <ReceiptDemo />
       </section>
 
-      <section className="border-y border-line bg-surface">
+      {/* How It Works — Weekly Circular Strip */}
+      <section className="border-b border-line bg-surface">
         <div className="mx-auto max-w-6xl px-4 py-16 sm:px-6">
-          <h2 className="text-center text-2xl font-bold">How it works</h2>
-          <div className="mt-10 grid gap-6 md:grid-cols-4">
+          <div className="text-center">
+            <span className="badge-amber">Tuesday Night Pipeline</span>
+            <h2 className="mt-2 font-display text-3xl font-bold">How it works</h2>
+          </div>
+          <div className="mt-10 grid gap-5 md:grid-cols-4">
             {STEPS.map((s, i) => (
-              <div key={s.title} className="relative">
-                <div className="mb-3 inline-flex h-10 w-10 items-center justify-center rounded-xl bg-leaf-50 text-leaf-700"><s.icon className="h-5 w-5" /></div>
-                <div className="text-xs font-bold text-ink-soft">STEP {i + 1}</div>
-                <h3 className="mt-1 font-bold">{s.title}</h3>
-                <p className="mt-2 text-sm text-ink-soft">{s.body}</p>
+              <div key={s.title} className="card-ledger relative flex flex-col p-5">
+                <div className="flex items-center justify-between">
+                  <div className="inline-flex h-10 w-10 items-center justify-center rounded-xl border border-leaf-500/30 bg-leaf-50 text-leaf-700">
+                    <s.icon className="h-5 w-5" />
+                  </div>
+                  <span className="font-mono text-xs font-bold tracking-widest text-ink-soft">
+                    STEP 0{i + 1}
+                  </span>
+                </div>
+                <div className="ledger-rule my-3.5" />
+                <h3 className="font-display text-lg font-bold">{s.title}</h3>
+                <p className="mt-2 text-sm leading-relaxed text-ink-soft">{s.body}</p>
               </div>
             ))}
           </div>
         </div>
       </section>
 
+      {/* Core Value Pillars */}
       <section className="mx-auto grid max-w-6xl gap-6 px-4 py-16 sm:px-6 md:grid-cols-3">
-        <Feature icon={Scale} title="Real unit prices, not sticker prices" body="“2 for $5” on 10.5 oz and “$3.49” on 16 oz get compared the only way that matters: cents per ounce vs the item's normal price. Loyalty-card and digital-coupon conditions are flagged, limits respected." />
-        <Feature icon={Users} title="One list, whole household" body="Invite your partner or roommates with a code. Check-offs sync live, so nobody buys the chicken twice. Pantry memory keeps staples you already own off the list." />
-        <Feature icon={Receipt} title="Receipt Flex" body="Finish a trip and get a shareable card: “I bought 7 days of groceries for a family of 4 for $71.58.” Honest numbers, pulled straight from your list." />
+        <Feature
+          icon={Scale}
+          accent="border-t-leaf-600"
+          tag="UNIT MATH"
+          title="Real unit prices, not sticker prices"
+          body="“2 for $5” on 10.5 oz and “$3.49” on 16 oz get compared the only way that matters: cents per ounce vs the item's normal price. Loyalty-card and digital-coupon conditions are flagged, limits respected."
+        />
+        <Feature
+          icon={Users}
+          accent="border-t-citrus-400"
+          tag="HOUSEHOLD SYNC"
+          title="One list, whole household"
+          body="Invite your partner or roommates with a code. Check-offs sync live, so nobody buys the chicken twice. Pantry memory keeps staples you already own off the list."
+        />
+        <Feature
+          icon={Receipt}
+          accent="border-t-tomato-600"
+          tag="VIRAL RECEIPT"
+          title="Receipt Flex"
+          body="Finish a trip and get a shareable card: “I bought 7 days of groceries for a family of 4 for $71.58.” Honest numbers, pulled straight from your list."
+        />
       </section>
 
+      {/* Final Call to Action */}
       <section className="mx-auto max-w-6xl px-4 pb-20 sm:px-6">
-        <div className="card banner flex flex-col items-center gap-4 p-10 text-center">
-          <h2 className="text-2xl font-bold">Your first plan takes about a minute.</h2>
-          <p className="max-w-lg text-on-banner/80">Try it now with no signup: we&apos;ll scan the ads in your ZIP and build your plan. Create a free account when you want to keep it, and your first 4 weeks of Pro are on us, no card needed. Deals and the shared list are free forever.</p>
-          {v ? <Link href="/app" className="btn-banner btn-lg">{v.isGuest ? "Back to my trial" : "Get started"}<ArrowRight className="h-4 w-4" /></Link> : <TryItButton variant="banner">Try it free</TryItButton>}
+        <div className="receipt-stage overflow-hidden rounded-3xl border-2 border-wood-dark/40 shadow-[var(--shadow-card)]">
+          <div className="wood-trim" aria-hidden />
+          <div className="flex flex-col items-center gap-4 px-6 py-12 text-center sm:px-10">
+            <span className="inline-flex items-center rounded-md border border-on-banner/25 bg-on-banner/10 px-2.5 py-1 font-mono text-[11px] font-bold uppercase tracking-widest text-citrus-400">
+              No Credit Card · 5-Mile Scan
+            </span>
+            <h2 className="font-display text-3xl font-bold text-on-banner">
+              Your first plan takes about a minute.
+            </h2>
+            <p className="max-w-lg text-sm leading-relaxed text-on-banner/85 sm:text-base">
+              Try it now with no signup: we&apos;ll scan the ads in your ZIP and build your plan. Create a free account when you want to keep it, and your first 4 weeks of Pro are on us, no card needed. Deals and the shared list are free forever.
+            </p>
+            <div className="mt-2">
+              {v ? (
+                <Link href="/app" className="btn-banner btn-lg">
+                  {v.isGuest ? "Back to my trial" : "Get started"}
+                  <ArrowRight className="h-4 w-4" />
+                </Link>
+              ) : (
+                <TryItButton variant="banner">Try it free</TryItButton>
+              )}
+            </div>
+          </div>
         </div>
       </section>
-      <footer className="border-t border-line py-8 text-center text-xs text-ink-soft">© {new Date().getFullYear()} GroceryGetter · Prices come from retailers&apos; published weekly ads and can change in store. · <Link href="/pricing" className="underline">Pricing</Link> · <Link href="/privacy" className="underline">Privacy</Link> · <Link href="/terms" className="underline">Terms</Link></footer>
+
+      <footer className="border-t border-dashed border-line bg-surface-2/60 py-8 text-center font-mono text-xs text-ink-soft">
+        © {new Date().getFullYear()} GroceryGetter · Prices come from retailers&apos; published weekly ads and can change in store. ·{" "}
+        <Link href="/pricing" className="underline underline-offset-2 hover:text-ink">Pricing</Link> ·{" "}
+        <Link href="/privacy" className="underline underline-offset-2 hover:text-ink">Privacy</Link> ·{" "}
+        <Link href="/terms" className="underline underline-offset-2 hover:text-ink">Terms</Link>
+      </footer>
     </main>
   );
 }
 
-function Feature({ icon: Icon, title, body }: { icon: typeof Scale; title: string; body: string }) {
+function Feature({
+  icon: Icon,
+  accent,
+  tag,
+  title,
+  body,
+}: {
+  icon: typeof Scale;
+  accent: string;
+  tag: string;
+  title: string;
+  body: string;
+}) {
   return (
-    <div className="card p-6">
-      <div className="mb-3 inline-flex h-10 w-10 items-center justify-center rounded-xl bg-citrus-100 text-citrus-600"><Icon className="h-5 w-5" /></div>
-      <h3 className="font-bold">{title}</h3>
-      <p className="mt-2 text-sm text-ink-soft">{body}</p>
+    <div className={`card border-t-4 p-6 ${accent}`}>
+      <div className="flex items-center justify-between">
+        <div className="inline-flex h-10 w-10 items-center justify-center rounded-xl border border-wood/20 bg-citrus-100 text-citrus-600">
+          <Icon className="h-5 w-5" />
+        </div>
+        <span className="font-mono text-[10px] font-bold tracking-widest text-ink-soft">{tag}</span>
+      </div>
+      <h3 className="mt-4 font-display text-xl font-bold">{title}</h3>
+      <p className="mt-2 text-sm leading-relaxed text-ink-soft">{body}</p>
     </div>
   );
 }
