@@ -1,3 +1,4 @@
+import { COOKING_SKILL_IDS, ADVENTUROUSNESS_IDS, type CookingSkill, type Adventurousness } from "@/lib/planner/cooking-prefs";
 import { sqliteTable, text, integer, real, index, uniqueIndex, primaryKey } from "drizzle-orm/sqlite-core";
 import { sql } from "drizzle-orm";
 
@@ -61,6 +62,9 @@ export const profiles = sqliteTable("profiles", {
   weekendSpecials: integer("weekend_specials", { mode: "boolean" }).notNull().default(true),
   /** When true the register total (staples included) is a hard limit; when false it is a goal and the plan may run over. */
   hardCap: integer("hard_cap", { mode: "boolean" }).notNull().default(false),
+  cuisinePrefs: json<string[]>("cuisine_prefs").notNull().default(sql`'[]'`),
+  cookingSkill: text("cooking_skill", { enum: COOKING_SKILL_IDS }).notNull().default("everyday"),
+  adventurousness: text("adventurousness", { enum: ADVENTUROUSNESS_IDS }).notNull().default("mix"),
   excludedStoreIds: json<string[]>("excluded_store_ids").notNull().default(sql`'[]'`),
   onboarded: integer("onboarded", { mode: "boolean" }).notNull().default(false),
   updatedAt: integer("updated_at").notNull().default(sql`(unixepoch() * 1000)`),
@@ -411,6 +415,12 @@ export type PlanConstraints = {
   weekendSpecials?: boolean;
   /** Treat the budget as a hard limit on the amount due at the register. Absent means a soft goal. */
   hardCap?: boolean;
+  /** Favorite home-cooking styles (empty = no strong preference). */
+  cuisinePrefs?: string[];
+  /** Kitchen comfort level controlling recipe complexity ranking. */
+  cookingSkill?: CookingSkill;
+  /** How tightly to stick to favorite styles vs mixing in new cuisines. */
+  adventurousness?: Adventurousness;
 };
 export type PlanSummary = {
   totalCents: number;
