@@ -99,6 +99,13 @@
       "when": 1797564293821,
       "tag": "0013_guest_accounts",
       "breakpoints": true
+    },
+    {
+      "idx": 14,
+      "version": "6",
+      "when": 1797721235303,
+      "tag": "0014_benchmark_prices",
+      "breakpoints": true
     }
   ]
 }

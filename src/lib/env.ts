@@ -101,6 +101,31 @@ export const env = {
     get enabled() { return Boolean(this.affiliateId || this.trackingUrl); },
   },
   /**
+   * Government price benchmarks (src/lib/benchmarks). Everything here is OFF unless switched on, and fetching is
+   * separate from using: a source can be collected for a while and looked at in the admin console before any
+   * shopper-facing number depends on it.
+   *
+   * - BENCHMARKS_BLS=1 + BLS_API_KEY: collect BLS CPI average retail prices (monthly, by census region).
+   * - BENCHMARKS_USDA=1 + USDA_MARS_API_KEY: collect USDA AMS weekly retail feature (advertised sale) prices.
+   * - BENCHMARK_TYPICAL_PRICES=1: use the BLS regional average as the "typical" price that savings fall back to
+   *   when an ad prints no regular price and the store has no price history. Never overrides a store's own price.
+   * - BENCHMARK_SALE_PRICES=1: show the USDA average advertised price beside matching deals. Never used as a
+   *   regular price: it is an average SALE price.
+   */
+  benchmarks: {
+    get blsApiKey() { return (process.env.BLS_API_KEY || "").trim(); },
+    get usdaApiKey() { return (process.env.USDA_MARS_API_KEY || "").trim(); },
+    get blsEnabled() { return bool(process.env.BENCHMARKS_BLS) && Boolean((process.env.BLS_API_KEY || "").trim()); },
+    get usdaEnabled() { return bool(process.env.BENCHMARKS_USDA) && Boolean((process.env.USDA_MARS_API_KEY || "").trim()); },
+    get useTypical() { return bool(process.env.BENCHMARK_TYPICAL_PRICES); },
+    get useSale() { return bool(process.env.BENCHMARK_SALE_PRICES); },
+    /** USDA retail report slug IDs to collect (comma separated). Defaults: specialty crops, beef, eggs. */
+    get usdaReports(): string[] {
+      const v = (process.env.USDA_RETAIL_REPORTS || "").split(",").map((s) => s.trim()).filter((s) => /^\d+$/.test(s));
+      return v.length ? v : ["3324", "3228", "2757"];
+    },
+  },
+  /**
    * Free "sandbox" upgrades (no payment) are for local development and preview deployments.
    * They are OFF on a Vercel production deployment unless BILLING_SANDBOX=1 is set explicitly,
    * so a live site without Stripe keys can never hand out Pro for free. BILLING_SANDBOX=0 turns

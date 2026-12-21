@@ -56,6 +56,16 @@ export function AdminConsole({ overview: o, sponsorships: initialSponsors, produ
           <Stat label="Chains" value={o.priceHistory.chains} hint={`${o.priceHistory.regions} regions (ZIP3)`} />
         </div>
         {o.priceHistory.byChain.length > 0 && <div className="mt-3 flex flex-wrap gap-1.5 text-xs">{o.priceHistory.byChain.map((c) => <span key={c.chainName} className="chip">{c.chainName} · {c.observations.toLocaleString()} · {c.weeks} wk</span>)}</div>}
+        <div className="mt-4 border-t border-line pt-3">
+          <h3 className="text-sm font-semibold">Government benchmarks</h3>
+          <p className="mt-1 text-xs text-ink-soft">Regional averages kept apart from store prices. Collecting and using are separate switches (BENCHMARKS_BLS / BENCHMARKS_USDA collect; BENCHMARK_TYPICAL_PRICES / BENCHMARK_SALE_PRICES use).</p>
+          <div className="mt-2 grid grid-cols-2 gap-3 md:grid-cols-4">
+            <Stat label="BLS typical prices" value={o.benchmarks.bls.products} hint={`${o.benchmarks.bls.collecting ? "collecting" : "off"} · ${o.benchmarks.bls.latestPeriod ?? "no data"}${o.benchmarks.bls.fetchedAt ? ` · pulled ${timeAgo(o.benchmarks.bls.fetchedAt)}` : ""}`} />
+            <Stat label="USDA ad averages" value={o.benchmarks.usda.products} hint={`${o.benchmarks.usda.collecting ? "collecting" : "off"} · ${o.benchmarks.usda.latestPeriod ?? "no data"}${o.benchmarks.usda.fetchedAt ? ` · pulled ${timeAgo(o.benchmarks.usda.fetchedAt)}` : ""}`} />
+            <Stat label="Typical price from BLS" value={o.benchmarks.usingTypical ? "On" : "Off"} hint="savings fallback + non-sale items" />
+            <Stat label="USDA ad average shown" value={o.benchmarks.usingSale ? "On" : "Off"} hint="beside matching deals" />
+          </div>
+        </div>
       </Card>
 
       <div className="grid gap-4 lg:grid-cols-2">

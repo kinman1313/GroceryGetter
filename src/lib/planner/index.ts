@@ -12,6 +12,7 @@ import { solvePlan, describePlan, evaluateRecipe, idealPortion, mealCalorieGoals
 import { buildPriceIndex, bestDealsByChain } from "./pricing";
 import { buildShoppingList, listTotals, reconcileShoppingList } from "./list";
 import { enrichWithClaude, applyAiSwaps } from "./ai";
+import { catalogForZip } from "@/lib/benchmarks";
 import type { PantryStock, PlanCatalog, PlanDeal, PlanInput, PlanRecipe, PlanResult, PlanStore, PlanSponsorship } from "./types";
 
 export * from "./types";
@@ -96,7 +97,9 @@ export type GenerateOptions = {
 export async function generateMealPlan(opts: GenerateOptions): Promise<{ planId: string; listId: string; result: PlanResult }> {
   const c = opts.constraints;
   await ensureFreshDeals(c.zip, c.radiusMiles);
-  const [catalog, recipes, sponsorships, stores] = await Promise.all([loadCatalog(), loadRecipes(), loadSponsorships(), loadStoresForZip(c.zip, c.radiusMiles, opts.excludedStoreIds)]);
+  const [baseCatalog, recipes, sponsorships, stores] = await Promise.all([loadCatalog(), loadRecipes(), loadSponsorships(), loadStoresForZip(c.zip, c.radiusMiles, opts.excludedStoreIds)]);
+  // Optional (BENCHMARK_TYPICAL_PRICES): non-sale ingredients priced at the BLS regional average. Unchanged when off.
+  const catalog = await catalogForZip(baseCatalog, c.zip);
   let deals = await loadActiveDeals(c.zip, stores.map((s) => s.chainSlug));
   // Demo circulars only back-fill ZIPs with no live data; never mix them with real stores.
   const liveChains = new Set(deals.filter((d) => d.source !== "demo").map((d) => d.chainSlug));
