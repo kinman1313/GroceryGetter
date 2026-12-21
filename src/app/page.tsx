@@ -76,9 +76,7 @@ export default async function Landing() {
                 <TryItButton variant="accent">Try it free, no signup</TryItButton>
               )}
               {!v && (
-                <Link href="/signup" className="btn-secondary btn-lg">
-                  Create free account
-                </Link>
+                <Link href="/signup" className="btn-secondary btn-lg">Create free account</Link>
               )}
               <Link href="/pricing" className="btn-ghost btn-lg">How Pro works</Link>
             </div>
