@@ -1,3 +1,4 @@
+import { cookingPrefSlotBonus } from "@/lib/planner/cooking-prefs";
 import { and, asc, desc, eq, inArray } from "drizzle-orm";
 import { getDb, schema } from "@/db";
 import type { MealPlan, MealPlanSlot, PlanConstraints, Profile, Recipe } from "@/db/schema";
@@ -18,6 +19,7 @@ export function constraintsFromProfile(p: Profile): PlanConstraints {
     days: 7, mealsPerDay: p.mealsPerDay, householdSize: p.householdSize, budgetCents: p.weeklyBudgetCents, dietTags: p.dietTags, allergens: p.allergens, dislikes: p.dislikes,
     macroTargets: p.macroTargets ?? null, maxStores: p.maxStores, maxPrepMinutes: p.maxPrepMinutes, radiusMiles: p.radiusMiles, zip: p.zip,
     leftoverNight: p.leftoverNight, weekendSpecials: p.weekendSpecials, hardCap: p.hardCap,
+    cuisinePrefs: p.cuisinePrefs, cookingSkill: p.cookingSkill, adventurousness: p.adventurousness,
   };
 }
 

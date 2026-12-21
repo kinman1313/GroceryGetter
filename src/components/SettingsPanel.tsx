@@ -2,11 +2,12 @@
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Save, CreditCard, KeyRound, Trash2, Store, MapPin, Dumbbell, Salad, Palette } from "lucide-react";
+import { Save, CreditCard, KeyRound, Trash2, Store, MapPin, Dumbbell, Salad, Palette, ChefHat } from "lucide-react";
 import type { Profile } from "@/db/schema";
 import { api, ApiError, fmtMoney } from "@/lib/client";
 import { Alert, Card, Spinner, Toggle, cn } from "./ui";
 import { Stepper } from "./OnboardingWizard";
+import { CookingPreferencesFields } from "./CookingPreferencesFields";
 import { UpgradeButton } from "./UpgradeButton";
 import { PRO_YEARLY_LABEL, PRO_YEARLY_SAVINGS_DOLLARS } from "@/lib/pricing";
 import { ProfileCard } from "./ProfileCard";
@@ -103,6 +104,30 @@ export function SettingsPanel({ profile, user, billing, yearly = false, cards, l
         <div className="mt-3"><label className="label">Allergens</label><div className="flex flex-wrap gap-1.5">{ALLERGEN_OPTIONS.map((d) => <button key={d.id} type="button" aria-pressed={p.allergens.includes(d.id)} onClick={() => toggleAllergen(d.id)} className={cn("chip", p.allergens.includes(d.id) && "chip-on")}>{d.label}</button>)}</div><p className="mt-1 text-xs text-ink-soft">{savingAllergens > 0 ? "Saving…" : "Saved as soon as you tap."} Meals with these are taken off this week&apos;s plan, for everyone in your household.</p></div>
         <div className="mt-3"><label className="label">Won&apos;t eat (comma separated)</label><input className="input" value={dislikes} onChange={(e) => setDislikes(e.target.value)} /></div>
         <button className="btn-primary mt-4" disabled={busy === "diet"} onClick={() => save("diet", { dietTags: p.dietTags, allergens: p.allergens, dislikes: dislikes.split(",").map((s) => s.trim()).filter(Boolean) })}>{busy === "diet" ? <Spinner /> : <Save className="h-4 w-4" />}Save</button>
+      </Card>
+
+      <Card as="section">
+        <h2 id="cooking-preferences" className="flex items-center gap-2 font-bold"><ChefHat className="h-4 w-4 text-leaf-700" />Cooking preferences</h2>
+        <p className="mt-1 text-sm text-ink-soft">Shape weekly menus around the food your household actually cooks and your comfort level in the kitchen. Allergens, diet filters, and hard budget caps always stay first.</p>
+        <div className="mt-4">
+          <CookingPreferencesFields
+            value={{ cuisinePrefs: p.cuisinePrefs ?? [], cookingSkill: p.cookingSkill ?? "everyday", adventurousness: p.adventurousness ?? "mix" }}
+            onChange={(next) => setP({ ...p, ...next })}
+          />
+        </div>
+        <button
+          className="btn-primary mt-5"
+          disabled={busy === "cooking"}
+          onClick={() =>
+            save(
+              "cooking",
+              { cuisinePrefs: p.cuisinePrefs ?? [], cookingSkill: p.cookingSkill ?? "everyday", adventurousness: p.adventurousness ?? "mix" },
+              "Cooking preferences saved. Regenerate your meal plan to apply them.",
+            )
+          }
+        >
+          {busy === "cooking" ? <Spinner /> : <Save className="h-4 w-4" />}Save
+        </button>
       </Card>
 
       <Card as="section">

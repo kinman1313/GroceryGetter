@@ -2,15 +2,36 @@
 import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { RefreshCw, Shuffle, Pin, PinOff, Sparkles, ListChecks, Store, Car, Info, Refrigerator } from "lucide-react";
+import { RefreshCw, Shuffle, Pin, PinOff, Sparkles, ListChecks, Store, Car, Info, Refrigerator, ChefHat } from "lucide-react";
 import type { PlanView } from "@/lib/services/plan";
 import type { MacroTargets } from "@/db/schema";
 import { api, ApiError, fmtMoney, fmtPercent, fmtPortion, fmtServings } from "@/lib/client";
+import { skillLabel, styleLabel, adventurousnessLabel, type Adventurousness, type CookingSkill } from "@/lib/planner/cooking-prefs";
 import { Alert, Modal, Progress, Spinner, Stat, Toggle, cn } from "./ui";
 import { RecipeDetail } from "./RecipeDetail";
 
-type Props = { initial: PlanView | null; profile: { budgetCents: number; householdSize: number; mealsPerDay: number; maxStores: number; macroTargets: MacroTargets | null; leftoverNight: boolean }; aiAvailable: boolean };
+type Props = {
+  initial: PlanView | null;
+  profile: {
+    budgetCents: number;
+    householdSize: number;
+    mealsPerDay: number;
+    maxStores: number;
+    macroTargets: MacroTargets | null;
+    leftoverNight: boolean;
+    cuisinePrefs?: string[];
+    cookingSkill?: CookingSkill;
+    adventurousness?: Adventurousness;
+  };
+  aiAvailable: boolean;
+};
 const MEAL_LABEL: Record<string, string> = { breakfast: "Breakfast", lunch: "Lunch", dinner: "Dinner", snack: "Snack" };
+
+function sameStringSet(a?: readonly string[], b?: readonly string[]) {
+  const sa = [...(a ?? [])].sort();
+  const sb = [...(b ?? [])].sort();
+  return sa.length === sb.length && sa.every((v, i) => v === sb[i]);
+}
 
 export function PlanBoard({ initial, profile, aiAvailable }: Props) {
   const router = useRouter();
@@ -49,12 +70,25 @@ export function PlanBoard({ initial, profile, aiAvailable }: Props) {
   }
   const togglePin = (id: string) => setPinned((p) => { const n = new Set(p); if (n.has(id)) n.delete(id); else n.add(id); return n; });
 
+  const profStyles = profile.cuisinePrefs ?? [];
+  const profSkill = profile.cookingSkill ?? "everyday";
+  const profAdv = profile.adventurousness ?? "mix";
+  const hasCustomPrefs = profStyles.length > 0 || profSkill !== "everyday" || profAdv !== "mix";
+
   if (!plan) {
     return (
       <div className="mx-auto max-w-xl space-y-5 py-10 text-center">
         <div className="text-5xl">🥦</div>
         <h1 className="text-2xl font-bold">Build this week&apos;s plan</h1>
         <p className="text-sm text-ink-soft">{profile.mealsPerDay} meals a day × 7 days for {profile.householdSize} {profile.householdSize === 1 ? "person" : "people"} on {fmtMoney(profile.budgetCents)}, using only items that are 20%+ below their normal price at up to {profile.maxStores} {profile.maxStores === 1 ? "store" : "stores"} near you.</p>
+        <div className="flex flex-wrap items-center justify-center gap-1.5 text-xs">
+          {profStyles.slice(0, 3).map((id) => <span key={id} className="chip chip-on">{styleLabel(id)}</span>)}
+          {profSkill !== "everyday" && <span className="chip">{skillLabel(profSkill)}</span>}
+          {profAdv !== "mix" && <span className="chip">{adventurousnessLabel(profAdv)}</span>}
+          <Link href="/app/settings#cooking-preferences" className="inline-flex items-center gap-1 font-semibold text-leaf-700 hover:underline">
+            <ChefHat className="h-3.5 w-3.5" />{hasCustomPrefs ? "Edit cooking preferences" : "Set cooking preferences"}
+          </Link>
+        </div>
         {aiAvailable && <label className="inline-flex items-center gap-2 text-sm"><input type="checkbox" className="accent-leaf-600" checked={useAi} onChange={(e) => setUseAi(e.target.checked)} />Let the AI chef refine swaps and write the plan notes</label>}
         <div>{leftoverToggle}</div>
         {error && <Alert tone="error">{error}</Alert>}
@@ -72,12 +106,26 @@ export function PlanBoard({ initial, profile, aiAvailable }: Props) {
   const cashOver = s.totalCents - c.budgetCents;
   const leftoverDay = c.leftoverNight && c.days >= 2 ? c.days - 1 : -1;
   const leftoverPending = leftoverNight !== Boolean(c.leftoverNight);
+  const planStyles = c.cuisinePrefs ?? [];
+  const planSkill = c.cookingSkill ?? "everyday";
+  const planAdv = c.adventurousness ?? "mix";
+  const prefsPending = !sameStringSet(profStyles, planStyles) || profSkill !== planSkill || profAdv !== planAdv;
+
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <h1 className="text-2xl font-bold">Week of {new Date(plan.plan.weekStart).toLocaleDateString("en-US", { month: "long", day: "numeric" })}</h1>
           <p className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-ink-soft"><span className="inline-flex items-center gap-1"><Store className="h-3.5 w-3.5" />{s.storeNames.join(" + ") || "Any store"}</span><span className="inline-flex items-center gap-1"><Car className="h-3.5 w-3.5" />{s.travelMiles.toFixed(1)} mi round trip{s.unlocatedStoreNames?.length ? <span className="text-ink-soft"> + {s.unlocatedStoreNames.join(", ")} (street location not confirmed, so its miles are not counted)</span> : null}</span>{s.aiModel && <span className="inline-flex items-center gap-1"><Sparkles className="h-3.5 w-3.5 text-citrus-600" />AI-refined</span>}</p>
+          <div className="mt-2 flex flex-wrap items-center gap-1.5 text-xs">
+            {planStyles.slice(0, 3).map((id) => <span key={id} className="badge-green">{styleLabel(id)}</span>)}
+            {planStyles.length > 3 && <span className="badge-gray">+{planStyles.length - 3} more</span>}
+            {planSkill !== "everyday" && <span className="badge-gray">{skillLabel(planSkill)}</span>}
+            {planAdv !== "mix" && <span className="badge-gray">{adventurousnessLabel(planAdv)}</span>}
+            <Link href="/app/settings#cooking-preferences" className="inline-flex items-center gap-1 font-semibold text-leaf-700 hover:underline">
+              <ChefHat className="h-3.5 w-3.5" />{planStyles.length || planSkill !== "everyday" || planAdv !== "mix" ? "Edit cooking prefs" : "Add cooking prefs"}
+            </Link>
+          </div>
         </div>
         <div className="flex flex-wrap items-center gap-2">
           {leftoverToggle}
@@ -87,6 +135,7 @@ export function PlanBoard({ initial, profile, aiAvailable }: Props) {
       </div>
       {error && <Alert tone="error">{error}</Alert>}
       {leftoverPending && <Alert tone="info">{leftoverNight ? "Leftovers night is on." : "Leftovers night is off."} Regenerate to apply it to this week&apos;s plan.</Alert>}
+      {prefsPending && <Alert tone="info">Your cooking preferences changed since this plan was built. Regenerate to apply them to this week&apos;s menu.</Alert>}
       <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
         <Stat label="Amount due at checkout" value={fmtMoney(s.totalCents)} hint={cashOver > 0 ? <span className="text-tomato-600">{c.hardCap ? "Hard cap not met: " : ""}{fmtMoney(cashOver)} over your {fmtMoney(c.budgetCents)} cap{s.staplesCents ? ` (${fmtMoney(s.staplesCents)} is staples that last weeks)` : ""}</span> : `${c.hardCap ? "Hard cap met: " : ""}${fmtMoney(-cashOver)} left under your ${fmtMoney(c.budgetCents)} cap · estimate until you check prices in store`} tone={cashOver > 0 ? "red" : "green"} />
         <Stat label="Saved vs regular price" value={fmtMoney(s.savingsCents)} hint={`${fmtPercent(s.savingsPct)} off · ${fmtPercent(s.dealCoveragePct)} of the basket is on sale`} tone="green" />
