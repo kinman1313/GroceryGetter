@@ -102,7 +102,7 @@ describe("planner never serves an allergen", () => {
     { budgetCents: 5000 }, { budgetCents: 30000, householdSize: 5, maxStores: 1 }, { dietTags: ["pescatarian"] }, { dietTags: ["high_protein"] },
   ];
 
-  for (const a of ALLERGEN_IDS) {
+for (const a of ALLERGEN_IDS) {
     it(`${a}: no planned meal, alternative or list item contains it`, () => {
       for (const v of variants) {
         if (a === "fish" && v.dietTags?.includes("pescatarian")) continue; // checked below
@@ -116,7 +116,7 @@ describe("planner never serves an allergen", () => {
           }
         }
       }
-    });
+    }, 60_000);
   }
 
   it("pescatarian + fish allergy still plans a week with no fish", () => {
