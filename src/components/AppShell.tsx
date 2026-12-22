@@ -1,8 +1,8 @@
 "use client";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { LayoutDashboard, Tag, CalendarDays, ListChecks, Package, Users, Settings, Shield, LogOut, Sparkles, Camera } from "lucide-react";
-import { Brand } from "./Brand";
+import { LayoutDashboard, Tag, CalendarDays, ListChecks, Package, Users, Settings, Shield, LogOut, Sparkles, Camera, MapPin } from "lucide-react";
+import { Brand, BrandMark } from "./Brand";
 import { Avatar, cn } from "./ui";
 import { ThemeToggle } from "./Theme";
 import { api } from "@/lib/client";
@@ -10,14 +10,14 @@ import { ReceiptScanner } from "./ReceiptScanner";
 import { GuestBanner } from "./GuestPrompts";
 
 const NAV = [
-  { href: "/app", label: "Overview", icon: LayoutDashboard },
-  { href: "/app/deals", label: "Deals", icon: Tag },
-  { href: "/app/plan", label: "Meal plan", icon: CalendarDays, pro: true },
-  { href: "/app/list", label: "Shopping list", icon: ListChecks },
-  { href: "/app/pantry", label: "Pantry", icon: Package },
-  { href: "/app/receipts", label: "Receipts", icon: Camera },
-  { href: "/app/household", label: "Household", icon: Users },
-  { href: "/app/settings", label: "Settings", icon: Settings },
+  { href: "/app", label: "Overview", icon: LayoutDashboard, folio: "Front Desk" },
+  { href: "/app/deals", label: "Deals", icon: Tag, folio: "Weekly Circulars" },
+  { href: "/app/plan", label: "Meal plan", icon: CalendarDays, pro: true, folio: "7-Day Menu" },
+  { href: "/app/list", label: "Shopping list", icon: ListChecks, folio: "Aisle Mode" },
+  { href: "/app/pantry", label: "Pantry", icon: Package, folio: "Kitchen Stock" },
+  { href: "/app/receipts", label: "Receipts", icon: Camera, folio: "Register Proof" },
+  { href: "/app/household", label: "Household", icon: Users, folio: "Shared Folio" },
+  { href: "/app/settings", label: "Settings", icon: Settings, folio: "Control Sheet" },
 ];
 
 export function AppShell({
@@ -47,18 +47,33 @@ export function AppShell({
   const guest = Boolean(user.isGuest);
   // Receipts and household need an account; guests see them as locked pages, not nav entries.
   const base = guest ? NAV.filter((n) => !["/app/receipts", "/app/household"].includes(n.href)) : NAV;
-  const items = user.isAdmin ? [...base, { href: "/admin", label: "Admin", icon: Shield }] : base;
+  const items = user.isAdmin ? [...base, { href: "/admin", label: "Admin", icon: Shield, folio: "Operations" }] : base;
+  const current = items.find((n) => (n.href === "/app" ? path === "/app" : path.startsWith(n.href))) ?? items[0];
 
   return (
-    <div className="min-h-dvh lg:grid lg:grid-cols-[252px_1fr]">
+    <div className="min-h-dvh lg:grid lg:grid-cols-[268px_1fr]">
       {/* Desktop Ledger Rail */}
       <aside className="hidden border-r-2 border-line bg-surface lg:sticky lg:top-0 lg:flex lg:h-dvh lg:flex-col">
         <div className="wood-trim shrink-0" aria-hidden />
-        <div className="flex items-center justify-between border-b border-dashed border-line px-5 py-4">
-          <Brand href="/app" tagline />
-          <ThemeToggle className="-mr-2" />
+
+        {/* Storefront Brand Crest Header */}
+        <div className="relative border-b-2 border-dashed border-line bg-surface-2/75 px-4 py-4">
+          <div className="flex items-center justify-between gap-2">
+            <Brand href="/app" size={46} tagline />
+            <ThemeToggle className="-mr-1 shrink-0" />
+          </div>
+          <div className="mt-3 flex items-center justify-between rounded-lg border border-line bg-surface px-2.5 py-1.5 font-mono text-[10.5px] text-ink-soft">
+            <span className="inline-flex min-w-0 items-center gap-1.5 truncate">
+              <MapPin className="h-3 w-3 shrink-0 text-leaf-700" />
+              <span className="truncate">{user.city ? `${user.city} · ` : ""}{user.zip ?? "Set ZIP"}</span>
+            </span>
+            <span className="shrink-0 font-bold uppercase tracking-wider text-leaf-700">
+              {user.isPro ? "Pro" : guest ? "Guest" : "Free"}
+            </span>
+          </div>
         </div>
-        <nav className="flex-1 space-y-1 overflow-y-auto px-3 py-3" aria-label="Main navigation">
+
+        <nav className="flex-1 space-y-1 overflow-y-auto px-3 py-3.5" aria-label="Main navigation">
           {items.map((n) => {
             const active = n.href === "/app" ? path === "/app" : path.startsWith(n.href);
             return (
@@ -67,13 +82,21 @@ export function AppShell({
                 href={n.href}
                 aria-current={active ? "page" : undefined}
                 className={cn(
-                  "flex min-h-[42px] items-center gap-3 rounded-xl border px-3 py-2 text-sm font-semibold transition",
+                  "group relative flex min-h-[44px] items-center gap-3 rounded-xl border px-3 py-2 text-sm font-semibold transition duration-150",
                   active
-                    ? "border-leaf-600/35 bg-leaf-50 text-leaf-900 shadow-[0_2px_0_rgb(20_34_24/0.1)]"
-                    : "border-transparent text-ink-soft hover:border-line hover:bg-paper-2/70 hover:text-ink",
+                    ? "border-leaf-600/40 bg-leaf-50 text-leaf-900 shadow-[0_2px_0_rgb(20_34_24/0.12)]"
+                    : "border-transparent text-ink-soft hover:border-line hover:bg-paper-2/75 hover:text-ink",
                 )}
               >
-                <n.icon className={cn("h-4 w-4 shrink-0", active ? "text-leaf-700" : "text-ink-soft")} />
+                {active && (
+                  <span className="absolute left-0 top-2 bottom-2 w-[3.5px] rounded-r-full bg-leaf-600" aria-hidden />
+                )}
+                <n.icon
+                  className={cn(
+                    "h-4 w-4 shrink-0 transition",
+                    active ? "text-leaf-700" : "text-ink-soft group-hover:text-ink",
+                  )}
+                />
                 <span>{n.label}</span>
                 {"pro" in n && n.pro && !user.isPro && (
                   <span className="ml-auto inline-flex items-center gap-0.5 rounded border border-citrus-600/30 bg-citrus-100 px-1.5 py-0.5 font-mono text-[10px] font-bold uppercase text-citrus-600">
@@ -85,7 +108,7 @@ export function AppShell({
           })}
         </nav>
 
-        <div className="border-t-2 border-dashed border-line bg-surface-2/75 p-4">
+        <div className="border-t-2 border-dashed border-line bg-surface-2/85 p-4">
           {guest && (
             <Link href="/signup" className="btn-accent mb-3 w-full">
               <Sparkles className="h-4 w-4" />Create free account
@@ -129,7 +152,7 @@ export function AppShell({
               <div className="min-w-0">
                 <div className="truncate text-sm font-bold">{user.name}</div>
                 <div className="truncate font-mono text-[11px] text-ink-soft">
-                  {user.city ? `${user.city} · ` : ""}{user.zip ?? "no ZIP yet"}
+                  {user.email}
                 </div>
               </div>
             </Link>
@@ -148,15 +171,30 @@ export function AppShell({
 
       {/* Main Column */}
       <div className="flex min-h-dvh flex-col">
-        {/* Desktop subtle wood-panel top trim */}
-        <div className="wood-trim hidden lg:block" aria-hidden />
+        {/* Desktop Storefront Trim + Orientation Strip */}
+        <div className="hidden lg:block">
+          <div className="wood-trim" aria-hidden />
+          <div className="flex items-center justify-between border-b border-line bg-surface/80 px-10 py-2.5 backdrop-blur-sm">
+            <div className="flex items-center gap-2.5 font-mono text-[11px]">
+              <BrandMark size={22} className="p-[1px] ring-1" />
+              <span className="font-bold uppercase tracking-widest text-ink-soft">GroceryGetter</span>
+              <span className="text-line-strong">/</span>
+              <span className="font-bold uppercase tracking-widest text-leaf-700">{current.label}</span>
+              <span className="hidden text-ink-soft xl:inline">· {current.folio}</span>
+            </div>
+            <div className="flex items-center gap-3 font-mono text-[11px] text-ink-soft">
+              <span>{user.city ? `${user.city} (${user.zip})` : user.zip ? `ZIP ${user.zip}` : "No ZIP set"}</span>
+            </div>
+          </div>
+        </div>
+
         {guest && <GuestBanner />}
 
         {/* Mobile Header */}
         <header className="sticky top-0 z-30 border-b border-line-strong/70 bg-surface/95 backdrop-blur lg:hidden">
           <div className="wood-trim" aria-hidden />
           <div className="flex items-center justify-between px-4 py-2.5">
-            <Brand href="/app" size={32} />
+            <Brand href="/app" size={36} tagline />
             <div className="flex items-center gap-1.5">
               <ThemeToggle />
               {guest && (
@@ -194,10 +232,17 @@ export function AppShell({
 
         <main className="flex-1 px-4 py-6 pb-28 sm:px-6 lg:px-10 lg:pb-12">
           {children}
-          <footer className="mt-12 border-t border-dashed border-line pt-5 text-center font-mono text-[11px] text-ink-soft">
-            <Link href="/privacy" className="underline underline-offset-2 hover:text-ink">Privacy Policy</Link>
-            {" · "}
-            <Link href="/terms" className="underline underline-offset-2 hover:text-ink">Terms of Service</Link>
+          <footer className="mt-14 border-t border-dashed border-line pt-6 text-center font-mono text-[11px] text-ink-soft">
+            <div className="mb-2 inline-flex items-center gap-2 text-ink">
+              <BrandMark size={20} className="p-[1px] ring-1" />
+              <span className="font-display text-xs font-bold">GroceryGetter</span>
+              <span className="text-ink-soft">· The Inflation Buster</span>
+            </div>
+            <div>
+              <Link href="/privacy" className="underline underline-offset-2 hover:text-ink">Privacy Policy</Link>
+              {" · "}
+              <Link href="/terms" className="underline underline-offset-2 hover:text-ink">Terms of Service</Link>
+            </div>
           </footer>
         </main>
 
@@ -218,7 +263,7 @@ export function AppShell({
                 href={n.href}
                 aria-current={active ? "page" : undefined}
                 className={cn(
-                  "relative flex min-h-[54px] flex-col items-center justify-center gap-0.5 py-2 text-[10px] font-bold transition",
+                  "relative flex min-h-[56px] flex-col items-center justify-center gap-0.5 py-2 text-[10px] font-bold transition",
                   active ? "text-leaf-700" : "text-ink-soft hover:text-ink",
                 )}
               >

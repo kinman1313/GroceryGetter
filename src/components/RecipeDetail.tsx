@@ -1,29 +1,261 @@
 "use client";
 import { useEffect, useState } from "react";
-import { Clock, Users } from "lucide-react";
+import { Clock, Users, Flame, Check, RotateCcw, UtensilsCrossed, Minus, Plus } from "lucide-react";
 import type { Recipe, RecipeIngredient, CanonicalProduct } from "@/db/schema";
 import { api, fmtServings } from "@/lib/client";
-import { Spinner, Alert } from "./ui";
+import { Spinner, Alert, cn } from "./ui";
+import { BrandMark } from "./Brand";
 import { fmtQty } from "@/lib/normalize/units";
 
 type Data = { recipe: Recipe; ingredients: (RecipeIngredient & { product: CanonicalProduct })[] };
 
+const HIDDEN_TAGS = new Set(["poultry", "beef", "pork", "fish", "red_meat", "dairy", "egg", "nuts", "soy", "gluten"]);
+
 export function RecipeDetail({ id, servings }: { id: string; servings?: number }) {
   const [state, setState] = useState<{ id: string; data: Data | null; error: string | null }>({ id, data: null, error: null });
-  useEffect(() => { let live = true; api<Data>(`/api/recipes/${id}`).then((d) => { if (live) setState({ id, data: d, error: null }); }).catch((e) => { if (live) setState({ id, data: null, error: e.message }); }); return () => { live = false; }; }, [id]);
+  const [checkedIngs, setCheckedIngs] = useState<Record<string, boolean>>({});
+  const [doneSteps, setDoneSteps] = useState<Record<string, boolean>>({});
+  const [customServings, setCustomServings] = useState<{ id: string; value: number } | null>(null);
+
+  useEffect(() => {
+    let live = true;
+    api<Data>(`/api/recipes/${id}`)
+      .then((d) => {
+        if (live) setState({ id, data: d, error: null });
+      })
+      .catch((e) => {
+        if (live) setState({ id, data: null, error: e.message });
+      });
+    return () => {
+      live = false;
+    };
+  }, [id]);
+
   const data = state.id === id ? state.data : null;
   const error = state.id === id ? state.error : null;
   if (error) return <Alert tone="error">{error}</Alert>;
-  if (!data) return <div className="flex justify-center py-10"><Spinner className="h-6 w-6" /></div>;
+  if (!data) {
+    return (
+      <div className="flex flex-col items-center justify-center gap-3 py-12 text-ink-soft">
+        <Spinner className="h-6 w-6 text-leaf-700" />
+        <span className="font-mono text-xs uppercase tracking-widest">Pulling recipe card…</span>
+      </div>
+    );
+  }
+
   const { recipe, ingredients } = data;
-  const scale = servings ? servings / recipe.servings : 1;
+  const defaultServings = servings ?? recipe.servings;
+  const activeServings = customServings?.id === id ? customServings.value : defaultServings;
+  const scale = activeServings / Math.max(1, recipe.servings);
+  const totalMin = recipe.prepMinutes + recipe.cookMinutes;
+
+  const ingKey = (ingId: string) => `${id}:${ingId}`;
+  const stepKey = (idx: number) => `${id}:step:${idx}`;
+
+  const checkedCount = ingredients.filter((i) => checkedIngs[ingKey(i.id)]).length;
+  const doneStepCount = recipe.instructions.filter((_, n) => doneSteps[stepKey(n)]).length;
+
+  const toggleIng = (ingId: string) =>
+    setCheckedIngs((cur) => ({ ...cur, [ingKey(ingId)]: !cur[ingKey(ingId)] }));
+  const toggleStep = (n: number) =>
+    setDoneSteps((cur) => ({ ...cur, [stepKey(n)]: !cur[stepKey(n)] }));
+
+  const resetProgress = () => {
+    setCheckedIngs({});
+    setDoneSteps({});
+    setCustomServings(null);
+  };
+
+  const visibleTags = recipe.dietTags.filter((t) => !HIDDEN_TAGS.has(t));
+
   return (
-    <div className="space-y-5">
-      <div><div className="text-3xl">{recipe.emoji}</div><h3 className="mt-1 text-xl font-bold">{recipe.name}</h3><p className="mt-1 text-sm text-ink-soft">{recipe.description}</p>
-        <div className="mt-2 flex flex-wrap gap-3 text-xs text-ink-soft"><span className="inline-flex items-center gap-1"><Clock className="h-3.5 w-3.5" />{recipe.prepMinutes + recipe.cookMinutes} min ({recipe.prepMinutes} prep)</span><span className="inline-flex items-center gap-1"><Users className="h-3.5 w-3.5" />{fmtServings(servings ?? recipe.servings)} servings</span><span>{recipe.cuisine}</span>{recipe.dietTags.filter((t) => !["poultry", "beef", "pork", "fish", "red_meat", "dairy", "egg", "nuts", "soy", "gluten"].includes(t)).map((t) => <span key={t} className="chip px-2 py-0.5 text-[11px]">{t.replace(/_/g, " ")}</span>)}</div></div>
-      <div className="grid gap-5 sm:grid-cols-[1fr_1.4fr]">
-        <div><h4 className="mb-2 text-sm font-bold">Ingredients</h4><ul className="space-y-1 text-sm">{ingredients.map((i) => <li key={i.id} className="flex justify-between gap-2"><span>{i.product.name.split("(")[0].trim()}{i.optional && <span className="text-ink-soft"> (optional)</span>}{i.note && <span className="text-ink-soft"> · {i.note}</span>}</span><span className="shrink-0 tabular-nums text-ink-soft">{fmtQty(Math.round(i.qty * scale * 100) / 100, i.product.baseUnit)}</span></li>)}</ul></div>
-        <div><h4 className="mb-2 text-sm font-bold">Method</h4><ol className="list-decimal space-y-2 pl-5 text-sm">{recipe.instructions.map((s, n) => <li key={n}>{s}</li>)}</ol></div>
+    <div className="fade-up space-y-5">
+      {/* Heirloom Kitchen Index Card Header */}
+      <div className="index-card overflow-hidden">
+        <div className="wood-trim" aria-hidden />
+        <div className="p-5 sm:p-6">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-dashed border-line pb-3">
+            <div className="inline-flex items-center gap-2">
+              <BrandMark size={24} className="p-[1px] ring-1" />
+              <span className="font-mono text-[10.5px] font-bold uppercase tracking-[0.16em] text-citrus-600">
+                Kitchen Index Card · {recipe.cuisine}
+              </span>
+            </div>
+            {(checkedCount > 0 || doneStepCount > 0 || customServings?.id === id) && (
+              <button
+                type="button"
+                onClick={resetProgress}
+                className="inline-flex cursor-pointer items-center gap-1 font-mono text-[11px] font-bold text-ink-soft hover:text-ink"
+              >
+                <RotateCcw className="h-3 w-3" />Reset card
+              </button>
+            )}
+          </div>
+
+          <div className="mt-4 flex items-start gap-4">
+            <div className="grid h-14 w-14 shrink-0 place-items-center rounded-2xl border border-line-strong/70 bg-surface-2 text-3xl shadow-xs">
+              {recipe.emoji}
+            </div>
+            <div className="min-w-0 flex-1">
+              <h3 className="font-display text-2xl font-extrabold leading-tight tracking-tight sm:text-3xl">
+                {recipe.name}
+              </h3>
+              <p className="mt-1.5 text-sm leading-relaxed text-ink-soft">{recipe.description}</p>
+            </div>
+          </div>
+
+          {/* Monospace Telemetry Bar + Live Servings Scaler */}
+          <div className="mt-5 grid grid-cols-2 gap-2.5 sm:grid-cols-4">
+            <div className="rounded-xl border border-line bg-surface-2 px-3 py-2.5">
+              <div className="flex items-center gap-1 font-mono text-[10px] font-bold uppercase tracking-wider text-ink-soft">
+                <Clock className="h-3 w-3 text-leaf-700" />Total
+              </div>
+              <div className="mt-0.5 font-mono text-base font-bold tabular-nums">{totalMin} min</div>
+            </div>
+            <div className="rounded-xl border border-line bg-surface-2 px-3 py-2.5">
+              <div className="flex items-center gap-1 font-mono text-[10px] font-bold uppercase tracking-wider text-ink-soft">
+                <UtensilsCrossed className="h-3 w-3 text-leaf-700" />Prep
+              </div>
+              <div className="mt-0.5 font-mono text-base font-bold tabular-nums">{recipe.prepMinutes} min</div>
+            </div>
+            <div className="rounded-xl border border-line bg-surface-2 px-3 py-2.5">
+              <div className="flex items-center gap-1 font-mono text-[10px] font-bold uppercase tracking-wider text-ink-soft">
+                <Flame className="h-3 w-3 text-citrus-600" />Cook
+              </div>
+              <div className="mt-0.5 font-mono text-base font-bold tabular-nums">{recipe.cookMinutes} min</div>
+            </div>
+            <div className="rounded-xl border border-line bg-surface-2 px-3 py-2">
+              <div className="flex items-center gap-1 font-mono text-[10px] font-bold uppercase tracking-wider text-ink-soft">
+                <Users className="h-3 w-3 text-leaf-700" />Servings
+              </div>
+              <div className="mt-0.5 flex items-center justify-between gap-1">
+                <button
+                  type="button"
+                  aria-label="Decrease servings"
+                  onClick={() => setCustomServings({ id, value: Math.max(1, Math.round((activeServings - 1) * 2) / 2) })}
+                  className="grid h-6 w-6 cursor-pointer place-items-center rounded-md border border-line-strong bg-surface text-ink hover:bg-paper-2"
+                >
+                  <Minus className="h-3 w-3" />
+                </button>
+                <span className="font-mono text-base font-bold tabular-nums">{fmtServings(activeServings)}</span>
+                <button
+                  type="button"
+                  aria-label="Increase servings"
+                  onClick={() => setCustomServings({ id, value: Math.min(24, Math.round((activeServings + 1) * 2) / 2) })}
+                  className="grid h-6 w-6 cursor-pointer place-items-center rounded-md border border-line-strong bg-surface text-ink hover:bg-paper-2"
+                >
+                  <Plus className="h-3 w-3" />
+                </button>
+              </div>
+            </div>
+          </div>
+
+          {visibleTags.length > 0 && (
+            <div className="mt-4 flex flex-wrap gap-1.5">
+              {visibleTags.map((t) => (
+                <span key={t} className="badge-green">
+                  {t.replace(/_/g, " ")}
+                </span>
+              ))}
+            </div>
+          )}
+        </div>
+      </div>
+
+      {/* Two-Column Ruled Ledger: Ingredients + Method */}
+      <div className="grid gap-5 md:grid-cols-[1fr_1.35fr]">
+        {/* Interactive Ingredients Checklist */}
+        <section className="card-ledger p-4 sm:p-5">
+          <div className="flex items-center justify-between border-b-2 border-dashed border-line pb-2.5">
+            <h4 className="font-display text-base font-bold">Ingredients</h4>
+            <span className="font-mono text-[11px] font-bold tabular-nums text-leaf-700">
+              {checkedCount}/{ingredients.length} prepped
+            </span>
+          </div>
+          <p className="mt-2 font-mono text-[10.5px] text-ink-soft">
+            Tap items to check them off on your counter.
+          </p>
+          <ul className="mt-3 divide-y divide-dashed divide-line/80 text-sm">
+            {ingredients.map((ing) => {
+              const checked = Boolean(checkedIngs[ingKey(ing.id)]);
+              return (
+                <li key={ing.id}>
+                  <button
+                    type="button"
+                    aria-pressed={checked}
+                    onClick={() => toggleIng(ing.id)}
+                    className={cn(
+                      "flex w-full cursor-pointer items-baseline gap-2.5 py-2.5 text-left transition hover:bg-paper-2/40",
+                      checked && "opacity-55",
+                    )}
+                  >
+                    <span
+                      className={cn(
+                        "mt-0.5 grid h-4 w-4 shrink-0 place-items-center rounded border transition",
+                        checked
+                          ? "border-leaf-600 bg-leaf-600 text-on-accent"
+                          : "border-line-strong bg-surface",
+                      )}
+                    >
+                      {checked && <Check className="h-3 w-3 stroke-[3]" />}
+                    </span>
+                    <span className={cn("min-w-0", checked && "line-through")}>
+                      <span className="font-medium text-ink">{ing.product.name.split("(")[0].trim()}</span>
+                      {ing.optional && <span className="text-xs text-ink-soft"> (optional)</span>}
+                      {ing.note && <span className="text-xs text-ink-soft"> · {ing.note}</span>}
+                    </span>
+                    <span className="ledger-leader mx-1 hidden flex-1 sm:block" aria-hidden />
+                    <span className="ml-auto shrink-0 font-mono text-xs font-bold tabular-nums text-ink-soft">
+                      {fmtQty(Math.round(ing.qty * scale * 100) / 100, ing.product.baseUnit)}
+                    </span>
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
+        </section>
+
+        {/* Interactive Step-by-Step Method Rail */}
+        <section className="card-ledger p-4 sm:p-5">
+          <div className="flex items-center justify-between border-b-2 border-dashed border-line pb-2.5">
+            <h4 className="font-display text-base font-bold">Method</h4>
+            <span className="font-mono text-[11px] font-bold tabular-nums text-ink-soft">
+              {doneStepCount}/{recipe.instructions.length} steps
+            </span>
+          </div>
+          <ol className="mt-3.5 space-y-3">
+            {recipe.instructions.map((stepText, n) => {
+              const done = Boolean(doneSteps[stepKey(n)]);
+              return (
+                <li key={n}>
+                  <button
+                    type="button"
+                    aria-pressed={done}
+                    onClick={() => toggleStep(n)}
+                    className={cn(
+                      "flex w-full cursor-pointer items-start gap-3 rounded-xl border p-3 text-left text-sm leading-relaxed transition",
+                      done
+                        ? "border-leaf-500/35 bg-leaf-50/55 text-ink-soft line-through"
+                        : "border-line bg-surface-2/65 text-ink hover:border-line-strong hover:bg-surface-2",
+                    )}
+                  >
+                    <span
+                      className={cn(
+                        "mt-0.5 grid h-6 w-6 shrink-0 place-items-center rounded-full border font-mono text-[11px] font-bold tabular-nums transition",
+                        done
+                          ? "border-leaf-600 bg-leaf-600 text-on-accent"
+                          : "border-brass bg-citrus-100 text-citrus-600",
+                      )}
+                    >
+                      {done ? <Check className="h-3.5 w-3.5 stroke-[3]" /> : String(n + 1).padStart(2, "0")}
+                    </span>
+                    <span className="flex-1">{stepText}</span>
+                  </button>
+                </li>
+              );
+            })}
+          </ol>
+        </section>
       </div>
     </div>
   );
