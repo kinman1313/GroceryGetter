@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import Link from "next/link";
 import { Check, Sparkles } from "lucide-react";
 import { Brand } from "@/components/Brand";
@@ -7,10 +8,17 @@ import { getViewer } from "@/lib/auth";
 import { PRO_FEATURES, billingMode, yearlyAvailable } from "@/lib/services/billing";
 import { PRO_PRICE_CENTS, PRO_YEARLY_LABEL as yearlyPrice, PRO_YEARLY_SAVINGS_DOLLARS } from "@/lib/pricing";
 import { SPONSORSHIP_POLICY } from "@/lib/legal";
+import { safeJsonLd } from "@/lib/public-recipes";
 
 const fmtPrice = `$${PRO_PRICE_CENTS / 100}`;
 
-export const metadata = { title: "Pricing" };
+export const metadata: Metadata = {
+  title: "Pricing",
+  description:
+    "Free local grocery deals, unit-price comparisons, and shared shopping lists forever. Pro adds 7-day deal-based meal plans and macro targets — 4 weeks free, then $5/mo.",
+  alternates: { canonical: "/pricing" },
+};
+
 export const dynamic = "force-dynamic";
 
 const FREE = [
@@ -27,6 +35,38 @@ export default async function Pricing() {
   const mode = billingMode();
   const sandbox = mode === "sandbox";
   const yearly = yearlyAvailable(mode);
+
+  const faqJsonLd = {
+    "@context": "https://schema.org",
+    "@type": "FAQPage",
+    mainEntity: [
+      {
+        "@type": "Question",
+        name: "Where do the prices come from?",
+        acceptedAnswer: {
+          "@type": "Answer",
+          text: "From the retailers' own published weekly circulars (the same ads you'd see in the app or mailer), read every Tuesday night so Wednesday's new week is ready in the morning. Live retailer APIs are used where they exist. Prices can differ in store; the community flags dead deals.",
+        },
+      },
+      {
+        "@type": "Question",
+        name: "What counts as a deal?",
+        acceptedAnswer: {
+          "@type": "Answer",
+          text: "We compute the effective price per ounce or per count for each item, including BOGO and 'N for $X' math, and compare it against the store's own regular price: the one printed in the ad, or one we've learned from that store's past prices. 20% or more below regular is a deal; the planner only cooks with those.",
+        },
+      },
+      {
+        "@type": "Question",
+        name: "Do you sell my data?",
+        acceptedAnswer: {
+          "@type": "Answer",
+          text: SPONSORSHIP_POLICY.pricingFaq,
+        },
+      },
+    ],
+  };
+
   const buy = (monthlyLabel: string) => (
     <div className="space-y-2.5">
       <UpgradeButton className="w-full" label={monthlyLabel} />
@@ -43,12 +83,14 @@ export default async function Pricing() {
 
   return (
     <main className="min-h-dvh">
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: safeJsonLd(faqJsonLd) }} />
       <div className="wood-trim" aria-hidden />
       <header className="border-b border-line bg-surface/85 backdrop-blur">
         <div className="mx-auto flex max-w-5xl items-center justify-between px-4 py-3.5 sm:px-6">
           <Brand tagline />
           <div className="flex items-center gap-2">
             <ThemeToggle />
+            <Link href="/recipes" className="btn-ghost btn-sm hidden sm:inline-flex">Recipes</Link>
             <Link href={v ? "/app" : "/login"} className="btn-secondary btn-sm">
               {v ? "Open app" : "Sign in"}
             </Link>

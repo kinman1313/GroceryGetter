@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import Link from "next/link";
 import { ArrowRight, Check, MapPin, Receipt, Sparkles, Users, Scale, RefreshCw } from "lucide-react";
 import { Brand, BrandMark } from "@/components/Brand";
@@ -5,6 +6,12 @@ import { ThemeToggle } from "@/components/Theme";
 import { ReceiptDemo } from "@/components/ReceiptDemo";
 import { getViewer } from "@/lib/auth";
 import { TryItButton } from "@/components/GuestPrompts";
+import { env } from "@/lib/env";
+import { safeJsonLd } from "@/lib/public-recipes";
+
+export const metadata: Metadata = {
+  alternates: { canonical: "/" },
+};
 
 export const dynamic = "force-dynamic";
 
@@ -17,14 +24,42 @@ const STEPS = [
 
 export default async function Landing() {
   const v = await getViewer();
+
+  const appJsonLd = {
+    "@context": "https://schema.org",
+    "@graph": [
+      {
+        "@type": "Organization",
+        name: "GroceryGetter",
+        url: env.appUrl,
+        logo: `${env.appUrl}/brand/icon-512.png`,
+      },
+      {
+        "@type": "SoftwareApplication",
+        name: "GroceryGetter",
+        applicationCategory: "LifestyleApplication",
+        operatingSystem: "Web",
+        url: env.appUrl,
+        description:
+          "Scans weekly grocery circulars within 5 miles, computes true unit prices, builds a 7-day meal plan around local discounts, and generates a shared aisle-by-aisle shopping list.",
+        offers: [
+          { "@type": "Offer", name: "Free", price: "0", priceCurrency: "USD" },
+          { "@type": "Offer", name: "Pro", price: "5", priceCurrency: "USD" },
+        ],
+      },
+    ],
+  };
+
   return (
     <main className="min-h-dvh">
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: safeJsonLd(appJsonLd) }} />
       <div className="wood-trim" aria-hidden />
       <header className="border-b border-line bg-surface/85 backdrop-blur">
         <div className="mx-auto flex max-w-6xl items-center justify-between px-4 py-3.5 sm:px-6">
           <Brand tagline />
           <nav className="flex items-center gap-2 text-sm">
             <ThemeToggle />
+            <Link href="/recipes" className="btn-ghost hidden sm:inline-flex">Recipes</Link>
             <Link href="/pricing" className="btn-ghost hidden sm:inline-flex">Pricing</Link>
             {v ? (
               <Link href="/app" className="btn-primary whitespace-nowrap">
@@ -181,6 +216,7 @@ export default async function Landing() {
 
       <footer className="border-t border-dashed border-line bg-surface-2/60 py-8 text-center font-mono text-xs text-ink-soft">
         © {new Date().getFullYear()} GroceryGetter · Prices come from retailers&apos; published weekly ads and can change in store. ·{" "}
+        <Link href="/recipes" className="underline underline-offset-2 hover:text-ink">Recipes</Link> ·{" "}
         <Link href="/pricing" className="underline underline-offset-2 hover:text-ink">Pricing</Link> ·{" "}
         <Link href="/privacy" className="underline underline-offset-2 hover:text-ink">Privacy</Link> ·{" "}
         <Link href="/terms" className="underline underline-offset-2 hover:text-ink">Terms</Link>
