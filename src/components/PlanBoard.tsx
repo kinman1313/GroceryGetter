@@ -1,11 +1,12 @@
 "use client";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { RefreshCw, Shuffle, Pin, PinOff, Sparkles, ListChecks, Store, Car, Info, Refrigerator, ChevronDown, ChevronUp, ChefHat } from "lucide-react";
 import type { PlanView } from "@/lib/services/plan";
 import type { MacroTargets } from "@/db/schema";
 import { api, ApiError, fmtMoney, fmtPercent, fmtPortion, fmtServings } from "@/lib/client";
+import { hapticTick } from "@/lib/haptics";
 import { skillLabel, styleLabel, adventurousnessLabel, type Adventurousness, type CookingSkill } from "@/lib/planner/cooking-prefs";
 import { Alert, Modal, Progress, Spinner, Stamp, Stat, Toggle, cn } from "./ui";
 import { RecipeDetail } from "./RecipeDetail";
@@ -25,12 +26,25 @@ type Props = {
   };
   aiAvailable: boolean;
 };
+
+type SwapDelta = {
+  slotId: string;
+  costDeltaCents: number;
+  proteinDeltaG: number | null;
+  key: number;
+};
+
 const MEAL_LABEL: Record<string, string> = { breakfast: "Breakfast", lunch: "Lunch", dinner: "Dinner", snack: "Snack" };
 
 function sameStringSet(a?: readonly string[], b?: readonly string[]) {
   const sa = [...(a ?? [])].sort();
   const sb = [...(b ?? [])].sort();
   return sa.length === sb.length && sa.every((v, i) => v === sb[i]);
+}
+
+function fmtSignedMoney(cents: number) {
+  if (cents === 0) return "$0.00";
+  return `${cents > 0 ? "+" : "−"}${fmtMoney(Math.abs(cents))}`;
 }
 
 export function PlanBoard({ initial, profile, aiAvailable }: Props) {
@@ -43,6 +57,13 @@ export function PlanBoard({ initial, profile, aiAvailable }: Props) {
   const [useAi, setUseAi] = useState(aiAvailable);
   const [showWhy, setShowWhy] = useState(false);
   const [leftoverNight, setLeftoverNight] = useState(profile.leftoverNight);
+  const [swapDelta, setSwapDelta] = useState<SwapDelta | null>(null);
+
+  useEffect(() => {
+    if (!swapDelta) return;
+    const t = setTimeout(() => setSwapDelta(null), 5000);
+    return () => clearTimeout(t);
+  }, [swapDelta]);
 
   // The choice is saved to the profile so it sticks, and applies the next time a plan is built.
   async function changeLeftoverNight(v: boolean) {
@@ -71,6 +92,7 @@ export function PlanBoard({ initial, profile, aiAvailable }: Props) {
   async function generate() {
     setBusy("plan");
     setError(null);
+    setSwapDelta(null);
     try {
       await api("/api/plan", { method: "POST", json: { useAi, keepRecipeIds: [...pinned], overrides: { leftoverNight } } });
       const r = await api<{ plan: PlanView | null }>("/api/plan");
@@ -84,11 +106,29 @@ export function PlanBoard({ initial, profile, aiAvailable }: Props) {
   }
 
   async function swap(slotId: string) {
+    const prevSlot = plan?.slots.find((x) => x.id === slotId);
+    const prevHousehold = Math.max(1, plan?.plan.constraints.householdSize ?? profile.householdSize);
     setBusy(slotId);
     setError(null);
     try {
       const r = await api<{ plan: PlanView }>(`/api/plan/slots/${slotId}`, { method: "POST", json: {} });
       setPlan(r.plan);
+      const nextSlot = r.plan.slots.find((x) => x.id === slotId);
+      if (prevSlot && nextSlot) {
+        hapticTick(10);
+        const prevPortion = Math.max(1, prevSlot.servings / prevHousehold);
+        const nextPortion = Math.max(1, nextSlot.servings / Math.max(1, r.plan.plan.constraints.householdSize));
+        const proteinDeltaG =
+          prevSlot.macros && nextSlot.macros
+            ? Math.round(nextSlot.macros.proteinG * nextPortion) - Math.round(prevSlot.macros.proteinG * prevPortion)
+            : null;
+        setSwapDelta((cur) => ({
+          slotId,
+          costDeltaCents: nextSlot.costCents - prevSlot.costCents,
+          proteinDeltaG,
+          key: (cur?.key ?? 0) + 1,
+        }));
+      }
       router.refresh();
     } catch (e) {
       setError(e instanceof ApiError ? e.message : "Swap failed");
@@ -379,6 +419,7 @@ export function PlanBoard({ initial, profile, aiAvailable }: Props) {
             </div>
             {day.slots.map((slot) => {
               const isPinned = pinned.has(slot.recipeId);
+              const delta = swapDelta?.slotId === slot.id ? swapDelta : null;
               return (
                 <div
                   key={slot.id}
@@ -386,6 +427,7 @@ export function PlanBoard({ initial, profile, aiAvailable }: Props) {
                     "card-ledger group relative flex flex-col p-3 transition",
                     busy === slot.id && "opacity-50",
                     isPinned && "border-leaf-600 ring-2 ring-leaf-500/20",
+                    delta && "border-citrus-400 ring-2 ring-citrus-400/30",
                   )}
                 >
                   <div className="flex items-center justify-between gap-1 font-mono text-[10px] font-bold uppercase tracking-wider text-ink-soft">
@@ -400,6 +442,25 @@ export function PlanBoard({ initial, profile, aiAvailable }: Props) {
                       </span>
                     )}
                   </div>
+
+                  {/* Live Swap Delta Chip */}
+                  {delta && (
+                    <div
+                      key={delta.key}
+                      aria-live="polite"
+                      className={cn(
+                        "stamp-in mt-1.5 inline-flex w-fit items-center gap-1.5 rounded-md border px-1.5 py-0.5 font-mono text-[10px] font-bold tabular-nums",
+                        delta.costDeltaCents <= 0
+                          ? "border-leaf-500/40 bg-leaf-100 text-leaf-900"
+                          : "border-citrus-600/35 bg-citrus-100 text-citrus-600",
+                      )}
+                    >
+                      <span>{fmtSignedMoney(delta.costDeltaCents)}</span>
+                      {delta.proteinDeltaG !== null && delta.proteinDeltaG !== 0 && (
+                        <span>· {delta.proteinDeltaG > 0 ? `+${delta.proteinDeltaG}` : delta.proteinDeltaG}g P</span>
+                      )}
+                    </div>
+                  )}
 
                   <button
                     type="button"

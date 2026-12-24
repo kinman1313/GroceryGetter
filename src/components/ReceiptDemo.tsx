@@ -1,13 +1,36 @@
+"use client";
+import { useState } from "react";
+import { Users } from "lucide-react";
 import { BrandMark } from "@/components/Brand";
 import { barcodeBars, tape } from "@/lib/receipt";
-import { SAMPLE_TRIP as T, pctOff, sampleSummary } from "@/lib/receipt-sample";
+import { SAMPLE_TRIPS, pctOff, sampleSummary, type SampleHouseholdSize } from "@/lib/receipt-sample";
+import { hapticTick } from "@/lib/haptics";
+import { cn } from "./ui";
+
+const SIZES: { size: SampleHouseholdSize; label: string }[] = [
+  { size: 1, label: "1 person" },
+  { size: 2, label: "2 people" },
+  { size: 4, label: "Family of 4" },
+];
 
 /**
- * Landing-page hero mockup of a Receipt Flex card. The paper matches the real share page (thermal paper, torn ends,
- * stays warm thermal-white in every theme); the stage behind it uses the theme's banner colors so it fits all themes.
+ * Landing-page hero mockup of a Receipt Flex card. Interactive 1 / 2 / 4 household toggle
+ * recalculates pack sizes, shelf price, savings, and total live on thermal paper.
  */
 export function ReceiptDemo() {
-  const s = sampleSummary();
+  const [household, setHousehold] = useState<SampleHouseholdSize>(4);
+  const T = SAMPLE_TRIPS[household];
+  const s = sampleSummary(T);
+
+  const pickSize = (next: SampleHouseholdSize) => {
+    if (next === household) return;
+    hapticTick(8);
+    setHousehold(next);
+  };
+
+  const headlineWho =
+    household === 1 ? "1 person" : household === 2 ? "2 people" : "a family of\u00A04";
+
   return (
     <figure className="fade-up relative mx-auto w-full min-w-0 max-w-md" style={{ animationDelay: "120ms" }} data-receipt-demo>
       <div className="receipt-stage overflow-hidden rounded-[1.75rem] border-2 border-wood-dark/45 shadow-[var(--shadow-card)]">
@@ -23,17 +46,54 @@ export function ReceiptDemo() {
             </div>
           </div>
 
+          {/* Interactive Household Size Toggle */}
+          <div
+            className="mt-4 flex items-center justify-between gap-2 rounded-xl border border-on-banner/20 bg-black/15 p-1"
+            role="group"
+            aria-label="Preview sample receipt by household size"
+          >
+            <span className="hidden items-center gap-1 pl-2 font-mono text-[10px] font-bold uppercase tracking-wider text-on-banner/75 sm:inline-flex">
+              <Users className="h-3 w-3 text-citrus-400" />
+              Size
+            </span>
+            <div className="grid flex-1 grid-cols-3 gap-1">
+              {SIZES.map(({ size, label }) => {
+                const active = household === size;
+                return (
+                  <button
+                    key={size}
+                    type="button"
+                    aria-pressed={active}
+                    onClick={() => pickSize(size)}
+                    className={cn(
+                      "cursor-pointer rounded-lg px-2 py-1.5 font-mono text-[11px] font-bold transition",
+                      active
+                        ? "bg-citrus-400 text-[#19241c] shadow-xs"
+                        : "text-on-banner/80 hover:bg-on-banner/10 hover:text-on-banner",
+                    )}
+                  >
+                    {label}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
           <p className="mt-4 font-display text-xl font-bold leading-snug text-on-banner sm:text-2xl">
-            {T.days} days of groceries for a family of&nbsp;{T.household}:{" "}
+            {T.days} days of groceries for {headlineWho}:{" "}
             <span className="font-mono text-citrus-400 tabular-nums">${tape(T.totalCents)}</span>
           </p>
 
-          <article className="receipt-paper receipt-tilt mt-6 px-5 pb-5 pt-4 text-[12.5px] leading-snug sm:px-6 sm:text-[13px]" aria-label="Sample receipt">
+          <article
+            key={household}
+            className="receipt-paper receipt-tilt fade-up mt-6 px-5 pb-5 pt-4 text-[12.5px] leading-snug sm:px-6 sm:text-[13px]"
+            aria-label="Sample receipt"
+          >
             <div className="text-center">
               <div className="font-bold tracking-[0.22em]">GROCERYGETTER</div>
               <div className="receipt-faded text-[10px] tracking-[0.14em]">THE INFLATION BUSTER</div>
               <div className="mt-1.5 inline-block border border-dashed border-current px-2 py-0.5 text-[10px] font-bold tracking-[0.2em]">
-                SAMPLE TRIP
+                SAMPLE TRIP · {household} {household === 1 ? "SHOPPER" : "PEOPLE"}
               </div>
             </div>
             <div className="receipt-rule my-3" />
@@ -64,7 +124,7 @@ export function ReceiptDemo() {
               <span className="tabular-nums">${tape(T.totalCents)}</span>
             </div>
             <div className="mt-4 flex h-9 justify-center" aria-hidden>
-              {barcodeBars(`sample-${T.zip}`, 40).map((w, i) => (
+              {barcodeBars(`sample-${T.zip}-${household}`, 40).map((w, i) => (
                 <span key={i} style={{ width: w * 2 }} className={i % 2 ? "" : "bg-[#262520]"} />
               ))}
             </div>

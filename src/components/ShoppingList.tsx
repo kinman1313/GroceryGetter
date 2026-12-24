@@ -1,15 +1,16 @@
 "use client";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Check, Plus, Trash2, ShoppingCart, ExternalLink, Share2, Users, RotateCcw, Package, ScanBarcode, Scissors, CreditCard, Store } from "lucide-react";
+import { Check, CheckCheck, Plus, Trash2, ShoppingCart, ExternalLink, Share2, Users, RotateCcw, Package, ScanBarcode, Scissors, CreditCard, Store } from "lucide-react";
 import Link from "next/link";
 import type { StoreCardHint } from "@/lib/services/loyalty";
 import { LoyaltyBarcode } from "./LoyaltyBarcode";
 import { ReceiptScanner } from "./ReceiptScanner";
 import type { ShoppingList as List, ShoppingListItem } from "@/db/schema";
 import { api, ApiError, fmtMoney, timeAgo } from "@/lib/client";
+import { hapticTick } from "@/lib/haptics";
 import { SPONSORSHIP_POLICY } from "@/lib/legal";
-import { Alert, Empty, Modal, Spinner, cn } from "./ui";
+import { Alert, Empty, Modal, Spinner, Stamp, cn } from "./ui";
 import { AISLE_ORDER } from "@/data/catalog";
 
 type Resp = { list: List; items: ShoppingListItem[]; version: number; me: string; stores?: StoreCardHint[] } | { unchanged: true; version: number };
@@ -35,6 +36,7 @@ export function ShoppingList({
   const [error, setError] = useState<string | null>(null);
   const [newItem, setNewItem] = useState("");
   const [adding, setAdding] = useState(false);
+  const [bulkBusy, setBulkBusy] = useState(false);
   const [cartOpen, setCartOpen] = useState(false);
   const [handoff, setHandoff] = useState<Handoff | { provider: "kroger"; added: string[]; missed: string[]; cartUrl: string } | null>(null);
   const [cartBusy, setCartBusy] = useState<string | null>(null);
@@ -78,6 +80,10 @@ export function ShoppingList({
 
   async function toggle(item: ShoppingListItem) {
     const next = !item.checked;
+    const aislePeers = items.filter((x) => (x.storeName ?? "Any store") === (item.storeName ?? "Any store") && x.aisle === item.aisle);
+    const clearsAisle = next && aislePeers.length > 0 && aislePeers.every((x) => (x.id === item.id ? true : x.checked));
+    hapticTick(clearsAisle ? [12, 35, 16] : 10);
+
     setItems((xs) => xs.map((x) => (x.id === item.id ? { ...x, checked: next, checkedBy: next ? me : null, cartStatus: null } : x)));
     try {
       await api(`/api/list/items/${item.id}`, { method: "PATCH", json: { checked: next } });
@@ -115,11 +121,40 @@ export function ShoppingList({
     }
   }
 
+  async function selectAll() {
+    if (!list || bulkBusy) return;
+    setBulkBusy(true);
+    hapticTick([12, 35, 16]);
+    setItems((xs) =>
+      xs.map((x) => (x.storeName === "Pantry" ? x : { ...x, checked: true, checkedBy: me, cartStatus: null })),
+    );
+    try {
+      await api("/api/list/check-all", { method: "POST", json: { listId: list.id, checked: true } });
+      versionRef.current = 0;
+      await load();
+    } catch (e) {
+      setError(e instanceof ApiError ? e.message : "Could not check all items");
+      await load();
+    } finally {
+      setBulkBusy(false);
+    }
+  }
+
   async function uncheckAll() {
-    if (!list) return;
-    await api("/api/list/clear", { method: "POST", json: { listId: list.id } });
-    versionRef.current = 0;
-    await load();
+    if (!list || bulkBusy) return;
+    setBulkBusy(true);
+    hapticTick(8);
+    setItems((xs) => xs.map((x) => ({ ...x, checked: false, checkedBy: null, cartStatus: null })));
+    try {
+      await api("/api/list/clear", { method: "POST", json: { listId: list.id } });
+      versionRef.current = 0;
+      await load();
+    } catch (e) {
+      setError(e instanceof ApiError ? e.message : "Could not uncheck items");
+      await load();
+    } finally {
+      setBulkBusy(false);
+    }
   }
 
   async function cart(provider: "instacart" | "walmart" | "kroger") {
@@ -154,21 +189,29 @@ export function ShoppingList({
   }
 
   const groups = useMemo(() => {
-    const byStore = new Map<string, Map<string, ShoppingListItem[]>>();
+    const byStore = new Map<string, { allCount: number; checkedCount: number; aisles: Map<string, ShoppingListItem[]> }>();
     for (const i of items) {
-      if (hideChecked && i.checked) continue;
       const store = i.storeName ?? "Any store";
-      if (!byStore.has(store)) byStore.set(store, new Map());
-      const aisles = byStore.get(store)!;
-      if (!aisles.has(i.aisle)) aisles.set(i.aisle, []);
-      aisles.get(i.aisle)!.push(i);
+      let entry = byStore.get(store);
+      if (!entry) {
+        entry = { allCount: 0, checkedCount: 0, aisles: new Map() };
+        byStore.set(store, entry);
+      }
+      entry.allCount += 1;
+      if (i.checked) entry.checkedCount += 1;
+      if (hideChecked && i.checked) continue;
+      if (!entry.aisles.has(i.aisle)) entry.aisles.set(i.aisle, []);
+      entry.aisles.get(i.aisle)!.push(i);
     }
     const storeOrder = (s: string) => (s === "Pantry" ? 2 : s === "Any store" ? 1 : 0);
     return [...byStore.entries()]
+      .filter(([, entry]) => entry.aisles.size > 0)
       .sort((a, b) => storeOrder(a[0]) - storeOrder(b[0]) || a[0].localeCompare(b[0]))
-      .map(([store, aisles]) => ({
+      .map(([store, entry]) => ({
         store,
-        aisles: [...aisles.entries()].sort((a, b) => AISLE_ORDER.indexOf(a[0]) - AISLE_ORDER.indexOf(b[0])),
+        allCount: entry.allCount,
+        checkedCount: entry.checkedCount,
+        aisles: [...entry.aisles.entries()].sort((a, b) => AISLE_ORDER.indexOf(a[0]) - AISLE_ORDER.indexOf(b[0])),
       }));
   }, [items, hideChecked]);
 
@@ -235,12 +278,25 @@ export function ShoppingList({
             </div>
           )}
         </div>
-        <div className="flex flex-wrap items-center gap-3 text-xs">
+        <div className="flex flex-wrap items-center gap-2 text-xs">
           <label className="inline-flex cursor-pointer items-center gap-2 rounded-lg border border-line bg-surface-2 px-3 py-1.5 font-semibold">
             <input type="checkbox" className="accent-leaf-600" checked={hideChecked} onChange={(e) => setHideChecked(e.target.checked)} />
             Hide checked
           </label>
-          <button type="button" className="btn-ghost btn-sm" onClick={uncheckAll} disabled={!items.some((i) => i.checked)}>
+          <button
+            type="button"
+            className="btn-secondary btn-sm"
+            onClick={selectAll}
+            disabled={bulkBusy || open.length === 0}
+          >
+            <CheckCheck className="h-3.5 w-3.5" />Select all
+          </button>
+          <button
+            type="button"
+            className="btn-ghost btn-sm"
+            onClick={uncheckAll}
+            disabled={bulkBusy || !items.some((i) => i.checked)}
+          >
             <RotateCcw className="h-3.5 w-3.5" />Uncheck all
           </button>
         </div>
@@ -265,15 +321,29 @@ export function ShoppingList({
           title="Nothing on the list yet"
           body="Add deals from the Deals page, generate a meal plan, or type an item above. Everyone in your household sees changes within seconds."
         />
+      ) : groups.length === 0 ? (
+        <div className="ticket-edge flex flex-col items-center gap-2 p-8 text-center">
+          <Stamp tone="green" className="stamp-in">All items checked ✓</Stamp>
+          <p className="mt-1 text-sm text-ink-soft">Everything on your list is checked off. Ready to scan your receipt or finish the trip.</p>
+          <button type="button" className="btn-ghost btn-sm mt-1" onClick={() => setHideChecked(false)}>
+            Show checked items
+          </button>
+        </div>
       ) : (
         <div className="space-y-4">
           {groups.map((g) => {
-            const storeLeft = [...g.aisles.values()].flatMap(([, x]) => x).filter((i) => !i.checked).length;
+            const storeLeft = g.allCount - g.checkedCount;
+            const storePct = g.allCount ? Math.round((g.checkedCount / g.allCount) * 100) : 0;
             const isPantry = g.store === "Pantry";
             return (
               <section key={g.store} className={cn("card overflow-hidden", isPantry && "border-dashed bg-surface-2/60")}>
                 {!isPantry && <div className="wood-trim" aria-hidden />}
-                <header className="flex items-center justify-between border-b border-dashed border-line-strong bg-surface-2 px-4 py-3">
+                {!isPantry && (
+                  <div className="h-[3px] w-full bg-paper-2" aria-hidden>
+                    <div className="ribbon-fill h-full" style={{ width: `${storePct}%` }} />
+                  </div>
+                )}
+                <header className="flex flex-wrap items-center justify-between gap-2 border-b border-dashed border-line-strong bg-surface-2 px-4 py-3">
                   <div className="inline-flex items-center gap-2 font-display text-base font-bold">
                     {isPantry ? (
                       <>
@@ -287,87 +357,120 @@ export function ShoppingList({
                       </>
                     )}
                   </div>
-                  <span className={cn("font-mono text-[11px] font-bold uppercase tabular-nums", storeLeft === 0 ? "badge-green" : "badge-gray")}>
-                    {storeLeft === 0 ? "Done" : `${storeLeft} left`}
-                  </span>
+                  {storeLeft === 0 && !isPantry ? (
+                    <Stamp tone="green" className="stamp-in py-0.5 text-[10px]">
+                      Store cleared ✓
+                    </Stamp>
+                  ) : (
+                    <span className={cn("font-mono text-[11px] font-bold uppercase tabular-nums", storeLeft === 0 ? "badge-green" : "badge-gray")}>
+                      {storeLeft === 0 ? "Done" : `${storeLeft} left`}
+                    </span>
+                  )}
                 </header>
 
                 <StorePrep hint={hints.find((h) => h.storeName === g.store)} onShowCard={setShowCard} />
 
                 <div className="divide-y divide-dashed divide-line">
-                  {g.aisles.map(([aisle, rows]) => (
-                    <div key={aisle}>
-                      <div className="bg-paper-2/45 px-4 py-1.5 font-mono text-[10px] font-bold uppercase tracking-widest text-ink-soft">
-                        {aisle}
-                      </div>
-                      <ul className="divide-y divide-line/60">
-                        {rows.map((i) => (
-                          <li
-                            key={i.id}
-                            className={cn(
-                              "group flex min-h-[54px] items-center gap-3 px-4 py-2.5 transition hover:bg-paper-2/35",
-                              i.checked && "opacity-55",
+                  {g.aisles.map(([aisle, rows]) => {
+                    const aisleChecked = rows.filter((r) => r.checked).length;
+                    const aisleCleared = !isPantry && rows.length > 0 && aisleChecked === rows.length;
+                    const aislePct = rows.length ? Math.round((aisleChecked / rows.length) * 100) : 0;
+                    return (
+                      <div key={aisle}>
+                        <div className="relative bg-paper-2/45 px-4 py-1.5">
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="font-mono text-[10px] font-bold uppercase tracking-widest text-ink-soft">
+                              {aisle}
+                            </span>
+                            {aisleCleared ? (
+                              <Stamp tone="green" className="stamp-in py-0 text-[9.5px]">
+                                Aisle cleared ✓
+                              </Stamp>
+                            ) : (
+                              !isPantry && (
+                                <span className="font-mono text-[10px] font-bold tabular-nums text-ink-soft">
+                                  {aisleChecked}/{rows.length}
+                                </span>
+                              )
                             )}
-                          >
-                            <button
-                              type="button"
-                              onClick={() => toggle(i)}
-                              aria-label={i.checked ? "Uncheck" : "Check"}
-                              aria-pressed={i.checked}
+                          </div>
+                          {!isPantry && (
+                            <div className="mt-1 h-[2px] w-full overflow-hidden rounded-full bg-line/50" aria-hidden>
+                              <div className="ribbon-fill h-full" style={{ width: `${aislePct}%` }} />
+                            </div>
+                          )}
+                        </div>
+                        <ul className="divide-y divide-line/60">
+                          {rows.map((i) => (
+                            <li
+                              key={i.id}
                               className={cn(
-                                "grid h-7 w-7 shrink-0 cursor-pointer place-items-center rounded-lg border-2 transition active:scale-95",
-                                i.checked
-                                  ? "border-leaf-600 bg-leaf-600 text-on-accent shadow-xs"
-                                  : "border-line-strong bg-surface hover:border-leaf-600",
+                                "group flex min-h-[54px] items-center gap-3 px-4 py-2.5 transition hover:bg-paper-2/35",
+                                i.checked && "opacity-60",
                               )}
                             >
-                              {i.checked && <Check className="h-4 w-4 stroke-[2.75]" />}
-                            </button>
+                              <button
+                                type="button"
+                                onClick={() => toggle(i)}
+                                aria-label={i.checked ? "Uncheck" : "Check"}
+                                aria-pressed={i.checked}
+                                className={cn(
+                                  "grid h-7 w-7 shrink-0 cursor-pointer place-items-center rounded-lg border-2 transition active:scale-95",
+                                  i.checked
+                                    ? "border-leaf-600 bg-leaf-600 text-on-accent shadow-xs"
+                                    : "border-line-strong bg-surface hover:border-leaf-600",
+                                )}
+                              >
+                                {i.checked && <Check className="h-4 w-4 stroke-[2.75]" />}
+                              </button>
 
-                            <div className="min-w-0 flex-1">
-                              <div className={cn("text-sm font-semibold leading-snug", i.checked && "line-through")}>
-                                {i.qty !== 1 && <span className="mr-1.5 font-mono text-xs font-bold tabular-nums text-leaf-700">{i.qty}×</span>}
-                                {i.label}
-                                {i.unitLabel && <span className="ml-1.5 font-mono text-[11px] font-normal text-ink-soft">({i.unitLabel})</span>}
+                              <div className="min-w-0 flex-1">
+                                <div className="text-sm font-semibold leading-snug">
+                                  <span className={cn("ink-strike", i.checked && "ink-strike-done text-ink-soft")}>
+                                    {i.qty !== 1 && <span className="mr-1.5 font-mono text-xs font-bold tabular-nums text-leaf-700">{i.qty}×</span>}
+                                    {i.label}
+                                  </span>
+                                  {i.unitLabel && <span className="ml-1.5 font-mono text-[11px] font-normal text-ink-soft">({i.unitLabel})</span>}
+                                </div>
+                                {i.detail && (
+                                  <div className="mt-0.5 text-xs text-ink-soft">
+                                    {i.detail}
+                                    {i.checked && i.checkedBy && i.checkedBy !== me ? " · checked by a housemate" : ""}
+                                  </div>
+                                )}
+                                {i.cartStatus === "kroger" && (
+                                  <div className="mt-1 inline-flex items-center gap-1 rounded bg-leaf-50 px-1.5 py-0.5 font-mono text-[10px] font-bold uppercase text-leaf-700">
+                                    In your Kroger cart
+                                  </div>
+                                )}
+                                {i.cartStatus === "kroger_missing" && !i.checked && (
+                                  <div className="mt-1 inline-flex items-center gap-1 rounded bg-citrus-100 px-1.5 py-0.5 font-mono text-[10px] font-bold uppercase text-citrus-600">
+                                    Not found at Kroger, still to buy
+                                  </div>
+                                )}
                               </div>
-                              {i.detail && (
-                                <div className="mt-0.5 text-xs text-ink-soft">
-                                  {i.detail}
-                                  {i.checked && i.checkedBy && i.checkedBy !== me ? " · checked by a housemate" : ""}
-                                </div>
-                              )}
-                              {i.cartStatus === "kroger" && (
-                                <div className="mt-1 inline-flex items-center gap-1 rounded bg-leaf-50 px-1.5 py-0.5 font-mono text-[10px] font-bold uppercase text-leaf-700">
-                                  In your Kroger cart
-                                </div>
-                              )}
-                              {i.cartStatus === "kroger_missing" && !i.checked && (
-                                <div className="mt-1 inline-flex items-center gap-1 rounded bg-citrus-100 px-1.5 py-0.5 font-mono text-[10px] font-bold uppercase text-citrus-600">
-                                  Not found at Kroger, still to buy
-                                </div>
-                              )}
-                            </div>
 
-                            <div className="shrink-0 text-right font-mono text-sm tabular-nums">
-                              {i.storeName !== "Pantry" && <div className="font-bold">{fmtMoney(i.estPriceCents)}</div>}
-                              {i.retailPriceCents > i.estPriceCents && (
-                                <div className="text-[11px] text-ink-soft line-through">{fmtMoney(i.retailPriceCents)}</div>
-                              )}
-                            </div>
+                              <div className="shrink-0 text-right font-mono text-sm tabular-nums">
+                                {i.storeName !== "Pantry" && <div className="font-bold">{fmtMoney(i.estPriceCents)}</div>}
+                                {i.retailPriceCents > i.estPriceCents && (
+                                  <div className="text-[11px] text-ink-soft line-through">{fmtMoney(i.retailPriceCents)}</div>
+                                )}
+                              </div>
 
-                            <button
-                              type="button"
-                              onClick={() => remove(i)}
-                              className="btn-ghost -mr-2 h-9 w-9 p-0 text-ink-soft opacity-65 transition hover:text-tomato-600 sm:opacity-0 sm:group-hover:opacity-100 sm:focus:opacity-100"
-                              aria-label="Remove"
-                            >
-                              <Trash2 className="h-4 w-4" />
-                            </button>
-                          </li>
-                        ))}
-                      </ul>
-                    </div>
-                  ))}
+                              <button
+                                type="button"
+                                onClick={() => remove(i)}
+                                className="btn-ghost -mr-2 h-9 w-9 p-0 text-ink-soft opacity-65 transition hover:text-tomato-600 sm:opacity-0 sm:group-hover:opacity-100 sm:focus:opacity-100"
+                                aria-label="Remove"
+                              >
+                                <Trash2 className="h-4 w-4" />
+                              </button>
+                            </li>
+                          ))}
+                        </ul>
+                      </div>
+                    );
+                  })}
                 </div>
               </section>
             );

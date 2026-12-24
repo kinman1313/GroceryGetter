@@ -1,12 +1,12 @@
 "use client";
 import { useCallback, useEffect, useMemo, useState } from "react";
+import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { RefreshCw, Search, SlidersHorizontal, Store } from "lucide-react";
-import { api, timeAgo } from "@/lib/client";
+import { ArrowRight, Receipt, RefreshCw, Search, SlidersHorizontal, Store, X } from "lucide-react";
+import { api, fmtMoney, timeAgo } from "@/lib/client";
 import { Alert, Empty, Spinner, cn } from "./ui";
-import { DealCard, type DealWithVote } from "./DealCard";
+import { DealCard, dealSavingsCents, type DealWithVote } from "./DealCard";
 import { CATEGORY_ORDER } from "@/data/catalog";
-import type { Deal } from "@/db/schema";
 
 type Resp = {
   deals: DealWithVote[];
@@ -36,6 +36,12 @@ export function DealsBrowser() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [page, setPage] = useState(0);
+  const [tapeBar, setTapeBar] = useState<{ count: number; estSavedCents: number; dismissed: boolean }>({
+    count: 0,
+    estSavedCents: 0,
+    dismissed: false,
+  });
+
   const resetPage = <T,>(set: (v: T) => void) => (v: T) => { set(v); setPage(0); };
   const limit = 48;
 
@@ -85,11 +91,18 @@ export function DealsBrowser() {
     return [...m.entries()].sort((a, b) => Number(b[1].exact) - Number(a[1].exact) || a[1].dist - b[1].dist);
   }, [data]);
 
-  const addToList = async (d: Deal) => {
+  const addToList = async (d: DealWithVote) => {
+    const qty = Math.max(1, d.conditions.minQty ?? d.qtyRequired ?? 1);
     await api("/api/list/items", {
       method: "POST",
-      json: { label: d.rawName, qty: Math.max(1, d.conditions.minQty ?? d.qtyRequired ?? 1), storeName: d.chainName, dealId: d.id },
+      json: { label: d.rawName, qty, storeName: d.chainName, dealId: d.id },
     });
+    const saved = dealSavingsCents(d, qty);
+    setTapeBar((cur) => ({
+      count: cur.count + 1,
+      estSavedCents: cur.estSavedCents + saved,
+      dismissed: false,
+    }));
   };
   const pages = data ? Math.ceil(data.total / limit) : 0;
 
@@ -212,6 +225,41 @@ export function DealsBrowser() {
             Next
           </button>
         </div>
+      )}
+
+      {/* Sticky Thermal-Tape Mini-Bar (shows running savings as deals are added) */}
+      {tapeBar.count > 0 && !tapeBar.dismissed && (
+        <aside
+          aria-live="polite"
+          className="tape-slide-up fixed inset-x-3 bottom-[76px] z-30 mx-auto max-w-md lg:bottom-6 lg:left-auto lg:right-6 lg:mx-0"
+        >
+          <div className="flex items-center gap-3 rounded-2xl border-2 border-dashed border-brass/80 bg-banner px-4 py-2.5 text-on-banner shadow-[var(--shadow-card-hover)]">
+            <Receipt className="h-4 w-4 shrink-0 text-citrus-400" aria-hidden />
+            <div className="min-w-0 flex-1 font-mono text-xs leading-snug tabular-nums">
+              <span className="font-bold">
+                {tapeBar.count} {tapeBar.count === 1 ? "deal" : "deals"} added
+              </span>
+              {tapeBar.estSavedCents > 0 && (
+                <span className="text-citrus-400"> · est. {fmtMoney(tapeBar.estSavedCents)} saved</span>
+              )}
+            </div>
+            <Link
+              href="/app/list"
+              className="inline-flex shrink-0 items-center gap-1 rounded-lg bg-citrus-400 px-2.5 py-1.5 font-mono text-[11px] font-extrabold text-[#19241c] shadow-xs transition hover:brightness-95"
+            >
+              Open list
+              <ArrowRight className="h-3.5 w-3.5" />
+            </Link>
+            <button
+              type="button"
+              aria-label="Dismiss savings bar"
+              onClick={() => setTapeBar((cur) => ({ ...cur, dismissed: true }))}
+              className="grid h-7 w-7 shrink-0 cursor-pointer place-items-center rounded-lg text-on-banner/70 transition hover:bg-on-banner/10 hover:text-on-banner"
+            >
+              <X className="h-3.5 w-3.5" />
+            </button>
+          </div>
+        </aside>
       )}
     </div>
   );

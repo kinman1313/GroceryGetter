@@ -3,6 +3,7 @@ import { useState } from "react";
 import { ThumbsDown, ThumbsUp, PackageX, Plus, Check, Sparkles } from "lucide-react";
 import type { Deal } from "@/db/schema";
 import { api, fmtMoney, fmtPercent } from "@/lib/client";
+import { hapticTick } from "@/lib/haptics";
 import { cn } from "./ui";
 import { CATALOG_BY_ID } from "@/data/catalog";
 import { fmtQty, unitLabel } from "@/lib/normalize/units";
@@ -42,10 +43,34 @@ export function dealLabel(d: Deal) {
   return bits;
 }
 
-export function DealCard({ deal, compact, onAdd }: { deal: DealWithVote; compact?: boolean; onAdd?: (d: Deal) => Promise<void> | void }) {
+/** Estimated savings in cents for adding one qualifying purchase of this deal to the shopping list. */
+export function dealSavingsCents(d: DealWithVote, qty = Math.max(1, d.conditions.minQty ?? d.qtyRequired ?? 1)): number {
+  if (d.priceCents == null || d.priceCents <= 0) return 0;
+  const regFromAd =
+    d.originalPriceCents && d.originalPriceCents > d.priceCents
+      ? d.originalPriceCents
+      : d.historyRegularCents && d.historyRegularCents > d.priceCents
+        ? d.historyRegularCents
+        : null;
+  if (regFromAd != null) return Math.max(0, Math.round((regFromAd - d.priceCents) * qty));
+  const product = d.canonicalId ? CATALOG_BY_ID[d.canonicalId] : null;
+  if (product && d.packageQty && d.packageQty > 0) {
+    const baselinePkg = Math.round(product.baselinePricePerUnit * d.packageQty * 100);
+    if (baselinePkg > d.priceCents) return Math.round((baselinePkg - d.priceCents) * qty);
+  }
+  const disc = d.discountPct ?? 0;
+  if (disc >= 0.05 && disc < 0.9) {
+    const estReg = Math.round(d.priceCents / (1 - disc));
+    return Math.max(0, Math.round((estReg - d.priceCents) * qty));
+  }
+  return 0;
+}
+
+export function DealCard({ deal, compact, onAdd }: { deal: DealWithVote; compact?: boolean; onAdd?: (d: DealWithVote) => Promise<void> | void }) {
   const [d, setD] = useState(deal);
   const [busy, setBusy] = useState<string | null>(null);
   const [added, setAdded] = useState(false);
+  const [floatChip, setFloatChip] = useState<{ key: number; text: string } | null>(null);
   const product = d.canonicalId ? CATALOG_BY_ID[d.canonicalId] : null;
   const up = unitPriceText(d);
   const bits = dealLabel(d);
@@ -68,8 +93,13 @@ export function DealCard({ deal, compact, onAdd }: { deal: DealWithVote; compact
     setBusy("add");
     try {
       await onAdd(d);
+      hapticTick(10);
+      const saved = dealSavingsCents(d);
+      const chipKey = Date.now();
       setAdded(true);
+      setFloatChip({ key: chipKey, text: saved > 0 ? `+${fmtMoney(saved)} saved` : "+1 on list" });
       setTimeout(() => setAdded(false), 1500);
+      setTimeout(() => setFloatChip((cur) => (cur?.key === chipKey ? null : cur)), 1400);
     } finally {
       setBusy(null);
     }
@@ -168,15 +198,26 @@ export function DealCard({ deal, compact, onAdd }: { deal: DealWithVote; compact
             </VoteBtn>
           </div>
           {onAdd && (
-            <button
-              type="button"
-              onClick={add}
-              disabled={busy === "add"}
-              className={cn("btn-secondary btn-sm", added && "border-leaf-600 bg-leaf-50 text-leaf-900")}
-            >
-              {added ? <Check className="h-3.5 w-3.5" /> : <Plus className="h-3.5 w-3.5" />}
-              {added ? "Added" : "Add to list"}
-            </button>
+            <div className="relative">
+              {floatChip && (
+                <span
+                  key={floatChip.key}
+                  aria-live="polite"
+                  className="delta-float pointer-events-none absolute -top-7 right-0 z-10 whitespace-nowrap rounded-md border border-wood/30 bg-citrus-400 px-2 py-0.5 font-mono text-[11px] font-extrabold tabular-nums text-[#19241c] shadow-sm"
+                >
+                  {floatChip.text}
+                </span>
+              )}
+              <button
+                type="button"
+                onClick={add}
+                disabled={busy === "add"}
+                className={cn("btn-secondary btn-sm", added && "border-leaf-600 bg-leaf-50 text-leaf-900")}
+              >
+                {added ? <Check className="h-3.5 w-3.5" /> : <Plus className="h-3.5 w-3.5" />}
+                {added ? "Added" : "Add to list"}
+              </button>
+            </div>
           )}
         </div>
       )}
@@ -219,8 +260,8 @@ function VoteBtn({
 
 /* Flyer thumbnails come from dozens of retailer CDNs; next/image would need every host allow-listed. */
 function FlyerImage({ src }: { src: string }) {
-  // eslint-disable-next-line @next/next/no-img-element
   return (
+    // eslint-disable-next-line @next/next/no-img-element
     <img
       src={src}
       alt=""

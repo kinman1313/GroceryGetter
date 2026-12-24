@@ -3,7 +3,8 @@ import { useEffect, useState } from "react";
 import { Clock, Users, Flame, Check, RotateCcw, UtensilsCrossed, Minus, Plus } from "lucide-react";
 import type { Recipe, RecipeIngredient, CanonicalProduct } from "@/db/schema";
 import { api, fmtServings } from "@/lib/client";
-import { Spinner, Alert, cn } from "./ui";
+import { hapticTick } from "@/lib/haptics";
+import { Spinner, Alert, Stamp, cn } from "./ui";
 import { BrandMark } from "./Brand";
 import { fmtQty } from "@/lib/normalize/units";
 
@@ -52,15 +53,33 @@ export function RecipeDetail({ id, servings }: { id: string; servings?: number }
   const ingKey = (ingId: string) => `${id}:${ingId}`;
   const stepKey = (idx: number) => `${id}:step:${idx}`;
 
+  const ingTotal = ingredients.length;
+  const stepTotal = recipe.instructions.length;
   const checkedCount = ingredients.filter((i) => checkedIngs[ingKey(i.id)]).length;
   const doneStepCount = recipe.instructions.filter((_, n) => doneSteps[stepKey(n)]).length;
+  const ingPct = ingTotal ? Math.round((checkedCount / ingTotal) * 100) : 0;
+  const stepPct = stepTotal ? Math.round((doneStepCount / stepTotal) * 100) : 0;
+  const allPrepped = ingTotal > 0 && checkedCount === ingTotal;
+  const allDone = stepTotal > 0 && doneStepCount === stepTotal;
 
-  const toggleIng = (ingId: string) =>
-    setCheckedIngs((cur) => ({ ...cur, [ingKey(ingId)]: !cur[ingKey(ingId)] }));
-  const toggleStep = (n: number) =>
-    setDoneSteps((cur) => ({ ...cur, [stepKey(n)]: !cur[stepKey(n)] }));
+  const toggleIng = (ingId: string) => {
+    const key = ingKey(ingId);
+    const next = !checkedIngs[key];
+    const nextCount = checkedCount + (next ? 1 : -1);
+    hapticTick(next && nextCount === ingTotal ? [12, 35, 16] : 10);
+    setCheckedIngs((cur) => ({ ...cur, [key]: next }));
+  };
+
+  const toggleStep = (n: number) => {
+    const key = stepKey(n);
+    const next = !doneSteps[key];
+    const nextCount = doneStepCount + (next ? 1 : -1);
+    hapticTick(next && nextCount === stepTotal ? [12, 35, 16] : 10);
+    setDoneSteps((cur) => ({ ...cur, [key]: next }));
+  };
 
   const resetProgress = () => {
+    hapticTick(8);
     setCheckedIngs({});
     setDoneSteps({});
     setCustomServings(null);
@@ -132,7 +151,7 @@ export function RecipeDetail({ id, servings }: { id: string; servings?: number }
                 <button
                   type="button"
                   aria-label="Decrease servings"
-                  onClick={() => setCustomServings({ id, value: Math.max(1, Math.round((activeServings - 1) * 2) / 2) })}
+                  onClick={() => { hapticTick(8); setCustomServings({ id, value: Math.max(1, Math.round((activeServings - 1) * 2) / 2) }); }}
                   className="grid h-6 w-6 cursor-pointer place-items-center rounded-md border border-line-strong bg-surface text-ink hover:bg-paper-2"
                 >
                   <Minus className="h-3 w-3" />
@@ -141,7 +160,7 @@ export function RecipeDetail({ id, servings }: { id: string; servings?: number }
                 <button
                   type="button"
                   aria-label="Increase servings"
-                  onClick={() => setCustomServings({ id, value: Math.min(24, Math.round((activeServings + 1) * 2) / 2) })}
+                  onClick={() => { hapticTick(8); setCustomServings({ id, value: Math.min(24, Math.round((activeServings + 1) * 2) / 2) }); }}
                   className="grid h-6 w-6 cursor-pointer place-items-center rounded-md border border-line-strong bg-surface text-ink hover:bg-paper-2"
                 >
                   <Plus className="h-3 w-3" />
@@ -165,96 +184,122 @@ export function RecipeDetail({ id, servings }: { id: string; servings?: number }
       {/* Two-Column Ruled Ledger: Ingredients + Method */}
       <div className="grid gap-5 md:grid-cols-[1fr_1.35fr]">
         {/* Interactive Ingredients Checklist */}
-        <section className="card-ledger p-4 sm:p-5">
-          <div className="flex items-center justify-between border-b-2 border-dashed border-line pb-2.5">
-            <h4 className="font-display text-base font-bold">Ingredients</h4>
-            <span className="font-mono text-[11px] font-bold tabular-nums text-leaf-700">
-              {checkedCount}/{ingredients.length} prepped
-            </span>
+        <section className="card-ledger overflow-hidden">
+          <div className="h-[3px] w-full bg-paper-2" aria-hidden>
+            <div className="ribbon-fill h-full" style={{ width: `${ingPct}%` }} />
           </div>
-          <p className="mt-2 font-mono text-[10.5px] text-ink-soft">
-            Tap items to check them off on your counter.
-          </p>
-          <ul className="mt-3 divide-y divide-dashed divide-line/80 text-sm">
-            {ingredients.map((ing) => {
-              const checked = Boolean(checkedIngs[ingKey(ing.id)]);
-              return (
-                <li key={ing.id}>
-                  <button
-                    type="button"
-                    aria-pressed={checked}
-                    onClick={() => toggleIng(ing.id)}
-                    className={cn(
-                      "flex w-full cursor-pointer items-baseline gap-2.5 py-2.5 text-left transition hover:bg-paper-2/40",
-                      checked && "opacity-55",
-                    )}
-                  >
-                    <span
+          <div className="p-4 sm:p-5">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b-2 border-dashed border-line pb-2.5">
+              <h4 className="font-display text-base font-bold">Ingredients</h4>
+              {allPrepped ? (
+                <Stamp tone="green" className="stamp-in py-0.5 text-[10px]">
+                  Ready to cook ✓
+                </Stamp>
+              ) : (
+                <span className="font-mono text-[11px] font-bold tabular-nums text-leaf-700">
+                  {checkedCount} of {ingTotal} prepped
+                </span>
+              )}
+            </div>
+            <p className="mt-2 font-mono text-[10.5px] text-ink-soft">
+              Tap items to check them off on your counter.
+            </p>
+            <ul className="mt-3 divide-y divide-dashed divide-line/80 text-sm">
+              {ingredients.map((ing) => {
+                const checked = Boolean(checkedIngs[ingKey(ing.id)]);
+                return (
+                  <li key={ing.id}>
+                    <button
+                      type="button"
+                      aria-pressed={checked}
+                      onClick={() => toggleIng(ing.id)}
                       className={cn(
-                        "mt-0.5 grid h-4 w-4 shrink-0 place-items-center rounded border transition",
-                        checked
-                          ? "border-leaf-600 bg-leaf-600 text-on-accent"
-                          : "border-line-strong bg-surface",
+                        "flex w-full cursor-pointer items-baseline gap-2.5 py-2.5 text-left transition hover:bg-paper-2/40",
+                        checked && "opacity-60",
                       )}
                     >
-                      {checked && <Check className="h-3 w-3 stroke-[3]" />}
-                    </span>
-                    <span className={cn("min-w-0", checked && "line-through")}>
-                      <span className="font-medium text-ink">{ing.product.name.split("(")[0].trim()}</span>
-                      {ing.optional && <span className="text-xs text-ink-soft"> (optional)</span>}
-                      {ing.note && <span className="text-xs text-ink-soft"> · {ing.note}</span>}
-                    </span>
-                    <span className="ledger-leader mx-1 hidden flex-1 sm:block" aria-hidden />
-                    <span className="ml-auto shrink-0 font-mono text-xs font-bold tabular-nums text-ink-soft">
-                      {fmtQty(Math.round(ing.qty * scale * 100) / 100, ing.product.baseUnit)}
-                    </span>
-                  </button>
-                </li>
-              );
-            })}
-          </ul>
+                      <span
+                        className={cn(
+                          "mt-0.5 grid h-4 w-4 shrink-0 place-items-center rounded border transition",
+                          checked
+                            ? "border-leaf-600 bg-leaf-600 text-on-accent"
+                            : "border-line-strong bg-surface",
+                        )}
+                      >
+                        {checked && <Check className="h-3 w-3 stroke-[3]" />}
+                      </span>
+                      <span className="min-w-0">
+                        <span className={cn("ink-strike font-medium text-ink", checked && "ink-strike-done text-ink-soft")}>
+                          {ing.product.name.split("(")[0].trim()}
+                        </span>
+                        {ing.optional && <span className="text-xs text-ink-soft"> (optional)</span>}
+                        {ing.note && <span className="text-xs text-ink-soft"> · {ing.note}</span>}
+                      </span>
+                      <span className="ledger-leader mx-1 hidden flex-1 sm:block" aria-hidden />
+                      <span className="ml-auto shrink-0 font-mono text-xs font-bold tabular-nums text-ink-soft">
+                        {fmtQty(Math.round(ing.qty * scale * 100) / 100, ing.product.baseUnit)}
+                      </span>
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
+          </div>
         </section>
 
         {/* Interactive Step-by-Step Method Rail */}
-        <section className="card-ledger p-4 sm:p-5">
-          <div className="flex items-center justify-between border-b-2 border-dashed border-line pb-2.5">
-            <h4 className="font-display text-base font-bold">Method</h4>
-            <span className="font-mono text-[11px] font-bold tabular-nums text-ink-soft">
-              {doneStepCount}/{recipe.instructions.length} steps
-            </span>
+        <section className="card-ledger overflow-hidden">
+          <div className="h-[3px] w-full bg-paper-2" aria-hidden>
+            <div className="ribbon-fill h-full" style={{ width: `${stepPct}%` }} />
           </div>
-          <ol className="mt-3.5 space-y-3">
-            {recipe.instructions.map((stepText, n) => {
-              const done = Boolean(doneSteps[stepKey(n)]);
-              return (
-                <li key={n}>
-                  <button
-                    type="button"
-                    aria-pressed={done}
-                    onClick={() => toggleStep(n)}
-                    className={cn(
-                      "flex w-full cursor-pointer items-start gap-3 rounded-xl border p-3 text-left text-sm leading-relaxed transition",
-                      done
-                        ? "border-leaf-500/35 bg-leaf-50/55 text-ink-soft line-through"
-                        : "border-line bg-surface-2/65 text-ink hover:border-line-strong hover:bg-surface-2",
-                    )}
-                  >
-                    <span
+          <div className="p-4 sm:p-5">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b-2 border-dashed border-line pb-2.5">
+              <h4 className="font-display text-base font-bold">Method</h4>
+              {allDone ? (
+                <Stamp tone="green" className="stamp-in py-0.5 text-[10px]">
+                  Dish complete ✓
+                </Stamp>
+              ) : (
+                <span className="font-mono text-[11px] font-bold tabular-nums text-ink-soft">
+                  {doneStepCount} of {stepTotal} steps
+                </span>
+              )}
+            </div>
+            <ol className="mt-3.5 space-y-3">
+              {recipe.instructions.map((stepText, n) => {
+                const done = Boolean(doneSteps[stepKey(n)]);
+                return (
+                  <li key={n}>
+                    <button
+                      type="button"
+                      aria-pressed={done}
+                      onClick={() => toggleStep(n)}
                       className={cn(
-                        "mt-0.5 grid h-6 w-6 shrink-0 place-items-center rounded-full border font-mono text-[11px] font-bold tabular-nums transition",
+                        "flex w-full cursor-pointer items-start gap-3 rounded-xl border p-3 text-left text-sm leading-relaxed transition",
                         done
-                          ? "border-leaf-600 bg-leaf-600 text-on-accent"
-                          : "border-brass bg-citrus-100 text-citrus-600",
+                          ? "border-leaf-500/35 bg-leaf-50/55 text-ink-soft"
+                          : "border-line bg-surface-2/65 text-ink hover:border-line-strong hover:bg-surface-2",
                       )}
                     >
-                      {done ? <Check className="h-3.5 w-3.5 stroke-[3]" /> : String(n + 1).padStart(2, "0")}
-                    </span>
-                    <span className="flex-1">{stepText}</span>
-                  </button>
-                </li>
-              );
-            })}
-          </ol>
+                      <span
+                        className={cn(
+                          "mt-0.5 grid h-6 w-6 shrink-0 place-items-center rounded-full border font-mono text-[11px] font-bold tabular-nums transition",
+                          done
+                            ? "border-leaf-600 bg-leaf-600 text-on-accent"
+                            : "border-brass bg-citrus-100 text-citrus-600",
+                        )}
+                      >
+                        {done ? <Check className="h-3.5 w-3.5 stroke-[3]" /> : String(n + 1).padStart(2, "0")}
+                      </span>
+                      <span className="flex-1">
+                        <span className={cn("ink-strike", done && "ink-strike-done")}>{stepText}</span>
+                      </span>
+                    </button>
+                  </li>
+                );
+              })}
+            </ol>
+          </div>
         </section>
       </div>
     </div>
