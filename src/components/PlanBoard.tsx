@@ -475,7 +475,17 @@ export function PlanBoard({ initial, profile, aiAvailable }: Props) {
 
                   <div className="mt-1.5 flex flex-wrap items-center justify-between gap-1 font-mono text-[11px] text-ink-soft tabular-nums">
                     <span>{fmtMoney(slot.costCents)} · {fmtServings(slot.servings)} srv</span>
-                    {slot.dealCoveragePct >= 0.5 && <span className="badge-green">{fmtPercent(slot.dealCoveragePct)} sale</span>}
+                    {slot.retailCents > slot.costCents && (slot.retailCents - slot.costCents) / slot.retailCents >= 0.05 && (() => {
+                      const pct = (slot.retailCents - slot.costCents) / slot.retailCents;
+                      return (
+                        <span
+                          className="badge-green"
+                          title={`Est. ${fmtPercent(pct)} below everyday prices (${fmtMoney(slot.retailCents)} → ${fmtMoney(slot.costCents)})`}
+                        >
+                          {fmtPercent(pct)} below everyday
+                        </span>
+                      );
+                    })()}
                   </div>
 
                   {slot.macros && (() => {
