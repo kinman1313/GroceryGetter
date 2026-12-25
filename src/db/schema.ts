@@ -35,8 +35,15 @@ export const users = sqliteTable(
     lastSeenAt: integer("last_seen_at"),
     /** Set when the user has a profile photo (stored in user_avatars); also busts image caches. */
     avatarUpdatedAt: integer("avatar_updated_at"),
+    /** Personal friend-referral code ("Give 2 months, get 2 months free Pro"); minted lazily for older rows. */
+    referralCode: text("referral_code"),
   },
-  (t) => [uniqueIndex("users_email_idx").on(t.email), index("users_household_idx").on(t.householdId), index("users_guest_idx").on(t.isGuest, t.lastSeenAt)],
+  (t) => [
+    uniqueIndex("users_email_idx").on(t.email),
+    uniqueIndex("users_referral_code_idx").on(t.referralCode),
+    index("users_household_idx").on(t.householdId),
+    index("users_guest_idx").on(t.isGuest, t.lastSeenAt),
+  ],
 );
 
 export type MacroTargets = { calories: number; proteinG: number; carbsG: number; fatG: number };
@@ -695,6 +702,26 @@ export const passwordResets = sqliteTable(
   (t) => [index("password_resets_user_idx").on(t.userId, t.createdAt)],
 );
 
+/** Friend referrals ("Give 2 months, get 2 months free Pro"). Separate from household invites. */
+export const referrals = sqliteTable(
+  "referrals",
+  {
+    id: text("id").primaryKey(),
+    referrerId: text("referrer_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+    referredUserId: text("referred_user_id").references(() => users.id, { onDelete: "set null" }),
+    referredName: text("referred_name").notNull(),
+    bonusDays: integer("bonus_days").notNull().default(60),
+    rewardMode: text("reward_mode", { enum: ["trial_extended", "stripe_credit", "plan_extended"] })
+      .notNull()
+      .default("trial_extended"),
+    createdAt: now(),
+  },
+  (t) => [
+    uniqueIndex("referrals_referred_idx").on(t.referredUserId),
+    index("referrals_referrer_idx").on(t.referrerId, t.createdAt),
+  ],
+);
+
 export type User = typeof users.$inferSelect;
 export type Profile = typeof profiles.$inferSelect;
 export type LoyaltyCard = typeof loyaltyCards.$inferSelect;
@@ -712,3 +739,4 @@ export type PantryItem = typeof pantryItems.$inferSelect;
 export type Household = typeof households.$inferSelect;
 export type Sponsorship = typeof sponsorships.$inferSelect;
 export type Receipt = typeof receipts.$inferSelect;
+export type Referral = typeof referrals.$inferSelect;

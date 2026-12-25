@@ -5,7 +5,14 @@ import { readSession, setSessionCookie } from "@/lib/auth";
 import { signup } from "@/lib/services/users";
 import { getDb, schema } from "@/db";
 
-const Input = z.object({ email: z.string(), password: z.string(), name: z.string(), inviteCode: z.string().optional().nullable(), zip: z.string().optional().nullable() });
+const Input = z.object({
+  email: z.string(),
+  password: z.string(),
+  name: z.string(),
+  inviteCode: z.string().optional().nullable(),
+  referralCode: z.string().optional().nullable(),
+  zip: z.string().optional().nullable(),
+});
 
 export const POST = route(async (req) => {
   const input = await body(req, Input);

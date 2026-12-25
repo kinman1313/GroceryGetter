@@ -3,12 +3,19 @@ import { eq } from "drizzle-orm";
 import { getDb, schema } from "@/db";
 import type { User } from "@/db/schema";
 import { env } from "@/lib/env";
+import { DAY_MS, PRO_REFERRAL_MONTHS } from "@/lib/auth/access";
+import { PRO_PRICE_CENTS, type BillingInterval } from "@/lib/pricing";
 import { track } from "./events";
 import { UserError } from "./users";
 
-import type { BillingInterval } from "@/lib/pricing";
 export { PRO_PRICE_CENTS, PRO_YEARLY_PRICE_CENTS, PRO_YEARLY_SAVINGS_DOLLARS, PRO_YEARLY_LABEL, type BillingInterval } from "@/lib/pricing";
-export const PRO_FEATURES = ["AI 7-day meal plan built from this week's discounts", "Macro tracking against your targets", "Aisle-by-aisle list, grouped per store", "Pantry memory and smart regeneration", "One-tap cart handoff to Instacart, Walmart and Kroger"];
+export const PRO_FEATURES = [
+  "AI 7-day meal plan built from this week's discounts",
+  "Macro tracking against your targets",
+  "Aisle-by-aisle list, grouped per store",
+  "Pantry memory and smart regeneration",
+  "One-tap cart handoff to Instacart, Walmart and Kroger",
+];
 
 let stripeClient: Stripe | null = null;
 export function stripe(): Stripe {
@@ -27,12 +34,25 @@ export function yearlyAvailable(mode: BillingMode = billingMode()): boolean {
 }
 
 /**
- * Subscribing during the free trial keeps the days that are left: Stripe starts billing when the
- * trial ends. Stripe needs a trial end at least 48 hours out, so the last two days bill right away.
+ * Subscribing during the free trial (or earned referral Pro time) keeps the days that are left:
+ * Stripe starts billing when the window ends. Stripe requires trial_end between 48h and 730 days out.
  */
 export function checkoutTrialEnd(user: Pick<User, "trialEndsAt">, now: number): number | undefined {
   if (user.trialEndsAt == null || user.trialEndsAt - now < 49 * 3600000) return undefined;
-  return Math.floor(user.trialEndsAt / 1000);
+  const clamped = Math.min(user.trialEndsAt, now + 720 * DAY_MS);
+  return Math.floor(clamped / 1000);
+}
+
+/** Applies a 2-month Pro balance credit (-$10.00) to an active Stripe subscriber so future invoices are discounted automatically. */
+export async function applyStripeReferralCredit(customerId: string, referredName: string): Promise<boolean> {
+  if (billingMode() !== "stripe") return false;
+  const creditCents = PRO_PRICE_CENTS * PRO_REFERRAL_MONTHS;
+  await stripe().customers.createBalanceTransaction(customerId, {
+    amount: -creditCents,
+    currency: "usd",
+    description: `GroceryGetter referral reward (${PRO_REFERRAL_MONTHS} free months of Pro — ${referredName} joined)`,
+  });
+  return true;
 }
 
 export async function createCheckout(user: User, interval: BillingInterval = "month"): Promise<{ url: string }> {
@@ -85,7 +105,7 @@ export async function cancelSubscriptionsForDeletion(user: Pick<User, "stripeCus
       cancelled++;
     }
   } catch (err) {
-    if ((err as { code?: string })?.code === "resource_missing") return cancelled; // customer already gone in Stripe
+    if ((err as { code?: string })?.code === "resource_missing") return cancelled;
     throw new UserError(502, "We couldn't cancel your subscription with Stripe. Please try again, or cancel it in Manage subscription first.");
   }
   return cancelled;
@@ -108,7 +128,9 @@ export async function handleStripeEvent(rawBody: string, signature: string | nul
   const applySubscription = async (sub: Stripe.Subscription) => {
     const userId = sub.metadata?.userId;
     const customerId = typeof sub.customer === "string" ? sub.customer : sub.customer.id;
-    const [user] = userId ? await db.select().from(schema.users).where(eq(schema.users.id, userId)) : await db.select().from(schema.users).where(eq(schema.users.stripeCustomerId, customerId));
+    const [user] = userId
+      ? await db.select().from(schema.users).where(eq(schema.users.id, userId))
+      : await db.select().from(schema.users).where(eq(schema.users.stripeCustomerId, customerId));
     if (!user) return;
     const active = ["active", "trialing", "past_due"].includes(sub.status);
     const item = sub.items.data[0];
@@ -137,7 +159,6 @@ export async function handleStripeEvent(rawBody: string, signature: string | nul
     case "customer.subscription.created":
     case "customer.subscription.updated":
     case "customer.subscription.deleted": {
-      // Events can arrive out of order: apply the subscription as it is now, not as the event saw it.
       const sub = await s.subscriptions.retrieve(event.data.object.id);
       if (!sub.metadata?.userId && event.data.object.metadata?.userId) sub.metadata = { ...sub.metadata, userId: event.data.object.metadata.userId };
       await applySubscription(sub);
