@@ -7,13 +7,23 @@ import { api, ApiError } from "@/lib/client";
 import { SUPPORT_EMAIL } from "@/lib/legal";
 import { Alert, Spinner } from "./ui";
 
-export function AuthForm({ mode, guest = false }: { mode: "login" | "signup"; guest?: boolean }) {
+export function AuthForm({
+  mode,
+  guest = false,
+  referralCode = null,
+}: {
+  mode: "login" | "signup";
+  guest?: boolean;
+  referralCode?: string | null;
+}) {
   const router = useRouter();
   const sp = useSearchParams();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [invite, setInvite] = useState(sp.get("invite") ?? "");
   const [showPw, setShowPw] = useState(false);
+
+  const activeRef = referralCode ?? sp.get("ref") ?? null;
 
   async function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -28,6 +38,7 @@ export function AuthForm({ mode, guest = false }: { mode: "login" | "signup"; gu
               password: fd.get("password"),
               name: fd.get("name"),
               inviteCode: invite || null,
+              referralCode: activeRef || null,
               zip: fd.get("zip") || null,
             }
           : { email: fd.get("email"), password: fd.get("password") };
