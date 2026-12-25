@@ -240,6 +240,25 @@ html { color-scheme: light; scroll-behavior: smooth; }
     background-repeat: repeat-x;
   }
 
+  /* Fountain-pen left-to-right ink strikethrough sweep (supports wrapped multi-line text) */
+  .ink-strike {
+    display: inline;
+    background-image: linear-gradient(currentColor, currentColor);
+    background-repeat: no-repeat;
+    background-position: 0 54%;
+    background-size: 0% 1.6px;
+    transition: background-size 0.26s cubic-bezier(0.22, 1, 0.36, 1), color 0.2s ease;
+  }
+  .ink-strike-done {
+    background-size: 100% 1.6px;
+  }
+
+  /* Thin brass-to-pine progress ribbon along card/aisle tops */
+  .ribbon-fill {
+    background: linear-gradient(90deg, var(--color-brass), var(--color-leaf-600));
+    transition: width 0.32s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
   /* Tactile buttons */
   .btn-primary {
     @apply btn border border-leaf-700/40 bg-leaf-600 text-on-accent shadow-[var(--shadow-tactile-sm)] hover:bg-leaf-700 active:translate-y-[1px] active:shadow-none;
@@ -365,13 +384,26 @@ html { color-scheme: light; scroll-behavior: smooth; }
   70% { opacity: 1; transform: scale(0.97) rotate(-1.6deg); }
   100% { opacity: 1; transform: scale(1) rotate(-2deg); }
 }
+@keyframes float-up-fade {
+  0% { opacity: 0; transform: translateY(6px) scale(0.92); }
+  18% { opacity: 1; transform: translateY(-4px) scale(1); }
+  78% { opacity: 1; transform: translateY(-16px) scale(1); }
+  100% { opacity: 0; transform: translateY(-24px) scale(0.97); }
+}
+@keyframes tape-slide-up {
+  from { opacity: 0; transform: translateY(14px); }
+  to { opacity: 1; transform: none; }
+}
 
 .fade-up { animation: fade-up 0.34s cubic-bezier(0.22, 1, 0.36, 1) both; }
 .stamp-in { animation: stamp-in 0.28s cubic-bezier(0.22, 1, 0.36, 1) both; }
+.delta-float { animation: float-up-fade 1.35s cubic-bezier(0.22, 1, 0.36, 1) both; }
+.tape-slide-up { animation: tape-slide-up 0.26s cubic-bezier(0.22, 1, 0.36, 1) both; }
 
 @media (prefers-reduced-motion: reduce) {
   html { scroll-behavior: auto; }
-  .fade-up, .stamp-in { animation: none; }
+  .fade-up, .stamp-in, .delta-float, .tape-slide-up { animation: none; }
+  .ink-strike, .ribbon-fill { transition: none; }
   .receipt-tilt, .receipt-sticker, .stamp, .receipt-highlight { transform: none; }
   .card-interactive:hover { transform: none; }
   .btn-primary:active, .btn-accent:active, .btn-secondary:active, .btn-danger:active, .btn-banner:active, .chip:active { transform: none; }

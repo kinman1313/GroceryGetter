@@ -1,7 +1,7 @@
 import { regularIsPlausible } from "@/lib/planner/pricing";
 import { storeRegularCents } from "@/lib/normalize";
 import { env } from "@/lib/env";
-import { and, asc, desc, eq, inArray, sql } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNull, ne, or, sql } from "drizzle-orm";
 import { getDb, schema } from "@/db";
 import type { ShoppingList, ShoppingListItem } from "@/db/schema";
 import { CATALOG_BY_ID } from "@/data/catalog";
@@ -121,6 +121,23 @@ export async function clearChecked(householdId: string, listId: string) {
   const { list } = await getList(householdId, listId);
   const db = await getDb();
   await db.update(schema.shoppingListItems).set({ checked: false, checkedBy: null, cartStatus: null, updatedAt: Date.now() }).where(eq(schema.shoppingListItems.listId, list.id));
+  await bump(list.id);
+}
+
+/** Bulk check or uncheck all items on a shopping list in one synced version bump. */
+export async function setAllChecked(householdId: string, listId: string, userId: string, checked: boolean) {
+  const { list } = await getList(householdId, listId);
+  const db = await getDb();
+  const where = checked
+    ? and(
+        eq(schema.shoppingListItems.listId, list.id),
+        or(isNull(schema.shoppingListItems.storeName), ne(schema.shoppingListItems.storeName, "Pantry")),
+      )
+    : eq(schema.shoppingListItems.listId, list.id);
+  await db
+    .update(schema.shoppingListItems)
+    .set({ checked, checkedBy: checked ? userId : null, cartStatus: null, updatedAt: Date.now() })
+    .where(where);
   await bump(list.id);
 }
 
