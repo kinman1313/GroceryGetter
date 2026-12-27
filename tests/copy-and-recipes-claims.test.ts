@@ -51,7 +51,7 @@ describe("what the pages promise", () => {
   it("the landing page only says 'no signup' where that is true, and labels the sign-up button as one", () => {
     const home = src("src/app/page.tsx");
     // The no-signup button really starts a guest session, with no account form in between.
-    expect(home).toMatch(/Try it free, no signup/);
+    expect(home).toMatch(/Plan my week for free/);
     expect(src("src/components/GuestPrompts.tsx")).toMatch(/api<[^>]*>\("\/api\/auth\/guest", \{ method: "POST" \}\)/);
     expect(src("src/app/api/auth/guest/route.ts")).toMatch(/createGuest/);
     // The button that does lead to the sign-up form says so, and none promises deals while asking for an account.

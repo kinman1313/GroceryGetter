@@ -90,41 +90,46 @@ export default async function Landing() {
               </div>
             </div>
 
-            <h1 className="font-display text-4xl font-extrabold leading-[1.08] tracking-tight sm:text-5xl lg:text-[3.35rem]">
-              Eat for your macros. Pay the discount price.{" "}
-              <span className="text-leaf-700 underline decoration-citrus-400 decoration-4 underline-offset-4">
-                Every week.
-              </span>
+            <h1 className="mt-4 font-display text-3xl font-extrabold leading-[1.12] tracking-tight sm:text-4xl lg:text-[2.65rem]">
+              <span className="block">Groceries are expensive.</span>
+              <span className="block">Your time is worth even more.</span>
+              <span className="mt-1 block text-leaf-700">YourGroceryGetter saves you time and money.</span>
             </h1>
 
-            <p className="mt-5 max-w-xl text-base leading-relaxed text-ink-soft sm:text-lg">
+            <p className="mt-5 max-w-xl text-base font-medium leading-relaxed text-ink sm:text-lg">
+              We turn local grocery deals into a personalized weekly meal plan and shopping list, built around your family and your budget.
+            </p>
+
+            <div className="mt-4 max-w-xl rounded-r-xl border-l-4 border-citrus-400 bg-surface/85 px-4 py-3 text-sm leading-relaxed">
+              <p className="font-semibold text-ink">
+                Dinner figured out. Less time planning. More money in your pocket.
+              </p>
+              <p className="mt-1 font-display text-base font-bold text-leaf-700">
+                Yes, it can be done. And we did it.
+              </p>
+            </div>
+
+            <p className="mt-4 max-w-xl text-sm leading-relaxed text-ink-soft sm:text-base">
               GroceryGetter scans every weekly circular within 5 miles of you, finds what&apos;s actually cheap this week, and turns it into a 7-day meal plan and a store-by-store shopping list your whole household can check off together.
             </p>
 
-            <div className="mt-8 flex flex-wrap items-center gap-3">
+            <div className="mt-7 flex flex-wrap items-center gap-3">
               {v ? (
                 <Link href="/app" className="btn-primary btn-lg">
                   {v.isGuest ? "Back to my trial" : "See this week's deals near me"}
                   <ArrowRight className="h-4 w-4" />
                 </Link>
               ) : (
-                <TryItButton variant="accent">Try it free, no signup</TryItButton>
+                <TryItButton>🛒 Plan my week for free</TryItButton>
               )}
-              {!v && (
-                <Link href="/signup" className="btn-secondary btn-lg">Create free account</Link>
-              )}
+              {!v && <Link href="/signup" className="btn-secondary btn-lg">Create free account</Link>}
               <Link href="/pricing" className="btn-ghost btn-lg">How Pro works</Link>
             </div>
 
-            <ul className="mt-8 grid gap-2.5 rounded-2xl border border-line-strong/60 bg-surface/90 p-4 text-sm text-ink-soft shadow-[var(--shadow-card)] sm:grid-cols-2">
-              {[
-                "Try it with no signup: set your pantry, get a plan and a shopping list",
-                "Free: all deals near you, unit prices, shared list",
-                "Pro: meal plan + macros + aisle list, 4 weeks free, then $5/mo",
-                "No app to install, works on any phone",
-              ].map((t) => (
-                <li key={t} className="flex items-start gap-2">
-                  <Check className="mt-0.5 h-4 w-4 shrink-0 text-leaf-600" />
+            <ul className="mt-5 flex flex-wrap gap-x-5 gap-y-2 font-mono text-xs font-semibold text-ink-soft">
+              {["No signup required.", "No credit card.", "No app to download."].map((t) => (
+                <li key={t} className="inline-flex items-center gap-1.5">
+                  <Check className="h-3.5 w-3.5 shrink-0 text-leaf-600" />
                   <span>{t}</span>
                 </li>
               ))}
