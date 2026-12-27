@@ -2,12 +2,12 @@
 import { useState, type FormEvent } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ArrowRight, Lock, MapPin, Sparkles, Ticket } from "lucide-react";
+import { ArrowRight, Lock, MapPin, ShoppingCart, Sparkles, Ticket } from "lucide-react";
 import { api, ApiError } from "@/lib/client";
 import { PRO_TRIAL_DAYS } from "@/lib/auth/access";
 import { Alert, Spinner, cn } from "./ui";
 
-/** Landing-page hero form: optional 5-digit ZIP paired directly with the "Plan my week for free" guest CTA. */
+/** Landing-page hero command bar: integrated 5-digit ZIP field + Harvest Gold primary CTA. */
 export function HeroZipStart({ children }: { children?: React.ReactNode }) {
   const router = useRouter();
   const [zip, setZip] = useState("");
@@ -37,8 +37,8 @@ export function HeroZipStart({ children }: { children?: React.ReactNode }) {
   }
 
   return (
-    <form onSubmit={submit} className="w-full max-w-xl">
-      <div className="flex flex-col gap-2.5 rounded-2xl border border-line-strong/75 bg-surface/95 p-2 shadow-[var(--shadow-card)] sm:flex-row sm:items-center">
+    <form onSubmit={submit} className="w-full max-w-lg">
+      <div className="flex flex-col gap-1.5 rounded-2xl border-2 border-line-strong/85 bg-surface p-1.5 shadow-[var(--shadow-card)] transition focus-within:border-leaf-600 focus-within:ring-4 focus-within:ring-leaf-100/80 sm:flex-row sm:items-center">
         <label className="relative flex-1">
           <span className="sr-only">5-digit ZIP code</span>
           <MapPin className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-leaf-700" />
@@ -52,15 +52,20 @@ export function HeroZipStart({ children }: { children?: React.ReactNode }) {
               setZip(e.target.value.replace(/\D/g, "").slice(0, 5));
               if (error) setError(null);
             }}
-            placeholder="Your ZIP (e.g. 75013)"
+            placeholder="ZIP code (optional)"
             aria-label="5-digit US ZIP code"
-            className="input min-h-[48px] border-transparent bg-surface-2/80 pl-10 font-mono text-base font-bold tracking-[0.14em] tabular-nums shadow-none placeholder:font-sans placeholder:text-sm placeholder:font-normal placeholder:tracking-normal focus:border-leaf-600 focus:bg-surface"
+            className="min-h-[48px] w-full rounded-xl bg-transparent pl-10 pr-3 font-mono text-base font-bold tracking-[0.14em] tabular-nums text-ink outline-none placeholder:font-sans placeholder:text-sm placeholder:font-normal placeholder:tracking-normal placeholder:text-ink-soft/70"
           />
         </label>
-        <button type="submit" disabled={busy} data-testid="try-it" className="btn-primary btn-lg shrink-0 whitespace-nowrap">
-          {busy ? <Spinner /> : null}
-          <span>{children ?? "🛒 Plan my week for free"}</span>
-          {!busy && <ArrowRight className="h-4 w-4" />}
+        <button
+          type="submit"
+          disabled={busy}
+          data-testid="try-it"
+          className="btn-accent btn-lg shrink-0 whitespace-nowrap"
+        >
+          {busy ? <Spinner /> : <ShoppingCart className="h-4 w-4 shrink-0" />}
+          <span>{children ?? "Plan my week for free"}</span>
+          {!busy && <ArrowRight className="h-4 w-4 shrink-0" />}
         </button>
       </div>
       {error && (

@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { ArrowRight, Check, MapPin, Receipt, Sparkles, Users, Scale, RefreshCw } from "lucide-react";
-import { Brand, BrandMark } from "@/components/Brand";
+import { Brand } from "@/components/Brand";
 import { ThemeToggle } from "@/components/Theme";
 import { ReceiptDemo } from "@/components/ReceiptDemo";
 import { getViewer } from "@/lib/auth";
@@ -78,45 +78,47 @@ export default async function Landing() {
 
       {/* Hero Stage */}
       <section className="ledger-grid relative border-b-2 border-line">
-        <div className="mx-auto grid max-w-6xl grid-cols-1 items-center gap-10 px-4 py-12 sm:px-6 lg:grid-cols-2 lg:gap-12 lg:py-20">
+        <div className="mx-auto grid max-w-6xl grid-cols-1 items-center gap-12 px-4 py-12 sm:px-6 lg:grid-cols-[1.15fr_0.85fr] lg:py-20">
           <div className="fade-up min-w-0">
-            <div className="mb-5 flex flex-wrap items-center gap-3.5">
-              <BrandMark size={84} priority className="shadow-lg shadow-wood-dark/20" />
-              <div className="space-y-1">
-                <span className="badge-green">The Inflation Buster</span>
-                <div className="font-mono text-[11px] font-bold uppercase tracking-wider text-ink-soft">
-                  Weekly Circular Ledger · 5-Mile Radius
-                </div>
-              </div>
+            <div className="inline-flex items-center gap-2 font-mono text-[11px] font-bold uppercase tracking-[0.18em] text-leaf-700">
+              <span className="h-2 w-2 rounded-full bg-leaf-600" aria-hidden />
+              <span>The Inflation Buster · 5-Mile Circular Scan</span>
             </div>
 
-            <h1 className="mt-4 font-display text-3xl font-extrabold leading-[1.12] tracking-tight sm:text-4xl lg:text-[2.65rem]">
-              <span className="block">Groceries are expensive.</span>
-              <span className="block">Your time is worth even more.</span>
-              <span className="mt-1 block text-leaf-700">YourGroceryGetter saves you time and money.</span>
-            </h1>
-
-            <p className="mt-5 max-w-xl text-base font-medium leading-relaxed text-ink sm:text-lg">
-              We turn local grocery deals into a personalized weekly meal plan and shopping list, built around your family and your budget.
+            <p className="mt-5 font-display text-lg font-medium italic text-ink-soft sm:text-xl">
+              Groceries are expensive. Your time is worth even more.
             </p>
 
-            <div className="mt-4 max-w-xl rounded-r-xl border-l-4 border-citrus-400 bg-surface/85 px-4 py-3 text-sm leading-relaxed">
-              <p className="font-semibold text-ink">
-                Dinner figured out. Less time planning. More money in your pocket.
-              </p>
-              <p className="mt-1 font-display text-base font-bold text-leaf-700">
+            <h1 className="mt-2 font-display text-4xl font-extrabold leading-[1.04] tracking-[-0.025em] text-ink sm:text-5xl lg:text-[3.45rem]">
+              Your GroceryGetter saves you{" "}
+              <span className="text-leaf-700 underline decoration-citrus-400 decoration-[5px] underline-offset-[6px]">
+                time &amp; money.
+              </span>
+            </h1>
+
+            <p className="mt-6 max-w-xl text-base leading-[1.65] text-ink-soft sm:text-[17px]">
+              We scan every weekly circular within 5 miles of you, find what&apos;s actually cheap, and turn it into a{" "}
+              <strong className="font-semibold text-ink">7-day meal plan</strong> and{" "}
+              <strong className="font-semibold text-ink">store-by-store shopping list</strong> built around your family and your budget.
+            </p>
+
+            <div className="mt-6 max-w-xl border-y border-dashed border-line-strong/75 py-3.5">
+              <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm font-semibold text-ink">
+                <span>Dinner figured out.</span>
+                <span className="text-brass" aria-hidden>&bull;</span>
+                <span>Less time planning.</span>
+                <span className="text-brass" aria-hidden>&bull;</span>
+                <span>More money in your pocket.</span>
+              </div>
+              <p className="mt-1 font-display text-sm font-semibold italic text-leaf-700">
                 Yes, it can be done. And we did it.
               </p>
             </div>
 
-            <p className="mt-4 max-w-xl text-sm leading-relaxed text-ink-soft sm:text-base">
-              GroceryGetter scans every weekly circular within 5 miles of you, finds what&apos;s actually cheap this week, and turns it into a 7-day meal plan and a store-by-store shopping list your whole household can check off together.
-            </p>
-
-            <div className="mt-7 space-y-3">
+            <div className="mt-7">
               {v ? (
                 <div className="flex flex-wrap items-center gap-3">
-                  <Link href="/app" className="btn-primary btn-lg">
+                  <Link href="/app" className="btn-accent btn-lg">
                     {v.isGuest ? "Back to my trial" : "See this week's deals near me"}
                     <ArrowRight className="h-4 w-4" />
                   </Link>
@@ -124,23 +126,26 @@ export default async function Landing() {
                 </div>
               ) : (
                 <>
-                  <HeroZipStart>🛒 Plan my week for free</HeroZipStart>
-                  <div className="flex flex-wrap items-center gap-3">
-                    <Link href="/signup" className="btn-secondary">Create free account</Link>
-                    <Link href="/pricing" className="btn-ghost">How Pro works</Link>
-                  </div>
+                  <HeroZipStart>Plan my week for free</HeroZipStart>
+                  <ul className="mt-3.5 flex flex-wrap gap-x-5 gap-y-1.5 font-mono text-[11.5px] font-semibold text-ink-soft">
+                    {["No signup required", "No credit card", "No app to download"].map((t) => (
+                      <li key={t} className="inline-flex items-center gap-1.5">
+                        <Check className="h-3.5 w-3.5 shrink-0 text-leaf-600" />
+                        <span>{t}</span>
+                      </li>
+                    ))}
+                  </ul>
+                  <p className="mt-4 text-xs text-ink-soft">
+                    Want to save your plan right away?{" "}
+                    <Link href="/signup" className="font-semibold text-leaf-700 underline decoration-leaf-600/40 underline-offset-4 transition hover:text-leaf-900 hover:decoration-leaf-700">Create free account</Link>
+                    <span className="mx-2 text-line-strong" aria-hidden>&middot;</span>
+                    <Link href="/pricing" className="font-semibold text-ink-soft underline decoration-line-strong underline-offset-4 transition hover:text-ink">
+                      How Pro works
+                    </Link>
+                  </p>
                 </>
               )}
             </div>
-
-            <ul className="mt-5 flex flex-wrap gap-x-5 gap-y-2 font-mono text-xs font-semibold text-ink-soft">
-              {["No signup required.", "No credit card.", "No app to download."].map((t) => (
-                <li key={t} className="inline-flex items-center gap-1.5">
-                  <Check className="h-3.5 w-3.5 shrink-0 text-leaf-600" />
-                  <span>{t}</span>
-                </li>
-              ))}
-            </ul>
           </div>
           <ReceiptDemo />
         </div>
