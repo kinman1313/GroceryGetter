@@ -26,6 +26,7 @@ export const ProfileInput = z.object({
   cookingSkill: z.enum(COOKING_SKILL_IDS).optional(),
   adventurousness: z.enum(ADVENTUROUSNESS_IDS).optional(),
   excludedStoreIds: z.array(z.string()).max(50).optional(),
+  weeklyDigestOptIn: z.boolean().optional(),
   onboarded: z.boolean().optional(),
 });
 export type ProfileInputT = z.infer<typeof ProfileInput>;
