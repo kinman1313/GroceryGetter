@@ -1,6 +1,6 @@
 import { env } from "@/lib/env";
 
-export type Email = { to: string; subject: string; html: string; text: string };
+export type Email = { to: string; subject: string; html: string; text: string; headers?: Record<string, string> };
 export type SendResult = { sent: true; id: string } | { sent: false; reason: "disabled" };
 
 export class EmailError extends Error {
@@ -14,6 +14,16 @@ export class EmailError extends Error {
  */
 export async function sendEmail(email: Email, idempotencyKey?: string): Promise<SendResult> {
   if (!env.email.enabled) return { sent: false, reason: "disabled" };
+  const payload: Record<string, unknown> = {
+    from: env.email.from,
+    to: [email.to],
+    reply_to: [env.email.replyTo],
+    subject: email.subject,
+    html: email.html,
+    text: email.text,
+  };
+  if (email.headers && Object.keys(email.headers).length > 0) payload.headers = email.headers;
+
   const res = await fetch("https://api.resend.com/emails", {
     method: "POST",
     headers: {
@@ -21,7 +31,7 @@ export async function sendEmail(email: Email, idempotencyKey?: string): Promise<
       "Content-Type": "application/json",
       ...(idempotencyKey ? { "Idempotency-Key": idempotencyKey.slice(0, 256) } : {}),
     },
-    body: JSON.stringify({ from: env.email.from, to: [email.to], reply_to: [env.email.replyTo], subject: email.subject, html: email.html, text: email.text }),
+    body: JSON.stringify(payload),
     signal: AbortSignal.timeout(15000),
   });
   const body = (await res.json().catch(() => ({}))) as { id?: string; message?: string };

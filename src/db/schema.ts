@@ -37,6 +37,8 @@ export const users = sqliteTable(
     avatarUpdatedAt: integer("avatar_updated_at"),
     /** Personal friend-referral code ("Give 2 months, get 2 months free Pro"); minted lazily for older rows. */
     referralCode: text("referral_code"),
+    /** Circular week key (YYYY-MM-DD) of the last Wednesday deals digest sent, for idempotency. */
+    lastDigestWeek: text("last_digest_week"),
   },
   (t) => [
     uniqueIndex("users_email_idx").on(t.email),
@@ -73,6 +75,8 @@ export const profiles = sqliteTable("profiles", {
   cookingSkill: text("cooking_skill", { enum: COOKING_SKILL_IDS }).notNull().default("everyday"),
   adventurousness: text("adventurousness", { enum: ADVENTUROUSNESS_IDS }).notNull().default("mix"),
   excludedStoreIds: json<string[]>("excluded_store_ids").notNull().default(sql`'[]'`),
+  /** Opt-in for the Wednesday morning "New Ads Are Live" weekly deals digest email. */
+  weeklyDigestOptIn: integer("weekly_digest_opt_in", { mode: "boolean" }).notNull().default(true),
   onboarded: integer("onboarded", { mode: "boolean" }).notNull().default(false),
   updatedAt: integer("updated_at").notNull().default(sql`(unixepoch() * 1000)`),
 });

@@ -2,7 +2,7 @@
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Save, CreditCard, KeyRound, Trash2, Store, MapPin, Dumbbell, Salad, Palette, ChefHat, ShieldAlert, Wallet } from "lucide-react";
+import { Save, CreditCard, KeyRound, Trash2, Store, MapPin, Dumbbell, Salad, Palette, ChefHat, ShieldAlert, Wallet, Mail } from "lucide-react";
 import type { Profile } from "@/db/schema";
 import { api, ApiError, fmtMoney } from "@/lib/client";
 import { Alert, Spinner, Toggle, cn } from "./ui";
@@ -117,7 +117,7 @@ export function SettingsPanel({ profile, user, billing, yearly = false, cards, l
         allergenFix?: { replaced: string[]; removed: string[] } | null;
       }>("/api/profile", { method: "PUT", json: patch });
       // An allergy tap only touches allergies, so unsaved edits elsewhere on the page are kept.
-      setP((cur) => (key === "allergens" ? { ...cur, allergens: r.profile.allergens } : r.profile));
+      setP((cur) => (key === "allergens" ? { ...cur, allergens: r.profile.allergens } : key === "digest" ? { ...cur, weeklyDigestOptIn: r.profile.weeklyDigestOptIn } : r.profile));
       const fix = r.allergenFix;
       if (fix) {
         return `Saved. This week's plan was updated for your allergies${fix.replaced.length ? `: replaced ${fix.replaced.join(", ")}` : ""}${fix.removed.length ? `${fix.replaced.length ? ";" : ":"} removed ${fix.removed.join(", ")} (no safe swap was available)` : ""}.`;
@@ -180,6 +180,7 @@ export function SettingsPanel({ profile, user, billing, yearly = false, cards, l
     ...(!guest
       ? [
           { href: "#store-cards", label: "Cards" },
+          { href: "#notifications", label: "Emails" },
           { href: "#billing", label: "Billing" },
           { href: "#security", label: "Security" },
         ]
@@ -684,12 +685,46 @@ export function SettingsPanel({ profile, user, billing, yearly = false, cards, l
 
       {!guest && (
         <>
-          {/* 07 · Plan and Billing */}
-          <section id="billing" className="card scroll-mt-24 overflow-hidden">
+          {/* 07 · Weekly Deals Email */}
+          <section id="notifications" className="card scroll-mt-24 overflow-hidden">
             <div className="wood-trim" aria-hidden />
             <div className="p-5 sm:p-6">
               <SectionHeader
                 index="07"
+                icon={Mail}
+                title="Weekly deals email"
+                subtitle="Every Wednesday morning after fresh circulars load, we send your top 4 steepest local deals and a one-tap link to plan your week."
+                badge={<span className={p.weeklyDigestOptIn ? "badge-green" : "badge-gray"}>{p.weeklyDigestOptIn ? "On" : "Off"}</span>}
+              />
+              <div className="ticket-edge mt-4 flex flex-wrap items-center justify-between gap-4 p-4 text-sm">
+                <div className="min-w-0 flex-1">
+                  <div className="font-semibold text-ink">Wednesday &ldquo;New Ads Are Live&rdquo; digest</div>
+                  <p className="mt-0.5 text-xs leading-relaxed text-ink-soft">
+                    Sent to <span className="font-mono">{user.email}</span> around 7:00 AM Central when new ads are ready for {p.zip ? `ZIP ${p.zip}` : "your area"}. One email a week, one-click unsubscribe anytime.
+                  </p>
+                </div>
+                <Toggle
+                  checked={p.weeklyDigestOptIn}
+                  label="Wednesday weekly deals email"
+                  onChange={(v) => {
+                    setP((cur) => ({ ...cur, weeklyDigestOptIn: v }));
+                    save(
+                      "digest",
+                      { weeklyDigestOptIn: v },
+                      v ? "Wednesday deals email turned on" : "Wednesday deals email turned off",
+                    );
+                  }}
+                />
+              </div>
+            </div>
+          </section>
+
+          {/* 08 · Plan and Billing */}
+          <section id="billing" className="card scroll-mt-24 overflow-hidden">
+            <div className="wood-trim" aria-hidden />
+            <div className="p-5 sm:p-6">
+              <SectionHeader
+                index="08"
                 icon={CreditCard}
                 title="Plan and billing"
                 badge={<span className={user.isPro ? "badge-green" : "badge-amber"}>{user.isPro ? "Pro" : "Free"}</span>}
@@ -798,7 +833,7 @@ export function SettingsPanel({ profile, user, billing, yearly = false, cards, l
           {/* 08 · Security & Danger Zone */}
           <div id="security" className="grid scroll-mt-24 gap-5 lg:grid-cols-2">
             <section className="card-ledger p-5 sm:p-6">
-              <SectionHeader index="08" icon={KeyRound} title="Password" subtitle="Use at least 8 characters." />
+              <SectionHeader index="09" icon={KeyRound} title="Password" subtitle="Use at least 8 characters." />
               <form
                 className="mt-4 space-y-3"
                 onSubmit={(e) => {

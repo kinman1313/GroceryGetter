@@ -120,6 +120,13 @@
       "when": 1798176601639,
       "tag": "0016_pro_referrals",
       "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "6",
+      "when": 1798371040252,
+      "tag": "0017_weekly_digest",
+      "breakpoints": true
     }
   ]
 }
