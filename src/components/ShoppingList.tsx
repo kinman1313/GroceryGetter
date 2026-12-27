@@ -1,7 +1,25 @@
 "use client";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { useRouter } from "next/navigation";
-import { Check, CheckCheck, Plus, Trash2, ShoppingCart, ExternalLink, Share2, Users, RotateCcw, Package, ScanBarcode, Scissors, CreditCard, Store } from "lucide-react";
+import {
+  Check,
+  CheckCheck,
+  Plus,
+  Trash2,
+  ShoppingCart,
+  ExternalLink,
+  Share2,
+  Users,
+  RotateCcw,
+  Package,
+  ScanBarcode,
+  Scissors,
+  CreditCard,
+  Store,
+  Sun,
+  WifiOff,
+  RefreshCw,
+} from "lucide-react";
 import Link from "next/link";
 import type { StoreCardHint } from "@/lib/services/loyalty";
 import { LoyaltyBarcode } from "./LoyaltyBarcode";
@@ -15,6 +33,89 @@ import { AISLE_ORDER } from "@/data/catalog";
 
 type Resp = { list: List; items: ShoppingListItem[]; version: number; me: string; stores?: StoreCardHint[] } | { unchanged: true; version: number };
 type Handoff = { provider: string; url: string; items: number; estimatedBasketCents: number; note: string; mode: "api" | "link"; attributed?: boolean };
+
+type WakeLockSentinelLike = {
+  released?: boolean;
+  release: () => Promise<void>;
+  addEventListener?: (type: "release", listener: () => void) => void;
+};
+type NavigatorWithWakeLock = Navigator & {
+  wakeLock?: { request: (type: "screen") => Promise<WakeLockSentinelLike> };
+};
+
+type CachedList = {
+  list: List;
+  items: ShoppingListItem[];
+  version: number;
+  hints: StoreCardHint[];
+  savedAt: number;
+};
+type PendingQueue = Record<string, { listId: string; checked: boolean }>;
+
+const CACHE_KEY = "gg-aisle-list-cache-v1";
+const QUEUE_KEY = "gg-aisle-toggle-queue-v1";
+
+function readCache(): CachedList | null {
+  try {
+    const raw = localStorage.getItem(CACHE_KEY);
+    return raw ? (JSON.parse(raw) as CachedList) : null;
+  } catch {
+    return null;
+  }
+}
+
+function writeCache(data: Omit<CachedList, "savedAt">) {
+  try {
+    localStorage.setItem(CACHE_KEY, JSON.stringify({ ...data, savedAt: Date.now() }));
+  } catch {
+    // Ignore storage quota or private-mode errors.
+  }
+}
+
+function readQueue(): PendingQueue {
+  try {
+    const raw = localStorage.getItem(QUEUE_KEY);
+    return raw ? (JSON.parse(raw) as PendingQueue) : {};
+  } catch {
+    return {};
+  }
+}
+
+function writeQueue(q: PendingQueue) {
+  try {
+    if (Object.keys(q).length === 0) localStorage.removeItem(QUEUE_KEY);
+    else localStorage.setItem(QUEUE_KEY, JSON.stringify(q));
+  } catch {
+    // Ignore storage errors.
+  }
+}
+
+function applyQueue(rows: ShoppingListItem[], listId: string, queue: PendingQueue, me: string): ShoppingListItem[] {
+  const keys = Object.keys(queue);
+  if (!keys.length) return rows;
+  return rows.map((item) => {
+    const entry = queue[item.id];
+    if (!entry || entry.listId !== listId) return item;
+    return { ...item, checked: entry.checked, checkedBy: entry.checked ? me : null, cartStatus: null };
+  });
+}
+
+function subscribeOnline(cb: () => void) {
+  window.addEventListener("online", cb);
+  window.addEventListener("offline", cb);
+  return () => {
+    window.removeEventListener("online", cb);
+    window.removeEventListener("offline", cb);
+  };
+}
+
+const noopSubscribe = () => () => {};
+
+function isConnectivityError(err: unknown): boolean {
+  if (typeof navigator !== "undefined" && !navigator.onLine) return true;
+  if (err instanceof ApiError) return err.status >= 500 || err.status === 0;
+  return true;
+}
 
 export function ShoppingList({
   me,
@@ -45,38 +146,185 @@ export function ShoppingList({
   const [finishing, setFinishing] = useState(false);
   const [hideChecked, setHideChecked] = useState(false);
   const [synced, setSynced] = useState<number | null>(null);
-  const versionRef = useRef(0);
   const [hints, setHints] = useState<StoreCardHint[]>([]);
   const [showCard, setShowCard] = useState<string | null>(null);
+  const [offlineMode, setOfflineMode] = useState(false);
+  const [pendingCount, setPendingCount] = useState(0);
+  const [wakeWanted, setWakeWanted] = useState(false);
+  const [wakeActive, setWakeActive] = useState(false);
+
+  const versionRef = useRef(0);
+  const listRef = useRef<List | null>(null);
+  const flushingRef = useRef(false);
+  const wakeSentinelRef = useRef<WakeLockSentinelLike | null>(null);
+
+  const isOnline = useSyncExternalStore(subscribeOnline, () => navigator.onLine, () => true);
+  const wakeSupported = useSyncExternalStore(
+    noopSubscribe,
+    () => typeof navigator !== "undefined" && "wakeLock" in navigator,
+    () => false,
+  );
+
+  // Screen Wake Lock: keeps the list lit while pushing a cart; auto-reacquires on tab return.
+  useEffect(() => {
+    if (!wakeWanted || !wakeSupported) {
+      const sentinel = wakeSentinelRef.current;
+      wakeSentinelRef.current = null;
+      sentinel?.release().catch(() => {});
+      return;
+    }
+
+    let cancelled = false;
+    const acquire = async () => {
+      if (cancelled || document.visibilityState !== "visible") return;
+      const wl = (navigator as NavigatorWithWakeLock).wakeLock;
+      if (!wl) return;
+      try {
+        const sentinel = await wl.request("screen");
+        if (cancelled) {
+          sentinel.release().catch(() => {});
+          return;
+        }
+        wakeSentinelRef.current = sentinel;
+        setWakeActive(true);
+        sentinel.addEventListener?.("release", () => {
+          if (wakeSentinelRef.current === sentinel) {
+            wakeSentinelRef.current = null;
+            setWakeActive(false);
+          }
+        });
+      } catch {
+        if (!cancelled) setWakeActive(false);
+      }
+    };
+
+    void acquire();
+    const onVis = () => {
+      if (document.visibilityState === "visible") void acquire();
+    };
+    document.addEventListener("visibilitychange", onVis);
+    return () => {
+      cancelled = true;
+      document.removeEventListener("visibilitychange", onVis);
+      const sentinel = wakeSentinelRef.current;
+      wakeSentinelRef.current = null;
+      sentinel?.release().catch(() => {});
+    };
+  }, [wakeWanted, wakeSupported]);
+
+  const flushQueue = useCallback(async (): Promise<boolean> => {
+    if (flushingRef.current) return false;
+    const queue = readQueue();
+    const entries = Object.entries(queue);
+    if (!entries.length || (typeof navigator !== "undefined" && !navigator.onLine)) return false;
+
+    flushingRef.current = true;
+    let flushedAny = false;
+    const nextQueue: PendingQueue = { ...queue };
+    try {
+      for (const [itemId, entry] of entries) {
+        try {
+          await api(`/api/list/items/${itemId}`, { method: "PATCH", json: { checked: entry.checked } });
+          delete nextQueue[itemId];
+          flushedAny = true;
+        } catch (err) {
+          if (err instanceof ApiError && err.status === 404) {
+            delete nextQueue[itemId];
+            flushedAny = true;
+          } else {
+            break;
+          }
+        }
+      }
+      writeQueue(nextQueue);
+      setPendingCount(Object.keys(nextQueue).length);
+    } finally {
+      flushingRef.current = false;
+    }
+    return flushedAny;
+  }, []);
 
   const load = useCallback(async () => {
     try {
+      const flushed = await flushQueue();
+      if (flushed) versionRef.current = 0;
+
       const r = await api<Resp>(`/api/list?since=${versionRef.current}`);
+      setOfflineMode(false);
+      setError(null);
       if ("unchanged" in r) return;
+
+      const queue = readQueue();
+      const mergedItems = applyQueue(r.items, r.list.id, queue, me);
       versionRef.current = r.version;
+      listRef.current = r.list;
       setVersion(r.version);
       setList(r.list);
-      setItems(r.items);
+      setItems(mergedItems);
       setHints(r.stores ?? []);
       setSynced(Date.now());
-      setError(null);
+      setPendingCount(Object.keys(queue).length);
+      writeCache({ list: r.list, items: mergedItems, version: r.version, hints: r.stores ?? [] });
     } catch (e) {
+      if (isConnectivityError(e)) {
+        setOfflineMode(true);
+        const queue = readQueue();
+        setPendingCount(Object.keys(queue).length);
+        if (!listRef.current) {
+          const cached = readCache();
+          if (cached) {
+            const merged = applyQueue(cached.items, cached.list.id, queue, me);
+            listRef.current = cached.list;
+            versionRef.current = cached.version;
+            setList(cached.list);
+            setItems(merged);
+            setHints(cached.hints);
+            setVersion(cached.version);
+            setSynced(cached.savedAt);
+            setError(null);
+            return;
+          }
+        } else {
+          setError(null);
+          return;
+        }
+      }
       setError(e instanceof ApiError ? e.message : "Lost connection");
     }
-  }, []);
+  }, [flushQueue, me]);
 
   useEffect(() => {
-    load();
+    const init = setTimeout(() => {
+      void load();
+    }, 0);
     const t = setInterval(() => {
-      if (document.visibilityState === "visible") load();
+      if (document.visibilityState === "visible") void load();
     }, 4000);
-    const onVis = () => load();
+    const onVis = () => {
+      if (document.visibilityState === "visible") void load();
+    };
+    const onOnline = () => {
+      versionRef.current = 0;
+      void load();
+    };
     document.addEventListener("visibilitychange", onVis);
+    window.addEventListener("online", onOnline);
     return () => {
+      clearTimeout(init);
       clearInterval(t);
       document.removeEventListener("visibilitychange", onVis);
+      window.removeEventListener("online", onOnline);
     };
   }, [load]);
+
+  const queueChanges = useCallback((updates: { id: string; checked: boolean }[], listId: string) => {
+    const q = readQueue();
+    for (const u of updates) {
+      q[u.id] = { listId, checked: u.checked };
+    }
+    writeQueue(q);
+    setPendingCount(Object.keys(q).length);
+  }, []);
 
   async function toggle(item: ShoppingListItem) {
     const next = !item.checked;
@@ -84,13 +332,33 @@ export function ShoppingList({
     const clearsAisle = next && aislePeers.length > 0 && aislePeers.every((x) => (x.id === item.id ? true : x.checked));
     hapticTick(clearsAisle ? [12, 35, 16] : 10);
 
-    setItems((xs) => xs.map((x) => (x.id === item.id ? { ...x, checked: next, checkedBy: next ? me : null, cartStatus: null } : x)));
+    const updatedItems = items.map((x) => (x.id === item.id ? { ...x, checked: next, checkedBy: next ? me : null, cartStatus: null } : x));
+    setItems(updatedItems);
+    if (list) writeCache({ list, items: updatedItems, version, hints });
+
+    if (typeof navigator !== "undefined" && !navigator.onLine) {
+      if (list) queueChanges([{ id: item.id, checked: next }], list.id);
+      setOfflineMode(true);
+      return;
+    }
+
     try {
       await api(`/api/list/items/${item.id}`, { method: "PATCH", json: { checked: next } });
+      const q = readQueue();
+      if (item.id in q) {
+        delete q[item.id];
+        writeQueue(q);
+        setPendingCount(Object.keys(q).length);
+      }
       versionRef.current = 0;
       await load();
-    } catch {
-      setItems((xs) => xs.map((x) => (x.id === item.id ? item : x)));
+    } catch (err) {
+      if (isConnectivityError(err) && list) {
+        queueChanges([{ id: item.id, checked: next }], list.id);
+        setOfflineMode(true);
+      } else {
+        setItems((xs) => xs.map((x) => (x.id === item.id ? item : x)));
+      }
     }
   }
 
@@ -125,16 +393,32 @@ export function ShoppingList({
     if (!list || bulkBusy) return;
     setBulkBusy(true);
     hapticTick([12, 35, 16]);
-    setItems((xs) =>
-      xs.map((x) => (x.storeName === "Pantry" ? x : { ...x, checked: true, checkedBy: me, cartStatus: null })),
-    );
+    const targets = items.filter((x) => x.storeName !== "Pantry" && !x.checked);
+    const updated = items.map((x) => (x.storeName === "Pantry" ? x : { ...x, checked: true, checkedBy: me, cartStatus: null }));
+    setItems(updated);
+    writeCache({ list, items: updated, version, hints });
+
+    if (typeof navigator !== "undefined" && !navigator.onLine) {
+      queueChanges(targets.map((x) => ({ id: x.id, checked: true })), list.id);
+      setOfflineMode(true);
+      setBulkBusy(false);
+      return;
+    }
+
     try {
       await api("/api/list/check-all", { method: "POST", json: { listId: list.id, checked: true } });
+      writeQueue({});
+      setPendingCount(0);
       versionRef.current = 0;
       await load();
     } catch (e) {
-      setError(e instanceof ApiError ? e.message : "Could not check all items");
-      await load();
+      if (isConnectivityError(e)) {
+        queueChanges(targets.map((x) => ({ id: x.id, checked: true })), list.id);
+        setOfflineMode(true);
+      } else {
+        setError(e instanceof ApiError ? e.message : "Could not check all items");
+        await load();
+      }
     } finally {
       setBulkBusy(false);
     }
@@ -144,14 +428,32 @@ export function ShoppingList({
     if (!list || bulkBusy) return;
     setBulkBusy(true);
     hapticTick(8);
-    setItems((xs) => xs.map((x) => ({ ...x, checked: false, checkedBy: null, cartStatus: null })));
+    const targets = items.filter((x) => x.checked);
+    const updated = items.map((x) => ({ ...x, checked: false, checkedBy: null, cartStatus: null }));
+    setItems(updated);
+    writeCache({ list, items: updated, version, hints });
+
+    if (typeof navigator !== "undefined" && !navigator.onLine) {
+      queueChanges(targets.map((x) => ({ id: x.id, checked: false })), list.id);
+      setOfflineMode(true);
+      setBulkBusy(false);
+      return;
+    }
+
     try {
       await api("/api/list/clear", { method: "POST", json: { listId: list.id } });
+      writeQueue({});
+      setPendingCount(0);
       versionRef.current = 0;
       await load();
     } catch (e) {
-      setError(e instanceof ApiError ? e.message : "Could not uncheck items");
-      await load();
+      if (isConnectivityError(e)) {
+        queueChanges(targets.map((x) => ({ id: x.id, checked: false })), list.id);
+        setOfflineMode(true);
+      } else {
+        setError(e instanceof ApiError ? e.message : "Could not uncheck items");
+        await load();
+      }
     } finally {
       setBulkBusy(false);
     }
@@ -220,6 +522,7 @@ export function ShoppingList({
   const est = open.reduce((s, i) => s + i.estPriceCents, 0);
   const total = shop.reduce((s, i) => s + i.estPriceCents, 0);
   const retail = shop.reduce((s, i) => s + i.retailPriceCents, 0);
+  const showOffline = offlineMode || !isOnline;
 
   if (!list) return error ? <Alert tone="error">{error}</Alert> : <div className="flex justify-center py-20"><Spinner className="h-6 w-6 text-leaf-600" /></div>;
 
@@ -235,10 +538,51 @@ export function ShoppingList({
             <span className="font-mono text-[11px] font-bold uppercase tracking-widest text-citrus-600">
               Aisle-by-Aisle Ledger
             </span>
-            <span className="inline-flex items-center gap-1.5 rounded-full border border-leaf-600/30 bg-leaf-50 px-2 py-0.5 font-mono text-[10px] font-bold uppercase text-leaf-700">
-              <span className="h-1.5 w-1.5 rounded-full bg-leaf-600" aria-hidden />
-              Live · synced {synced ? timeAgo(synced) : "…"}
-            </span>
+            {showOffline ? (
+              <span
+                role="status"
+                className="inline-flex items-center gap-1.5 rounded-full border border-citrus-600/40 bg-citrus-100 px-2.5 py-0.5 font-mono text-[10px] font-bold uppercase text-citrus-600"
+                title="Check-offs are saved on this device and sync automatically when signal returns."
+              >
+                <WifiOff className="h-3 w-3" aria-hidden />
+                Offline · {pendingCount > 0 ? `${pendingCount} queued to sync` : "cached list"}
+              </span>
+            ) : pendingCount > 0 ? (
+              <span
+                role="status"
+                className="inline-flex items-center gap-1.5 rounded-full border border-citrus-600/40 bg-citrus-100 px-2.5 py-0.5 font-mono text-[10px] font-bold uppercase text-citrus-600"
+              >
+                <RefreshCw className="h-3 w-3 animate-spin" aria-hidden />
+                Syncing {pendingCount}…
+              </span>
+            ) : (
+              <span className="inline-flex items-center gap-1.5 rounded-full border border-leaf-600/30 bg-leaf-50 px-2 py-0.5 font-mono text-[10px] font-bold uppercase text-leaf-700">
+                <span className="h-1.5 w-1.5 rounded-full bg-leaf-600" aria-hidden />
+                Live · synced {synced ? timeAgo(synced) : "…"}
+              </span>
+            )}
+            {wakeSupported && (
+              <button
+                type="button"
+                aria-pressed={wakeWanted}
+                onClick={() => {
+                  hapticTick(8);
+                  const next = !wakeWanted;
+                  setWakeWanted(next);
+                  if (!next) setWakeActive(false);
+                }}
+                title="Keep your phone screen lit while shopping in the aisles"
+                className={cn(
+                  "inline-flex cursor-pointer items-center gap-1.5 rounded-full border px-2.5 py-0.5 font-mono text-[10px] font-bold uppercase transition",
+                  wakeWanted
+                    ? "border-citrus-600/50 bg-citrus-100 text-ink shadow-xs"
+                    : "border-line-strong/70 bg-surface text-ink-soft hover:border-leaf-600 hover:text-ink",
+                )}
+              >
+                <Sun className={cn("h-3 w-3", wakeActive ? "text-citrus-600" : "text-ink-soft")} aria-hidden />
+                {wakeWanted ? (wakeActive ? "Screen awake" : "Waking…") : "Keep screen awake"}
+              </button>
+            )}
           </div>
           <h1 className="mt-1 font-display text-3xl font-extrabold tracking-tight">{list.name}</h1>
           <p className="mt-1 font-mono text-xs text-ink-soft">
@@ -248,10 +592,10 @@ export function ShoppingList({
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          <button type="button" className="btn-secondary" onClick={() => setCartOpen(true)} disabled={!open.length}>
+          <button type="button" className="btn-secondary" onClick={() => setCartOpen(true)} disabled={!open.length || showOffline}>
             <ShoppingCart className="h-4 w-4" />Send to cart
           </button>
-          <button type="button" className="btn-secondary" onClick={() => setDoneOpen(true)} disabled={!shop.length}>
+          <button type="button" className="btn-secondary" onClick={() => setDoneOpen(true)} disabled={!shop.length || showOffline}>
             <Check className="h-4 w-4" />Finish trip
           </button>
           <ReceiptScanner variant="primary" label="Scan receipt" />
@@ -306,11 +650,12 @@ export function ShoppingList({
       <form onSubmit={add} className="flex gap-2">
         <input
           className="input"
-          placeholder="Add anything: tortillas, dish soap, 2 lb carrots…"
+          placeholder={showOffline ? "Reconnect to add new items (check-offs still work offline)" : "Add anything: tortillas, dish soap, 2 lb carrots…"}
           value={newItem}
+          disabled={showOffline}
           onChange={(e) => setNewItem(e.target.value)}
         />
-        <button type="submit" className="btn-primary shrink-0" disabled={adding || !newItem.trim()}>
+        <button type="submit" className="btn-primary shrink-0" disabled={adding || !newItem.trim() || showOffline}>
           {adding ? <Spinner /> : <Plus className="h-4 w-4" />}Add
         </button>
       </form>
@@ -460,6 +805,7 @@ export function ShoppingList({
                               <button
                                 type="button"
                                 onClick={() => remove(i)}
+                                disabled={showOffline}
                                 className="btn-ghost -mr-2 h-9 w-9 p-0 text-ink-soft opacity-65 transition hover:text-tomato-600 sm:opacity-0 sm:group-hover:opacity-100 sm:focus:opacity-100"
                                 aria-label="Remove"
                               >
@@ -671,9 +1017,7 @@ function StorePrep({ hint, onShowCard }: { hint: StoreCardHint | undefined; onSh
 
 /**
  * Instacart Developer Platform CTA. Instacart's review requires the approved label ("Shop on Instacart"), the dark,
- * light or white theme, a 46px tall pill with a 29.5px radius and the full-color 22px logo. The logo file comes
- * from the Instacart Developer Dashboard (Design > Instacart logos) and goes in public/brand/instacart-logo.svg;
- * until it is there the image hides itself. Check the theme colors against the dashboard before the review demo.
+ * light or white theme, a 46px tall pill with a 29.5px radius and the full-color 22px logo.
  */
 function InstacartCta({ busy, onClick }: { busy: boolean; onClick: () => void }) {
   return (

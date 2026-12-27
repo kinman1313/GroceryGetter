@@ -12,9 +12,17 @@ import type { Profile } from "@/db/schema";
 
 const STEPS = ["Location", "Household", "Budget", "Diet", "Kitchen", "Macros", "Pantry"] as const;
 
-export function OnboardingWizard({ profile, quickPicks }: { profile: Profile; quickPicks: { id: string; name: string }[] }) {
+export function OnboardingWizard({
+  profile,
+  quickPicks,
+  startAfterZip = false,
+}: {
+  profile: Profile;
+  quickPicks: { id: string; name: string }[];
+  startAfterZip?: boolean;
+}) {
   const router = useRouter();
-  const [step, setStep] = useState(0);
+  const [step, setStep] = useState(startAfterZip && profile.zip ? 1 : 0);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [zip, setZip] = useState(profile.zip ?? "");
@@ -115,6 +123,22 @@ export function OnboardingWizard({ profile, quickPicks }: { profile: Profile; qu
             {Math.round(((step + 1) / STEPS.length) * 100)}%
           </span>
         </div>
+
+        {startAfterZip && zip && step > 0 && (
+          <div className="mb-5 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-leaf-500/35 bg-leaf-50/75 px-3.5 py-2 text-xs text-leaf-900">
+            <span className="inline-flex items-center gap-1.5 font-medium">
+              <Radio className="h-3.5 w-3.5 shrink-0 text-leaf-700" />
+              Scanning weekly circulars within <b className="font-mono">{radius} mi</b> of <b className="font-mono">{zip}</b> while you finish setup.
+            </span>
+            <button
+              type="button"
+              onClick={() => setStep(0)}
+              className="cursor-pointer font-mono text-[11px] font-bold text-leaf-700 underline underline-offset-2 hover:text-leaf-900"
+            >
+              Change ZIP
+            </button>
+          </div>
+        )}
 
         {error && <Alert tone="error" className="mb-5">{error}</Alert>}
 

@@ -1,11 +1,76 @@
 "use client";
-import { useState } from "react";
+import { useState, type FormEvent } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ArrowRight, Lock, Sparkles, Ticket } from "lucide-react";
+import { ArrowRight, Lock, MapPin, Sparkles, Ticket } from "lucide-react";
 import { api, ApiError } from "@/lib/client";
 import { PRO_TRIAL_DAYS } from "@/lib/auth/access";
 import { Alert, Spinner, cn } from "./ui";
+
+/** Landing-page hero form: optional 5-digit ZIP paired directly with the "Plan my week for free" guest CTA. */
+export function HeroZipStart({ children }: { children?: React.ReactNode }) {
+  const router = useRouter();
+  const [zip, setZip] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  async function submit(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    const clean = zip.trim();
+    if (clean.length > 0 && !/^\d{5}$/.test(clean)) {
+      setError("Enter a 5-digit US ZIP code (or leave it blank to pick next).");
+      return;
+    }
+    setBusy(true);
+    setError(null);
+    try {
+      const r = await api<{ next: string }>("/api/auth/guest", {
+        method: "POST",
+        json: clean ? { zip: clean } : {},
+      });
+      router.push(r.next);
+      router.refresh();
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : "Something went wrong. Try again.");
+      setBusy(false);
+    }
+  }
+
+  return (
+    <form onSubmit={submit} className="w-full max-w-xl">
+      <div className="flex flex-col gap-2.5 rounded-2xl border border-line-strong/75 bg-surface/95 p-2 shadow-[var(--shadow-card)] sm:flex-row sm:items-center">
+        <label className="relative flex-1">
+          <span className="sr-only">5-digit ZIP code</span>
+          <MapPin className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-leaf-700" />
+          <input
+            type="text"
+            inputMode="numeric"
+            autoComplete="postal-code"
+            maxLength={5}
+            value={zip}
+            onChange={(e) => {
+              setZip(e.target.value.replace(/\D/g, "").slice(0, 5));
+              if (error) setError(null);
+            }}
+            placeholder="Your ZIP (e.g. 75013)"
+            aria-label="5-digit US ZIP code"
+            className="input min-h-[48px] border-transparent bg-surface-2/80 pl-10 font-mono text-base font-bold tracking-[0.14em] tabular-nums shadow-none placeholder:font-sans placeholder:text-sm placeholder:font-normal placeholder:tracking-normal focus:border-leaf-600 focus:bg-surface"
+          />
+        </label>
+        <button type="submit" disabled={busy} data-testid="try-it" className="btn-primary btn-lg shrink-0 whitespace-nowrap">
+          {busy ? <Spinner /> : null}
+          <span>{children ?? "🛒 Plan my week for free"}</span>
+          {!busy && <ArrowRight className="h-4 w-4" />}
+        </button>
+      </div>
+      {error && (
+        <Alert tone="error" className="mt-2.5">
+          {error} <Link href="/signup" className="underline">Create a free account</Link>
+        </Alert>
+      )}
+    </form>
+  );
+}
 
 /** Landing-page button: starts a guest session and drops the visitor straight into setup. */
 export function TryItButton({
