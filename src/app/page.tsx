@@ -5,7 +5,7 @@ import { Brand, BrandMark } from "@/components/Brand";
 import { ThemeToggle } from "@/components/Theme";
 import { ReceiptDemo } from "@/components/ReceiptDemo";
 import { getViewer } from "@/lib/auth";
-import { TryItButton } from "@/components/GuestPrompts";
+import { HeroZipStart, TryItButton } from "@/components/GuestPrompts";
 import { env } from "@/lib/env";
 import { safeJsonLd } from "@/lib/public-recipes";
 
@@ -113,17 +113,24 @@ export default async function Landing() {
               GroceryGetter scans every weekly circular within 5 miles of you, finds what&apos;s actually cheap this week, and turns it into a 7-day meal plan and a store-by-store shopping list your whole household can check off together.
             </p>
 
-            <div className="mt-7 flex flex-wrap items-center gap-3">
+            <div className="mt-7 space-y-3">
               {v ? (
-                <Link href="/app" className="btn-primary btn-lg">
-                  {v.isGuest ? "Back to my trial" : "See this week's deals near me"}
-                  <ArrowRight className="h-4 w-4" />
-                </Link>
+                <div className="flex flex-wrap items-center gap-3">
+                  <Link href="/app" className="btn-primary btn-lg">
+                    {v.isGuest ? "Back to my trial" : "See this week's deals near me"}
+                    <ArrowRight className="h-4 w-4" />
+                  </Link>
+                  <Link href="/pricing" className="btn-ghost btn-lg">How Pro works</Link>
+                </div>
               ) : (
-                <TryItButton>🛒 Plan my week for free</TryItButton>
+                <>
+                  <HeroZipStart>🛒 Plan my week for free</HeroZipStart>
+                  <div className="flex flex-wrap items-center gap-3">
+                    <Link href="/signup" className="btn-secondary">Create free account</Link>
+                    <Link href="/pricing" className="btn-ghost">How Pro works</Link>
+                  </div>
+                </>
               )}
-              {!v && <Link href="/signup" className="btn-secondary btn-lg">Create free account</Link>}
-              <Link href="/pricing" className="btn-ghost btn-lg">How Pro works</Link>
             </div>
 
             <ul className="mt-5 flex flex-wrap gap-x-5 gap-y-2 font-mono text-xs font-semibold text-ink-soft">
