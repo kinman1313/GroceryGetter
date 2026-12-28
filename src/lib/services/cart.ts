@@ -1,4 +1,4 @@
-import { eq } from "drizzle-orm";
+import { and, eq, inArray } from "drizzle-orm";
 import { getDb, schema } from "@/db";
 import type { ShoppingListItem, Store } from "@/db/schema";
 import { env } from "@/lib/env";
@@ -115,19 +115,63 @@ export function walmartTrackedUrl(target: string, cfg: { affiliateId: string; tr
 }
 
 /**
- * Walmart handoff. A true add-to-cart link (affil.walmart.com/cart/addToCart?items=ID|QTY) needs Walmart item IDs,
- * which we don't have, so this opens a walmart.com search for the list, wrapped in the Impact link when configured.
+ * Walmart's affiliate add-to-cart link: every item ID with its quantity, added to the shopper's walmart.com cart in
+ * one tap. Quantities are whole packages; a line bought by the pound counts as one package (Walmart sells those
+ * by the tray). Walmart caps how many items one link can carry, so very long lists keep their first 50.
+ */
+export function walmartCartUrl(lines: { itemId: string; qty: number; unitLabel?: string | null }[]): string | null {
+  const parts: string[] = [];
+  const seen = new Set<string>();
+  for (const l of lines) {
+    if (!/^\d+$/.test(l.itemId) || seen.has(l.itemId)) continue;
+    seen.add(l.itemId);
+    const qty = /^\s*lb\b/i.test(l.unitLabel ?? "") ? 1 : Math.max(1, Math.min(12, Math.round(l.qty)));
+    parts.push(`${l.itemId}|${qty}`);
+    if (parts.length >= 50) break;
+  }
+  return parts.length ? `https://affil.walmart.com/cart/addToCart?items=${parts.join(",")}` : null;
+}
+
+/**
+ * Walmart handoff. Lines priced from Walmart's own products (the Walmart affiliate API) carry Walmart item IDs, so
+ * those go straight into the shopper's Walmart cart. Anything else on the list opens as a walmart.com search.
+ * Either link is wrapped in the Impact tracking link when the affiliate account is configured.
  */
 export async function walmartHandoff(userId: string, householdId: string, listId: string): Promise<Handoff> {
   const { items } = await getList(householdId, listId);
   const open = openItems(items);
   const basket = open.reduce((s, i) => s + i.estPriceCents, 0);
-  const q = open.slice(0, 10).map((i) => i.label.split(",")[0]).join(" ");
-  const search = `https://www.walmart.com/search?q=${encodeURIComponent(q)}`;
+  const itemIds = await walmartItemIds(open.map((i) => i.dealId).filter((id): id is string => Boolean(id)));
+  const inCart = open.filter((i) => i.dealId && itemIds.has(i.dealId));
+  const rest = open.filter((i) => !(i.dealId && itemIds.has(i.dealId)));
+  const cartUrl = walmartCartUrl(inCart.map((i) => ({ itemId: itemIds.get(i.dealId!)!, qty: i.qty, unitLabel: i.unitLabel })));
+  let target: string;
+  let note: string;
+  if (cartUrl) {
+    target = cartUrl;
+    note = rest.length
+      ? `Adds ${inCart.length} item${inCart.length === 1 ? "" : "s"} to your Walmart cart. Search Walmart for the other ${rest.length} yourself. The price on Walmart.com is the one you pay.`
+      : `Adds your ${inCart.length} item${inCart.length === 1 ? "" : "s"} to your Walmart cart. The price on Walmart.com is the one you pay.`;
+  } else {
+    const q = open.slice(0, 10).map((i) => i.label.split(",")[0]).join(" ");
+    target = `https://www.walmart.com/search?q=${encodeURIComponent(q)}`;
+    note = "Opens Walmart search with your list so you can add items to your cart.";
+  }
   const attributed = env.walmart.enabled;
   const clickId = await logClick(userId, listId, "walmart", basket, attributed);
-  const url = attributed ? walmartTrackedUrl(search, env.walmart, clickId) : search;
-  return { provider: "walmart", url, items: open.length, estimatedBasketCents: basket, note: "Opens Walmart search with your list so you can add items to your cart.", mode: "link", attributed };
+  const url = attributed ? walmartTrackedUrl(target, env.walmart, clickId) : target;
+  return { provider: "walmart", url, items: open.length, estimatedBasketCents: basket, note, mode: "link", attributed };
+}
+
+/** Walmart item IDs for the list's Walmart-priced lines, by deal id (a Walmart deal's external ID is its item ID). */
+async function walmartItemIds(dealIds: string[]): Promise<Map<string, string>> {
+  const out = new Map<string, string>();
+  if (!dealIds.length) return out;
+  const db = await getDb();
+  const rows = await db.select({ id: schema.deals.id, externalId: schema.deals.externalId }).from(schema.deals)
+    .where(and(inArray(schema.deals.id, [...new Set(dealIds)].slice(0, 500)), eq(schema.deals.source, "walmart")));
+  for (const r of rows) out.set(r.id, r.externalId);
+  return out;
 }
 
 /** Retailer storefront for a given store (Instacart retailer slug lookup). */

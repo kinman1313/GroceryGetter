@@ -518,6 +518,8 @@ export function ShoppingList({
   }, [items, hideChecked]);
 
   const shop = items.filter((i) => i.storeName !== "Pantry");
+  // Lines priced from Walmart's own product prices say so in their detail (see buildShoppingList).
+  const hasWalmart = shop.some((i) => (i.detail ?? "").includes("Walmart.com"));
   const open = shop.filter((i) => !i.checked);
   const est = open.reduce((s, i) => s + i.estPriceCents, 0);
   const total = shop.reduce((s, i) => s + i.estPriceCents, 0);
@@ -826,6 +828,7 @@ export function ShoppingList({
 
       <div className="text-center font-mono text-[11px] text-ink-soft">
         List v{version} · estimates come from this week&apos;s ads; in-store prices can differ.
+        {hasWalmart && <> Walmart prices are Walmart.com&apos;s prices from the last 24 hours; your store&apos;s can differ, and the price on Walmart.com is the one that applies.</>}
       </div>
 
       {/* Send to Cart Modal */}
@@ -853,8 +856,8 @@ export function ShoppingList({
           <CartBtn
             busy={cartBusy === "walmart"}
             onClick={() => cart("walmart")}
-            title="Walmart (search links)"
-            body="Opens a Walmart search. Nothing is added to a cart; you add each item yourself, at Walmart's prices."
+            title={hasWalmart ? "Walmart (adds Walmart-priced items to your cart)" : "Walmart (search links)"}
+            body={hasWalmart ? "Adds the items we priced at Walmart to your walmart.com cart; anything else opens as a search. Check your cart before you check out; Walmart.com's prices apply." : "Opens a Walmart search. Nothing is added to a cart; you add each item yourself, at Walmart's prices."}
           />
           {kroger === "connected" && (
             <CartBtn

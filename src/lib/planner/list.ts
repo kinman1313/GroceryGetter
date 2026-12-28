@@ -93,7 +93,12 @@ export function buildShoppingList(slots: PlannedSlot[], catalog: PlanCatalog, pr
       retail = Math.round(regularCents * pkg * packs);
       detail = `${packs} × ${fmtQty(pkg, item.baseUnit)} @ ${fmtCents(perPkgCents)}`;
     }
-    if (deal) {
+    if (deal?.everyday) {
+      // A store's everyday price: what it costs there, with no sale or savings to claim.
+      const bits = [...(unit === "lb" ? [] : [fmtUnitPrice(deal.pricePerUnitMicros, item.baseUnit)]), deal.source === "walmart" ? "Walmart.com everyday price" : "everyday price"];
+      if (deal.status === "suspect") bits.push("⚠ shoppers flagged this price");
+      detail += ` · ${bits.join(" · ")}`;
+    } else if (deal) {
       // One unit per line: a per-lb line already says its price per lb, so it is not repeated (or restated in ¢/oz) in the notes.
       const bits = [`${Math.round(deal.discountPct * 100)}% off`, ...(unit === "lb" ? [] : [fmtUnitPrice(deal.pricePerUnitMicros, item.baseUnit)])];
       if (deal.dealType === "bogo") bits.unshift("BOGO");
@@ -102,12 +107,13 @@ export function buildShoppingList(slots: PlannedSlot[], catalog: PlanCatalog, pr
       if (deal.conditions.loyaltyRequired) bits.push(store?.loyaltyProgram ? `needs ${store.loyaltyProgram}` : "needs loyalty card");
       if (deal.conditions.digitalCouponRequired) bits.push("clip digital coupon");
       if (deal.conditions.limit) bits.push(`limit ${deal.conditions.limit}`);
+      if (deal.source === "walmart") bits.push("Walmart.com price");
       if (deal.status === "suspect") bits.push("⚠ shoppers flagged this deal");
       detail += ` · ${bits.join(" · ")}`;
     } else detail += " · regular price (est.)";
     if (offer?.sponsored) detail += ` · Sponsored: ${offer.sponsored.brand}`;
     lines.push({
-      canonicalId: item.id, label: deal ? cleanDealName(deal.rawName, item.name) : item.name.split("(")[0].trim(), detail, qty, unitLabel: unit, estPriceCents: est, retailPriceCents: Math.max(retail, est), retailBasis: deal ? regular.basis : "typical",
+      canonicalId: item.id, label: deal ? cleanDealName(deal.rawName, item.name) : item.name.split("(")[0].trim(), detail, qty, unitLabel: unit, estPriceCents: est, retailPriceCents: deal?.everyday ? est : Math.max(retail, est), retailBasis: deal ? regular.basis : "typical",
       category: item.category, aisle: item.aisle, storeId: store?.id ?? null, storeName: store?.name ?? "Any store", dealId: deal?.id ?? null, sortOrder: 0, fromPantry: false, sponsorshipId: offer?.sponsored?.id ?? null, baseQty,
       isStaple: item.pantryStaple, usedFraction: Math.min(1, remaining / Math.max(remaining, qty * (unit === "lb" ? 16 : (deal?.packageQty && deal.packageQty > 0 ? deal.packageQty : item.typicalPackageQty)))),
     });
@@ -123,6 +129,12 @@ function cleanDealName(raw: string, fallback: string) {
   if (!s || s.length > 70) return fallback.split("(")[0].trim();
   return s.replace(/\b(\w)(\w*)/g, (_, a: string, b: string) => (b === b.toUpperCase() && b.length > 2 ? a + b.toLowerCase() : a + b));
 }
+
+/**
+ * A line bought on sale: priced from a store's offer and cheaper than its regular price. A store's everyday price
+ * (Walmart's) carries a deal id, for the add-to-cart link, but is not on sale.
+ */
+export const lineOnSale = (l: Pick<ListLine, "dealId" | "estPriceCents" | "retailPriceCents">) => Boolean(l.dealId) && l.retailPriceCents > l.estPriceCents;
 
 export const listTotals = (lines: ListLine[]) => {
   const totalCents = lines.reduce((s, l) => s + l.estPriceCents, 0);

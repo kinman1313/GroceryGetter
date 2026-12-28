@@ -53,7 +53,10 @@ const compiledById = () => (byId ??= new Map(compile().map((c) => [c.item.id, c]
 
 export function isLikelyNonFood(name: string | null | undefined, flippCategory?: string | null): boolean {
   if (flippCategory && !FOOD_CATEGORIES.has(flippCategory)) return true;
-  const n = ` ${normalize(name)} `;
+  let n = ` ${normalize(name)} `;
+  // Groceries whose names contain a non-food word: "Whole Vitamin D Milk" (how Walmart names every milk), vitaminwater,
+  // root beer, wine vinegar. Only the phrase is set aside, so "Vitamin D3 Gummies" still reads as non-food.
+  n = n.replace(/ vitamin d (?=(?:[a-z0-9%.-]+ ){0,3}milk )/g, " ").replace(/ (vitamin water|vitaminwater|root beer|ginger beer|(?:red |white |rice )?wine vinegar) /g, "  ");
   return NON_FOOD_WORDS.some((w) => n.includes(` ${w.trim()} `) || (w.endsWith(" ") && n.includes(` ${w}`)));
 }
 

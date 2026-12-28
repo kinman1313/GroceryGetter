@@ -8,12 +8,12 @@ import { api, ApiError, fmtMoney, timeAgo } from "@/lib/client";
 import { Alert, Card, Spinner, Stat, Toggle, cn } from "./ui";
 
 type Overview = Awaited<ReturnType<typeof adminOverview>>;
-type Props = { overview: Overview; sponsorships: Sponsorship[]; products: { id: string; name: string }[]; config: { ai: boolean; stripe: boolean; billing: "stripe" | "sandbox" | "off"; kroger: boolean; instacart: string; walmart: boolean; mode: string; db: string } };
+type Props = { overview: Overview; sponsorships: Sponsorship[]; products: { id: string; name: string }[]; config: { ai: boolean; stripe: boolean; billing: "stripe" | "sandbox" | "off"; kroger: boolean; instacart: string; walmart: boolean; walmartApi: boolean; mode: string; db: string } };
 
 export function AdminConsole({ overview: o, sponsorships: initialSponsors, products, config }: Props) {
   const router = useRouter();
   const [zip, setZip] = useState("");
-  const [sources, setSources] = useState<string[]>(["flipp", "kroger"]);
+  const [sources, setSources] = useState<string[]>(config.walmartApi ? ["flipp", "kroger", "walmart"] : ["flipp", "kroger"]);
   const [log, setLog] = useState<string[] | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [msg, setMsg] = useState<{ tone: "success" | "error"; text: string } | null>(null);
@@ -37,7 +37,7 @@ export function AdminConsole({ overview: o, sponsorships: initialSponsors, produ
       </div>
       <Card>
         <h2 className="font-bold">Configuration</h2>
-        <div className="mt-2 flex flex-wrap gap-2 text-xs">{Object.entries({ "Deal source": config.mode, Database: config.db, "AI planner": config.ai ? "on" : "off (deterministic)", Billing: config.billing === "stripe" ? "Stripe" : config.billing === "sandbox" ? "sandbox (free upgrades)" : "off (no Stripe keys)", Kroger: config.kroger ? "on" : "off", "Instacart API": config.instacart || "search link (earns nothing)", "Walmart affiliate": config.walmart ? "on" : "off" }).map(([k, v]) => <span key={k} className="chip"><b>{k}:</b>&nbsp;{v}</span>)}</div>
+        <div className="mt-2 flex flex-wrap gap-2 text-xs">{Object.entries({ "Deal source": config.mode, Database: config.db, "AI planner": config.ai ? "on" : "off (deterministic)", Billing: config.billing === "stripe" ? "Stripe" : config.billing === "sandbox" ? "sandbox (free upgrades)" : "off (no Stripe keys)", Kroger: config.kroger ? "on" : "off", "Instacart API": config.instacart || "search link (earns nothing)", "Walmart affiliate": config.walmart ? "on" : "off", "Walmart prices": config.walmartApi ? "on" : "off" }).map(([k, v]) => <span key={k} className="chip"><b>{k}:</b>&nbsp;{v}</span>)}</div>
         <div className="mt-3 text-xs text-ink-soft">Funnel (7d): {Object.entries(o.funnel).sort((a, b) => b[1] - a[1]).map(([k, v]) => `${k} ${v}`).join(" · ") || "no events yet"}</div>
       </Card>
 
@@ -74,7 +74,7 @@ export function AdminConsole({ overview: o, sponsorships: initialSponsors, produ
           <p className="mt-1 text-xs text-ink-soft">Fetches circulars for a ZIP now (the Tuesday-night cron does this for every active ZIP).</p>
           <form className="mt-3 flex flex-wrap items-center gap-2" onSubmit={(e) => { e.preventDefault(); run("ingest", async () => { const r = await api<{ status: string; circulars: number; deals: number; matched: number; error: string | null; log: string[] }>("/api/admin/ingest", { method: "POST", json: { zip, sources } }); setLog(r.log); return `${r.status}: ${r.circulars} circulars, ${r.deals} deals, ${r.matched} matched${r.error ? ` · ${r.error}` : ""}`; }); }}>
             <input className="input w-28 tracking-widest" placeholder="ZIP" value={zip} onChange={(e) => setZip(e.target.value.replace(/\D/g, "").slice(0, 5))} />
-            {(config.mode === "live" ? ["flipp", "kroger"] : ["flipp", "kroger", "demo"]).map((s) => <button type="button" key={s} className={cn("chip", sources.includes(s) && "chip-on")} onClick={() => setSources(sources.includes(s) ? sources.filter((x) => x !== s) : [...sources, s])}>{s}</button>)}
+            {(config.mode === "live" ? ["flipp", "kroger", "walmart"] : ["flipp", "kroger", "walmart", "demo"]).map((s) => <button type="button" key={s} className={cn("chip", sources.includes(s) && "chip-on")} onClick={() => setSources(sources.includes(s) ? sources.filter((x) => x !== s) : [...sources, s])}>{s}</button>)}
             <button className="btn-primary" disabled={busy === "ingest" || zip.length !== 5}>{busy === "ingest" ? <Spinner /> : <Play className="h-4 w-4" />}Run</button>
           </form>
           {log && <pre className="mt-3 max-h-64 overflow-auto rounded-xl bg-[#0b120e] p-3 text-[11px] leading-relaxed text-[#dfe7e2]">{log.join("\n")}</pre>}

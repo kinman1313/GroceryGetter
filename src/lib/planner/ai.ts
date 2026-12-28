@@ -5,6 +5,7 @@ import { z } from "zod";
 import { env } from "@/lib/env";
 import type { PlanInput, PlanResult, PlannedSlot } from "./types";
 import { leftoverNightDay } from "./solver";
+import { lineOnSale } from "./list";
 
 /**
  * Claude layer on top of the deterministic solver. The solver guarantees feasibility (budget,
@@ -37,7 +38,7 @@ export async function enrichWithClaude(input: PlanInput, result: PlanResult, opt
       .map((id) => { const r = recipesById.get(id); return r ? `${id} (${r.name})` : null; }).filter(Boolean).join(", ");
     return `day ${s.dayIndex} ${s.mealType}: ${s.recipe.id} (${s.recipe.name}) $${(s.costCents / 100).toFixed(2)}, ${Math.round(s.dealCoveragePct * 100)}% on sale, ${Math.round(s.macrosPerServing.calories)} kcal/${Math.round(s.macrosPerServing.proteinG)}g protein per serving. why: ${s.why}. alternatives: ${alts || "none"}`;
   });
-  const dealLines = result.list.filter((l) => l.dealId).sort((a, b) => (b.retailPriceCents - b.estPriceCents) - (a.retailPriceCents - a.estPriceCents)).slice(0, 40)
+  const dealLines = result.list.filter(lineOnSale).sort((a, b) => (b.retailPriceCents - b.estPriceCents) - (a.retailPriceCents - a.estPriceCents)).slice(0, 40)
     .map((l) => `- ${l.label} @ ${l.storeName}: ${l.detail}`);
   const prompt = [
     `Household: ${c.householdSize} people, ${c.days} days, ${c.mealsPerDay} meals/day, weekly budget $${(c.budgetCents / 100).toFixed(0)}.`,

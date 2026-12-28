@@ -95,6 +95,9 @@ async function loadZipHeavyDeals(zip: string, now: number, cache: Map<string, Zi
     isNotNull(schema.deals.canonicalId),
     gte(schema.deals.matchConfidence, 0.5),
     gte(schema.deals.discountPct, 0.2),
+    // Walmart's affiliate terms forbid price alerts on its products, and an everyday price is not a deal anyway.
+    ne(schema.deals.source, "walmart"),
+    eq(schema.deals.everyday, false),
     ...(env.demoDealsAllowed ? [] : [ne(schema.deals.source, "demo")]),
   ];
   const rows = await db

@@ -2,12 +2,12 @@ import "dotenv/config";
 import { runIngestion, type IngestSource } from "../src/lib/ingest/pipeline";
 
 /**
- * CLI: npm run ingest -- 60614 [--sources=flipp,demo,kroger] [--radius=5]
+ * CLI: npm run ingest -- 60614 [--sources=flipp,demo,kroger,walmart] [--radius=5]
  */
 async function main() {
   const args = process.argv.slice(2);
   const zip = args.find((a) => /^\d{5}$/.test(a));
-  if (!zip) { console.error("usage: npm run ingest -- <zip> [--sources=flipp,demo,kroger] [--radius=5]"); process.exit(2); }
+  if (!zip) { console.error("usage: npm run ingest -- <zip> [--sources=flipp,demo,kroger,walmart] [--radius=5]"); process.exit(2); }
   const sourcesArg = args.find((a) => a.startsWith("--sources="))?.split("=")[1];
   const radius = Number(args.find((a) => a.startsWith("--radius="))?.split("=")[1] || 5);
   const sources = sourcesArg ? (sourcesArg.split(",") as IngestSource[]) : undefined;

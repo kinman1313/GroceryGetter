@@ -14,6 +14,11 @@ export type PlanDeal = {
   originalPriceCents?: number | null;
   /** Regular package price learned from the store's own past prices, when the ad printed none. */
   historyRegularCents?: number | null;
+  /**
+   * The store's ordinary current price, not a sale (Walmart's everyday price). It prices the plan where the shopper
+   * buys there but is never called a deal and never claims savings.
+   */
+  everyday?: boolean;
 };
 
 /** Where a line's regular price comes from: the store's own ad, or our typical U.S. price (an estimate). */

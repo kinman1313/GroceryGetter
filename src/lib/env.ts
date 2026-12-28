@@ -101,6 +101,24 @@ export const env = {
     get enabled() { return Boolean(this.affiliateId || this.trackingUrl); },
   },
   /**
+   * Walmart Affiliate API (walmart.io): product search and store locator, used to price plans from Walmart's own
+   * current prices. Needs an approved Walmart affiliate account (WALMART_AFFILIATE_ID above) plus a walmart.io app:
+   * WALMART_CONSUMER_ID (from the walmart.io dashboard), WALMART_PRIVATE_KEY (the RSA private key whose public half
+   * was uploaded there; PEM, PEM with \n escapes, or base64 of either) and WALMART_KEY_VERSION (shown next to the key,
+   * default 1). WALMART_FOOD_CATEGORY_ID narrows searches to Food (default 976759; set it to "none" to search all).
+   * Off until both the consumer ID and key are set.
+   */
+  walmartApi: {
+    get consumerId() { return (process.env.WALMART_CONSUMER_ID || "").trim(); },
+    get privateKey() { return process.env.WALMART_PRIVATE_KEY || ""; },
+    get keyVersion() { return (process.env.WALMART_KEY_VERSION || "1").trim(); },
+    get foodCategoryId() {
+      const v = (process.env.WALMART_FOOD_CATEGORY_ID ?? "976759").trim();
+      return v.toLowerCase() === "none" ? "" : v;
+    },
+    get enabled() { return Boolean((process.env.WALMART_CONSUMER_ID || "").trim() && (process.env.WALMART_PRIVATE_KEY || "").trim()); },
+  },
+  /**
    * Government price benchmarks (src/lib/benchmarks). Everything here is OFF unless switched on, and fetching is
    * separate from using: a source can be collected for a while and looked at in the admin console before any
    * shopper-facing number depends on it.
