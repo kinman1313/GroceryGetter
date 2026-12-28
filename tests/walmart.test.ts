@@ -211,3 +211,13 @@ describe("pricing with Walmart's posted prices", () => {
     expect(line.retailPriceCents).toBeGreaterThan(line.estPriceCents);
   });
 });
+
+describe("Walmart price disclosure", () => {
+  it("is shown only for lines priced from Walmart", async () => {
+    const { detailHasWalmartPrice } = await import("@/lib/walmart-copy");
+    expect(detailHasWalmartPrice("2 × 12 ct @ $2.97 · 24.8¢/ct · Walmart.com everyday price")).toBe(true);
+    expect(detailHasWalmartPrice("1 × 32 oz @ $1.50 · 40% off · vs ~$2.88 typical · Walmart.com price")).toBe(true);
+    expect(detailHasWalmartPrice("1 × 32 oz @ $1.50 · regular price (est.)")).toBe(false);
+    expect(detailHasWalmartPrice(null)).toBe(false);
+  });
+});

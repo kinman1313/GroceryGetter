@@ -5,6 +5,7 @@ import { fmtQty } from "@/lib/normalize/units";
 const trimNum = (n: number) => (Math.round(n * 100) / 100).toString();
 import type { ListLine, PantryStock, PlanCatalog, PlanDeal, PlanStore, PlannedSlot, PriceIndex } from "./types";
 import { regularUnitPrice } from "./pricing";
+import { WALMART_EVERYDAY_NOTE, WALMART_PRICE_NOTE } from "@/lib/walmart-copy";
 import { dealNameFitsProduct } from "@/lib/normalize/match";
 
 export type Need = { canonicalId: string; qty: number; recipes: Set<string> };
@@ -95,7 +96,7 @@ export function buildShoppingList(slots: PlannedSlot[], catalog: PlanCatalog, pr
     }
     if (deal?.everyday) {
       // A store's everyday price: what it costs there, with no sale or savings to claim.
-      const bits = [...(unit === "lb" ? [] : [fmtUnitPrice(deal.pricePerUnitMicros, item.baseUnit)]), deal.source === "walmart" ? "Walmart.com everyday price" : "everyday price"];
+      const bits = [...(unit === "lb" ? [] : [fmtUnitPrice(deal.pricePerUnitMicros, item.baseUnit)]), deal.source === "walmart" ? WALMART_EVERYDAY_NOTE : "everyday price"];
       if (deal.status === "suspect") bits.push("⚠ shoppers flagged this price");
       detail += ` · ${bits.join(" · ")}`;
     } else if (deal) {
@@ -107,7 +108,7 @@ export function buildShoppingList(slots: PlannedSlot[], catalog: PlanCatalog, pr
       if (deal.conditions.loyaltyRequired) bits.push(store?.loyaltyProgram ? `needs ${store.loyaltyProgram}` : "needs loyalty card");
       if (deal.conditions.digitalCouponRequired) bits.push("clip digital coupon");
       if (deal.conditions.limit) bits.push(`limit ${deal.conditions.limit}`);
-      if (deal.source === "walmart") bits.push("Walmart.com price");
+      if (deal.source === "walmart") bits.push(WALMART_PRICE_NOTE);
       if (deal.status === "suspect") bits.push("⚠ shoppers flagged this deal");
       detail += ` · ${bits.join(" · ")}`;
     } else detail += " · regular price (est.)";

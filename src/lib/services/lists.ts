@@ -1,4 +1,5 @@
 import { regularIsPlausible } from "@/lib/planner/pricing";
+import { WALMART_EVERYDAY_NOTE, WALMART_PRICE_NOTE } from "@/lib/walmart-copy";
 import { storeRegularCents } from "@/lib/normalize";
 import { env } from "@/lib/env";
 import { and, asc, desc, eq, inArray, isNull, ne, or, sql } from "drizzle-orm";
@@ -88,7 +89,7 @@ export async function addListItem(householdId: string, userId: string, input: { 
       else retail = est;
       retail = deal.everyday ? est : Math.max(retail, est);
       // An everyday price (Walmart's) is not a sale: no "% off".
-      const bits = [deal.everyday ? "Walmart.com everyday price" : deal.source === "walmart" ? "Walmart.com price" : "From this week's ad"];
+      const bits = [deal.everyday ? WALMART_EVERYDAY_NOTE : deal.source === "walmart" ? WALMART_PRICE_NOTE : "From this week's ad"];
       if (!deal.everyday && deal.discountPct && deal.discountPct > 0) bits.push(`${Math.round(deal.discountPct * 100)}% off`); if (deal.conditions.loyaltyRequired) bits.push("with card"); if (deal.conditions.digitalCouponRequired) bits.push("digital coupon"); if (deal.conditions.limit) bits.push(`limit ${deal.conditions.limit}`);
       detail = bits.join(" · ");
     }

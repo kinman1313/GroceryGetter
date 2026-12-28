@@ -1,4 +1,5 @@
 "use client";
+import { detailHasWalmartPrice } from "@/lib/walmart-copy";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { useRouter } from "next/navigation";
 import {
@@ -519,7 +520,7 @@ export function ShoppingList({
 
   const shop = items.filter((i) => i.storeName !== "Pantry");
   // Lines priced from Walmart's own product prices say so in their detail (see buildShoppingList).
-  const hasWalmart = shop.some((i) => (i.detail ?? "").includes("Walmart.com"));
+  const hasWalmart = shop.some((i) => detailHasWalmartPrice(i.detail));
   const open = shop.filter((i) => !i.checked);
   const est = open.reduce((s, i) => s + i.estPriceCents, 0);
   const total = shop.reduce((s, i) => s + i.estPriceCents, 0);
