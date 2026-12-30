@@ -113,7 +113,7 @@ export async function swapSlot(householdId: string, userId: string, slotId: stri
   const budgetPerServing = c.budgetCents / Math.max(1, c.days * mealTypesFor(c.mealsPerDay).length * c.householdSize);
   // Avoid the protein served at the neighbouring meals (yesterday's and tomorrow's same meal, and the other main meal today).
   const neighbourFamilies = new Set(view.slots.filter((s) => s.id !== row.slot.id && ((s.mealType === mealType && Math.abs(s.dayIndex - row.slot.dayIndex) === 1) || (s.dayIndex === row.slot.dayIndex && s.mealType !== mealType && (s.mealType === "lunch" || s.mealType === "dinner")))).map((s) => recipesById.get(s.recipeId)).filter((r): r is PlanRecipe => Boolean(r)).map((r) => proteinFamily(r, catalog)).filter((f) => f !== "none" && f !== "other"));
-  const swapScore = (e: (typeof evals)[number]) => e.dealShare * 0.9 - e.costCentsPerServing / Math.max(50, budgetPerServing) - (neighbourFamilies.has(proteinFamily(e.recipe, catalog)) ? 0.3 : 0);
+  const swapScore = (e: (typeof evals)[number]) => e.dealShare * 0.9 - e.costCentsPerServing / Math.max(50, budgetPerServing) - (neighbourFamilies.has(proteinFamily(e.recipe, catalog)) ? 0.3 : 0) + cookingPrefSlotBonus(e.recipe, mealType, c);
   evals.sort((a, b) => swapScore(b) - swapScore(a));
   let pick = preferRecipeId ? evals.find((e) => e.recipe.id === preferRecipeId) : undefined;
   if (!pick) {
