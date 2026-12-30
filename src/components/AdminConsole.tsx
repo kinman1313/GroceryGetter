@@ -1,7 +1,7 @@
 "use client";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { Play, Upload, Plus, Trash2, Power, History, Download } from "lucide-react";
+import { Play, Upload, Plus, Trash2, Power, History, Download, Users } from "lucide-react";
 import type { Sponsorship } from "@/db/schema";
 import type { adminOverview } from "@/lib/services/admin";
 import { api, ApiError, fmtMoney, timeAgo } from "@/lib/client";
@@ -10,8 +10,16 @@ import { Alert, Card, Spinner, Stat, Toggle, cn } from "./ui";
 type Overview = Awaited<ReturnType<typeof adminOverview>>;
 type Props = { overview: Overview; sponsorships: Sponsorship[]; products: { id: string; name: string }[]; config: { ai: boolean; stripe: boolean; billing: "stripe" | "sandbox" | "off"; kroger: boolean; instacart: string; walmart: boolean; mode: string; db: string } };
 
+const STATUS_BADGE: Record<"admin" | "pro" | "trial" | "free", string> = {
+  admin: "badge-amber",
+  pro: "badge-green",
+  trial: "badge-amber",
+  free: "badge-gray",
+};
+
 export function AdminConsole({ overview: o, sponsorships: initialSponsors, products, config }: Props) {
   const router = useRouter();
+  const [rosterTab, setRosterTab] = useState<"users" | "guests">("users");
   const [zip, setZip] = useState("");
   const [sources, setSources] = useState<string[]>(["flipp", "kroger"]);
   const [log, setLog] = useState<string[] | null>(null);
@@ -35,6 +43,97 @@ export function AdminConsole({ overview: o, sponsorships: initialSponsors, produ
         <Stat label="Deal votes" value={o.votes.total} hint={`${o.votes.day} today`} />
         <Stat label="Trying it" value={o.guests.active} hint={`${o.guests.newWeek} started this week · no account yet, not counted as users`} />
       </div>
+
+      <Card>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h2 className="flex items-center gap-2 font-bold"><Users className="h-4 w-4 text-leaf-700" />Users &amp; trials</h2>
+            <p className="mt-0.5 text-xs text-ink-soft">Signed-up accounts newest first. Active &ldquo;Try it free&rdquo; guests are kept in their own tab.</p>
+          </div>
+          <div className="flex items-center gap-1.5 text-xs">
+            <button type="button" className={cn("chip", rosterTab === "users" && "chip-on")} onClick={() => setRosterTab("users")}>Accounts ({o.userList.length})</button>
+            <button type="button" className={cn("chip", rosterTab === "guests" && "chip-on")} onClick={() => setRosterTab("guests")}>Trying it ({o.guests.active})</button>
+          </div>
+        </div>
+
+        {rosterTab === "users" ? (
+          <div className="mt-3 overflow-x-auto">
+            <table className="w-full min-w-[680px] text-sm">
+              <thead className="text-left text-xs text-ink-soft">
+                <tr>
+                  <th className="py-2 pr-3">User</th>
+                  <th className="py-2 pr-3">Status</th>
+                  <th className="py-2 pr-3">ZIP</th>
+                  <th className="py-2 pr-3 text-right">Plans</th>
+                  <th className="py-2 pr-3">Signed up</th>
+                  <th className="py-2 text-right">Last seen</th>
+                </tr>
+              </thead>
+              <tbody>
+                {o.userList.map((u) => (
+                  <tr key={u.id} className="border-t border-line">
+                    <td className="py-2.5 pr-3">
+                      <div className="font-semibold text-ink">{u.name}</div>
+                      <a href={`mailto:${u.email}`} className="text-xs text-ink-soft underline-offset-2 hover:text-ink hover:underline">{u.email}</a>
+                    </td>
+                    <td className="py-2.5 pr-3"><span className={STATUS_BADGE[u.statusKind]}>{u.statusLabel}</span></td>
+                    <td className="py-2.5 pr-3 font-mono text-xs">
+                      {u.zip ?? "—"}
+                      {!u.onboarded && <div className="font-sans text-[11px] text-ink-soft">not onboarded</div>}
+                    </td>
+                    <td className="py-2.5 pr-3 text-right tabular-nums">{u.plans}</td>
+                    <td className="py-2.5 pr-3 text-xs text-ink-soft" suppressHydrationWarning>
+                      {new Date(u.createdAt).toLocaleDateString()}
+                      <div className="text-[11px]">{timeAgo(u.createdAt)}</div>
+                    </td>
+                    <td className="py-2.5 text-right text-xs text-ink-soft" suppressHydrationWarning>
+                      {u.lastSeenAt ? timeAgo(u.lastSeenAt) : "—"}
+                    </td>
+                  </tr>
+                ))}
+                {!o.userList.length && (
+                  <tr><td colSpan={6} className="py-6 text-center text-xs text-ink-soft">No accounts yet.</td></tr>
+                )}
+              </tbody>
+            </table>
+          </div>
+        ) : (
+          <div className="mt-3 overflow-x-auto">
+            <table className="w-full min-w-[520px] text-sm">
+              <thead className="text-left text-xs text-ink-soft">
+                <tr>
+                  <th className="py-2 pr-3">Guest</th>
+                  <th className="py-2 pr-3">ZIP</th>
+                  <th className="py-2 pr-3 text-right">Plans</th>
+                  <th className="py-2 pr-3">Started</th>
+                  <th className="py-2 text-right">Last seen</th>
+                </tr>
+              </thead>
+              <tbody>
+                {o.guestList.map((g) => (
+                  <tr key={g.id} className="border-t border-line">
+                    <td className="py-2 pr-3 font-mono text-xs text-ink-soft">guest-{g.id.slice(-6)}</td>
+                    <td className="py-2 pr-3 font-mono text-xs">
+                      {g.zip ?? "—"}
+                      {!g.onboarded && <span className="ml-1.5 font-sans text-[11px] text-ink-soft">(not onboarded)</span>}
+                    </td>
+                    <td className="py-2 pr-3 text-right tabular-nums">{g.plans}</td>
+                    <td className="py-2 pr-3 text-xs text-ink-soft" suppressHydrationWarning>{timeAgo(g.createdAt)}</td>
+                    <td className="py-2 text-right text-xs text-ink-soft" suppressHydrationWarning>{g.lastSeenAt ? timeAgo(g.lastSeenAt) : "—"}</td>
+                  </tr>
+                ))}
+                {!o.guestList.length && (
+                  <tr><td colSpan={5} className="py-6 text-center text-xs text-ink-soft">No active guest sessions.</td></tr>
+                )}
+              </tbody>
+            </table>
+            {o.guests.active > o.guestList.length && (
+              <p className="mt-2 text-xs text-ink-soft">Showing the {o.guestList.length} most recently active of {o.guests.active} guest sessions.</p>
+            )}
+          </div>
+        )}
+      </Card>
+
       <Card>
         <h2 className="font-bold">Configuration</h2>
         <div className="mt-2 flex flex-wrap gap-2 text-xs">{Object.entries({ "Deal source": config.mode, Database: config.db, "AI planner": config.ai ? "on" : "off (deterministic)", Billing: config.billing === "stripe" ? "Stripe" : config.billing === "sandbox" ? "sandbox (free upgrades)" : "off (no Stripe keys)", Kroger: config.kroger ? "on" : "off", "Instacart API": config.instacart || "search link (earns nothing)", "Walmart affiliate": config.walmart ? "on" : "off" }).map(([k, v]) => <span key={k} className="chip"><b>{k}:</b>&nbsp;{v}</span>)}</div>
