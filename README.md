@@ -73,6 +73,7 @@ All settings live in `.env` (see `.env.example`). Everything is optional except 
 | `NEXT_PUBLIC_SUPPORT_EMAIL`, `NEXT_PUBLIC_GOVERNING_LAW_STATE` | Contact address shown on /privacy and /terms (default support@yourgrocerygetter.com); governing-law state for the Terms (sentence omitted when unset) |
 | `INSTACART_API_KEY`, `INSTACART_ENV`, `INSTACART_AFFILIATE_ACTIVE` | Instacart Developer Platform shopping list links. Attribution comes from Instacart once the production key is approved and the Impact account is linked; never append affiliate params yourself |
 | `WALMART_AFFILIATE_ID` or `WALMART_TRACKING_URL` | Walmart affiliate (Impact) publisher ID, or a text-link URL copied from Impact; wraps the Walmart handoff |
+| `WALMART_CONSUMER_ID`, `WALMART_PRIVATE_KEY`, `WALMART_KEY_VERSION` | Walmart Affiliate API (walmart.io): Walmart.com prices and rollbacks near stores within the radius, used to price plans for Walmart shoppers and to fill the Walmart add-to-cart link. Prices expire after 24 hours and are never kept as price history or emailed (Walmart affiliate terms) |
 
 ## Deploying to Vercel + Turso
 

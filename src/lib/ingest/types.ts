@@ -1,7 +1,7 @@
 import type { RawDealInput } from "@/lib/normalize";
 
 export type RawCircular = {
-  source: "flipp" | "demo" | "kroger" | "pdf";
+  source: "flipp" | "demo" | "kroger" | "pdf" | "walmart";
   externalId: string;
   chainLabel: string;
   title: string;
@@ -20,6 +20,8 @@ export type RawCircularItem = RawDealInput & {
   imageUrl?: string | null;
   validFrom?: number | null;
   validTo?: number | null;
+  /** The store's ordinary current price, not a sale (see deals.everyday). */
+  everyday?: boolean;
 };
 
 export type Logger = (message: string) => void;

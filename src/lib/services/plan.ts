@@ -3,7 +3,7 @@ import { and, asc, desc, eq, inArray } from "drizzle-orm";
 import { getDb, schema } from "@/db";
 import type { MealPlan, MealPlanSlot, PlanConstraints, Profile, Recipe } from "@/db/schema";
 import { newId } from "@/lib/ids";
-import { generateMealPlan, loadCatalog, loadRecipes, loadActiveDeals, loadPantry, loadSponsorships, loadStoresForZip, buildShoppingList, listTotals } from "@/lib/planner";
+import { generateMealPlan, loadCatalog, loadRecipes, loadActiveDeals, loadPantry, loadSponsorships, loadStoresForZip, buildShoppingList, listTotals, lineOnSale } from "@/lib/planner";
 import { bestDealsByChain, buildPriceIndex } from "@/lib/planner/pricing";
 import { evaluateRecipe, recipeAllowed, recipeSafeFor, safeDeals, mealTypesFor, proteinFamily, idealPortion, mealCalorieGoals, portionLabel, planMacrosPerPersonDay } from "@/lib/planner/solver";
 import { mergeAllergens } from "@/data/allergens";
@@ -206,7 +206,7 @@ async function rebuildListFromPlan(planId: string, householdId: string, userId: 
   const lines = buildShoppingList(slots, ctx.catalog, ctx.prices, ctx.pantry, ctx.planStores);
   const totals = listTotals(lines);
   const weeklyCents = Math.round(lines.reduce((s, l) => s + (l.isStaple ? l.estPriceCents * Math.max(0.25, l.usedFraction) : l.estPriceCents), 0));
-  const summary = { ...plan.summary, ...totals, weeklyCents, savingsPct: totals.retailCents ? totals.savingsCents / totals.retailCents : 0, dealCoveragePct: lines.filter((l) => l.dealId).reduce((s, l) => s + l.estPriceCents, 0) / Math.max(1, totals.totalCents), macrosPerPersonPerDay: roundMacros(planMacrosPerPersonDay(slots, plan.constraints)) };
+  const summary = { ...plan.summary, ...totals, weeklyCents, savingsPct: totals.retailCents ? totals.savingsCents / totals.retailCents : 0, dealCoveragePct: lines.filter(lineOnSale).reduce((s, l) => s + l.estPriceCents, 0) / Math.max(1, totals.totalCents), macrosPerPersonPerDay: roundMacros(planMacrosPerPersonDay(slots, plan.constraints)) };
   await db.update(schema.mealPlans).set({ summary }).where(eq(schema.mealPlans.id, planId));
   if (!plan.listId) return;
   const existing = await db.select().from(schema.shoppingListItems).where(eq(schema.shoppingListItems.listId, plan.listId));

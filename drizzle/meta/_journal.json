@@ -127,6 +127,13 @@
       "when": 1798371040252,
       "tag": "0017_weekly_digest",
       "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "6",
+      "when": 1798498116529,
+      "tag": "0018_walmart_everyday_prices",
+      "breakpoints": true
     }
   ]
 }

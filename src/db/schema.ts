@@ -253,6 +253,11 @@ export const deals = sqliteTable(
     validFrom: integer("valid_from").notNull(),
     validTo: integer("valid_to").notNull(),
     isFood: integer("is_food", { mode: "boolean" }).notNull().default(true),
+    /**
+     * The store's ordinary price for the item right now, not a sale (Walmart's everyday price from its API). Used to
+     * price plans where the shopper buys there, never shown as a deal and never claims savings.
+     */
+    everyday: integer("everyday", { mode: "boolean" }).notNull().default(false),
     deadVotes: integer("dead_votes").notNull().default(0),
     soldOutVotes: integer("sold_out_votes").notNull().default(0),
     verifiedVotes: integer("verified_votes").notNull().default(0),

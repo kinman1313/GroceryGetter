@@ -3,7 +3,7 @@ import { ALLERGEN_FREE_TAG, dealUnsafeFor, isAllergenId, recipeAllergens } from 
 import { DEFAULT_MACROS, addMacros, macrosFromNutrition, roundMacros, scaleMacros, EMPTY_MACROS } from "@/lib/nutrition";
 import { HEAVY_DISCOUNT } from "@/lib/normalize";
 import { bestDealsByChain, buildPriceIndex, rankChains, regularUnitPrice, storeSubsets } from "./pricing";
-import { buildShoppingList, listTotals } from "./list";
+import { buildShoppingList, lineOnSale, listTotals } from "./list";
 import { cookingPrefPlanCents, cookingPrefSlotBonus, cuisineStreakApplies, matchesCookingStyle, skillLabel, styleLabel } from "./cooking-prefs";
 import type { ListLine, PlanCatalog, PlanInput, PlanRecipe, PlanResult, PlanStore, PlannedSlot, PriceIndex } from "./types";
 
@@ -537,7 +537,7 @@ function assemble(slots: PlannedSlot[], stores: PlanStore[], prices: PriceIndex,
   // Hard cap: the register total is the limit. Otherwise the budget is about this week's food and the register total only nudges.
   const over = hard ? cashOver : Math.max(0, weekCost - c.budgetCents);
   const dealLines = list.filter((l) => !l.fromPantry);
-  const dealCoveragePct = dealLines.length ? dealLines.filter((l) => l.dealId).reduce((s, l) => s + l.estPriceCents, 0) / Math.max(1, totalCents) : 0;
+  const dealCoveragePct = dealLines.length ? dealLines.filter(lineOnSale).reduce((s, l) => s + l.estPriceCents, 0) / Math.max(1, totalCents) : 0;
   const cuisines = new Set(slots.filter((s) => MAIN_MEALS.has(s.mealType)).map((s) => s.recipe.cuisine)).size;
   // One weekend special (a steak or a roast) is worth a few dollars of the bill; the budget still wins.
   const specials = weekendSpecialsOn(c) ? slots.filter((s) => s.mealType === "dinner" && isWeekendDay(s.dayIndex) && isSpecial(s.recipe)) : [];
@@ -564,7 +564,7 @@ function assemble(slots: PlannedSlot[], stores: PlanStore[], prices: PriceIndex,
 /* ------------------------------ default narrative ---------------------------- */
 export function describePlan(res: PlanResult, constraints: PlanInput["constraints"]): { explanation: string; tips: string[] } {
   const storeNames = res.stores.map((s) => s.chainName);
-  const topDeals = res.list.filter((l) => l.dealId).sort((a, b) => (b.retailPriceCents - b.estPriceCents) - (a.retailPriceCents - a.estPriceCents)).slice(0, 3);
+  const topDeals = res.list.filter(lineOnSale).sort((a, b) => (b.retailPriceCents - b.estPriceCents) - (a.retailPriceCents - a.estPriceCents)).slice(0, 3);
   const people = constraints.householdSize === 1 ? "1 person" : `${constraints.householdSize} people`;
   const parts: string[] = [];
   const weekly = res.totalCents - res.staplesCents;

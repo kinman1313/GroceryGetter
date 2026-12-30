@@ -10,14 +10,14 @@ import { ensureFreshDeals } from "@/lib/ingest/pipeline";
 import { roundMacros } from "@/lib/nutrition";
 import { solvePlan, describePlan, evaluateRecipe, idealPortion, mealCalorieGoals, planMacrosPerPersonDay, recipeAllowed, recipeSafeFor, safeDeals, hardCapOn } from "./solver";
 import { buildPriceIndex, bestDealsByChain } from "./pricing";
-import { buildShoppingList, listTotals, reconcileShoppingList } from "./list";
+import { buildShoppingList, lineOnSale, listTotals, reconcileShoppingList } from "./list";
 import { enrichWithClaude, applyAiSwaps } from "./ai";
 import { catalogForZip } from "@/lib/benchmarks";
 import type { PantryStock, PlanCatalog, PlanDeal, PlanInput, PlanRecipe, PlanResult, PlanStore, PlanSponsorship } from "./types";
 
 export * from "./types";
 export { solvePlan, describePlan, mealTypesFor } from "./solver";
-export { buildShoppingList, aggregateNeeds, listTotals, reconcileShoppingList } from "./list";
+export { buildShoppingList, aggregateNeeds, listTotals, reconcileShoppingList, lineOnSale } from "./list";
 
 /* ------------------------------ context loading ------------------------------ */
 export async function loadCatalog(): Promise<PlanCatalog> {
@@ -47,10 +47,11 @@ export async function loadActiveDeals(zip: string, chainSlugs?: string[]): Promi
   // Sample ads never reach a live plan, even if old rows are still in the database.
   if (!env.demoDealsAllowed) where.push(ne(schema.deals.source, "demo"));
   const rows = await db.select().from(schema.deals).where(and(...where));
-  return rows.filter((d) => d.canonicalId && d.pricePerUnitMicros != null && d.status !== "dead").map((d) => ({
+  // Walmart prices get no grace day: its affiliate terms allow prices at most 24 hours old, and validTo marks exactly that.
+  return rows.filter((d) => d.canonicalId && d.pricePerUnitMicros != null && d.status !== "dead" && (d.source !== "walmart" || d.validTo >= now)).map((d) => ({
     id: d.id, source: d.source, chainSlug: d.chainSlug, chainName: d.chainName, canonicalId: d.canonicalId!, rawName: d.rawName, dealType: d.dealType, priceCents: d.priceCents,
     packageQty: d.packageQty, packageUnit: d.packageUnit, pricePerUnitMicros: d.pricePerUnitMicros!, discountPct: d.discountPct ?? 0, qtyRequired: d.qtyRequired,
-    conditions: d.conditions, matchConfidence: d.matchConfidence, imageUrl: d.imageUrl, status: d.status, originalPriceCents: d.originalPriceCents, historyRegularCents: d.historyRegularCents,
+    conditions: d.conditions, matchConfidence: d.matchConfidence, imageUrl: d.imageUrl, status: d.status, originalPriceCents: d.originalPriceCents, historyRegularCents: d.historyRegularCents, everyday: d.everyday,
   }));
 }
 
@@ -138,7 +139,7 @@ export async function generateMealPlan(opts: GenerateOptions): Promise<{ planId:
         const swapFits = hardCapOn(c) ? t.totalCents <= Math.max(c.budgetCents, result.totalCents) : t.totalCents - t.staplesCents <= Math.max(c.budgetCents * 1.03, result.totalCents - result.staplesCents);
         if (swapFits) {
           const weeklyCents = Math.round(list.reduce((s, l) => s + (l.isStaple ? l.estPriceCents * Math.max(0.25, l.usedFraction) : l.estPriceCents), 0));
-          result = { ...result, slots: recosted, list, ...t, weeklyCents, savingsPct: t.retailCents ? t.savingsCents / t.retailCents : 0, overBudget: hardCapOn(c) ? t.totalCents > c.budgetCents : weeklyCents > c.budgetCents, capMet: !hardCapOn(c) || t.totalCents <= c.budgetCents, macrosPerPersonPerDay: roundMacros(planMacrosPerPersonDay(recosted, c)), dealCoveragePct: list.filter((l) => l.dealId).reduce((s, l) => s + l.estPriceCents, 0) / Math.max(1, t.totalCents) };
+          result = { ...result, slots: recosted, list, ...t, weeklyCents, savingsPct: t.retailCents ? t.savingsCents / t.retailCents : 0, overBudget: hardCapOn(c) ? t.totalCents > c.budgetCents : weeklyCents > c.budgetCents, capMet: !hardCapOn(c) || t.totalCents <= c.budgetCents, macrosPerPersonPerDay: roundMacros(planMacrosPerPersonDay(recosted, c)), dealCoveragePct: list.filter(lineOnSale).reduce((s, l) => s + l.estPriceCents, 0) / Math.max(1, t.totalCents) };
         } else {
           // swaps rejected: keep notes only
           result = { ...result, slots: result.slots.map((s) => ({ ...s, why: slots.find((x) => x.dayIndex === s.dayIndex && x.mealType === s.mealType && x.recipe.id === s.recipe.id)?.why ?? s.why })) };

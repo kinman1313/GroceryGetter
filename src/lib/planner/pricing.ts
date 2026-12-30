@@ -17,6 +17,8 @@ export function regularIsPlausible(regularPerUnitMicros: number, baselinePerUnit
  * ad printed one; else the regular price learned from the store's own past prices; else our typical U.S. price. Sample (demo) ads never count as the store's.
  */
 export function regularUnitPrice(item: { baselinePricePerUnitMicros: number }, deal: PlanDeal | null): { micros: number; basis: RetailBasis } {
+  // An everyday price IS the store's regular price: nothing is saved by buying it, however it compares with typical.
+  if (deal?.everyday && deal.source !== "demo" && deal.pricePerUnitMicros > 0) return { micros: deal.pricePerUnitMicros, basis: "store" };
   if (deal && deal.source !== "demo" && deal.priceCents != null && deal.priceCents > 0) {
     const reg = storeRegularCents(deal.priceCents, deal.originalPriceCents ?? null);
     if (reg != null) {
@@ -43,6 +45,16 @@ export function dealIsBrand(deal: PlanDeal | null, brand: string): boolean {
 export const MIN_DEAL_CONFIDENCE = 0.5;
 
 /**
+ * Sources whose rows are the store's own current price for anyone who walks in (or orders), sale or not, rather than a
+ * selection of advertised items. Only these can price an item above our typical price (see buildPriceIndex).
+ */
+const POSTED_PRICE_SOURCES = new Set(["walmart"]);
+export const isPostedPrice = (d: Pick<PlanDeal, "source">) => POSTED_PRICE_SOURCES.has(d.source);
+
+/** Whether an offer counts as a deal: a sale at least HEAVY_DISCOUNT below its regular price. An everyday price never does. */
+export const offerIsDeal = (d: PlanDeal) => !d.everyday && d.discountPct >= HEAVY_DISCOUNT;
+
+/**
  * Best usable deal per (chain, canonical) — lowest unit price among confident, live deals. On an exact price tie,
  * a sponsor's own product wins (the shopper pays the same either way).
  */
@@ -51,7 +63,9 @@ export function bestDealsByChain(deals: PlanDeal[], sponsorships: PlanSponsorshi
   const out = new Map<string, Map<string, PlanDeal>>();
   for (const d of deals) {
     if (d.status === "dead" || d.matchConfidence < MIN_DEAL_CONFIDENCE || d.pricePerUnitMicros == null || d.pricePerUnitMicros <= 0) continue;
-    if (d.discountPct <= 0) continue; // not cheaper than typical shelf price: no reason to route around it
+    // Not cheaper than typical: no reason to route around an ad for it. A store's posted price is kept anyway, since it
+    // is what a shopper who only goes there pays (buildPriceIndex decides when it applies).
+    if (d.discountPct <= 0 && !isPostedPrice(d)) continue;
     // Never price a recipe's beef with an ad for pork: rows matched before the species guard existed can still carry a wrong product.
     if (!dealNameFitsProduct(d.rawName, d.canonicalId)) continue;
     let m = out.get(d.chainSlug);
@@ -77,12 +91,21 @@ export function buildPriceIndex(catalog: PlanCatalog, stores: PlanStore[], byCha
   const sponsorByCanon = new Map(sponsorships.map((s) => [s.canonicalId, s]));
   for (const item of Object.values(catalog)) {
     let best: Offer = { pricePerUnitMicros: item.baselinePricePerUnitMicros, deal: null, store: null, isDeal: false, sponsored: null };
+    let posted: Offer | null = null;
+    let postedChains = 0;
     for (const [chain, store] of storeByChain) {
       const d = byChain.get(chain)?.get(item.id);
       const sp = sponsorByCanon.get(item.id);
       const tieToSponsor = d != null && best.deal != null && d.pricePerUnitMicros === best.pricePerUnitMicros && sp != null && dealIsBrand(d, sp.brand) && !dealIsBrand(best.deal, sp.brand);
-      if (d && (d.pricePerUnitMicros < best.pricePerUnitMicros || tieToSponsor)) best = { pricePerUnitMicros: d.pricePerUnitMicros, deal: d, store, isDeal: d.discountPct >= HEAVY_DISCOUNT, sponsored: null };
+      if (d && (d.pricePerUnitMicros < best.pricePerUnitMicros || tieToSponsor)) best = { pricePerUnitMicros: d.pricePerUnitMicros, deal: d, store, isDeal: offerIsDeal(d), sponsored: null };
+      if (d && isPostedPrice(d)) {
+        postedChains++;
+        if (!posted || d.pricePerUnitMicros < posted.pricePerUnitMicros) posted = { pricePerUnitMicros: d.pricePerUnitMicros, deal: d, store, isDeal: offerIsDeal(d), sponsored: null };
+      }
     }
+    // When every store on this trip posts its current price for the item (a Walmart-only shopper), that price is what
+    // the shopper pays, even above our typical price: pricing it at typical would understate the bill.
+    if (!best.deal && posted && postedChains === storeByChain.size) best = posted;
     const sp = sponsorByCanon.get(item.id);
     // Strict price parity: a sponsor is shown only when the cheapest offer on the list IS the sponsor's own product,
     // so a shopper never pays a cent more because of an ad.

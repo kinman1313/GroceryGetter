@@ -1,0 +1,1 @@
+ALTER TABLE `deals` ADD `everyday` integer DEFAULT false NOT NULL;

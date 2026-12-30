@@ -12,11 +12,12 @@ import { resolveChain } from "./chains";
 import { enrichFlippSizes, fetchFlippCirculars } from "./flipp";
 import { buildDemoCirculars } from "./demo";
 import { fetchKroger } from "./kroger";
+import { fetchWalmart, saveWalmartStores } from "./walmart";
 import { applyShelfRegular, indexShelf, type ShelfPrice } from "@/lib/prices/shelf";
 import { applyBenchmarkTypical, typicalIfEnabled, type Benchmark } from "@/lib/benchmarks";
 import type { Logger, RawCircular } from "./types";
 
-export type IngestSource = "flipp" | "demo" | "kroger";
+export type IngestSource = "flipp" | "demo" | "kroger" | "walmart";
 export type IngestTrigger = "cron" | "manual" | "lazy" | "cli" | "upload";
 
 export type IngestionResult = {
@@ -40,6 +41,8 @@ function defaultSources(): IngestSource[] {
   const s: IngestSource[] = mode === "demo" ? ["demo"] : mode === "live" ? ["flipp"] : ["flipp", "demo"];
   // Kroger first: its shelf prices give the Kroger-family weekly ads that follow a real regular price.
   if (env.kroger.enabled && mode !== "demo") s.unshift("kroger");
+  // Walmart is not on Flipp: its prices come only from the Walmart affiliate API.
+  if (env.walmartApi.enabled && mode !== "demo") s.push("walmart");
   return s;
 }
 
@@ -48,7 +51,7 @@ function defaultSources(): IngestSource[] {
  * Kroger-family weekly ads (Flipp) are measured against, so they must be loaded before those ads are saved.
  */
 export function orderSources(sources: IngestSource[]): IngestSource[] {
-  const rank: Record<IngestSource, number> = { kroger: 0, flipp: 1, demo: 2 };
+  const rank: Record<IngestSource, number> = { kroger: 0, flipp: 1, walmart: 2, demo: 3 };
   return [...new Set(sources)].sort((a, b) => rank[a] - rank[b]);
 }
 
@@ -107,6 +110,11 @@ async function runIngestionInner(opts: { zip: string; trigger: IngestTrigger; so
           circulars = pull.circulars;
           shelf = indexShelf(pull.shelf);
           if (pull.shelf.length) logger(`Kroger: ${pull.shelf.length} shelf prices to measure Kroger-family ads against`);
+        }
+        else if (source === "walmart") {
+          const pull = await fetchWalmart(center, radius, logger);
+          await saveWalmartStores(pull.stores);
+          circulars = pull.circulars;
         }
         else circulars = buildDemoCirculars(opts.zip);
       } catch (e) {
@@ -181,12 +189,16 @@ export async function upsertCircular(c: RawCircular, center: GeoPoint, logger: L
   const normalized: { item: (typeof c.items)[number]; n: NormalizedDeal }[] = [];
   for (const item of c.items) {
     const n = normalizeDeal({ name: item.name, currentPrice: item.currentPrice, originalPrice: item.originalPrice, prePriceText: item.prePriceText, postPriceText: item.postPriceText, saleStory: item.saleStory, disclaimer: item.disclaimer, flippCategory: item.flippCategory, sizeText: item.sizeText });
-    if (!n.skip) normalized.push({ item, n });
+    if (n.skip) continue;
+    // A store's posted price only counts with a unit price we can stand behind: never one built on an assumed size.
+    if (c.source === "walmart" && (n.pricePerUnitMicros == null || n.notes.includes("size assumed"))) continue;
+    normalized.push({ item, n });
   }
   // Where the ad printed no regular price, measure against the regular price learned from this store's own earlier
   // prices (never for sample ads, whose prices are made up).
   const weekKey = weekKeyOf(c.validFrom);
-  const history = c.source === "demo" ? new Map() : await loadHistory(chain.slug, center.zip, normalized.map((x) => x.n.canonicalId).filter((id): id is string => Boolean(id)), weekKey);
+  // Walmart prices are never kept as price history (Walmart's affiliate terms forbid price tracking), so none is read either.
+  const history = c.source === "demo" || c.source === "walmart" ? new Map() : await loadHistory(chain.slug, center.zip, normalized.map((x) => x.n.canonicalId).filter((id): id is string => Boolean(id)), weekKey);
   let learned = 0;
   let shelfPriced = 0;
   // Optional (BENCHMARK_TYPICAL_PRICES): where neither the ad nor the store's history gives a regular price, measure
@@ -248,6 +260,9 @@ export async function upsertCircular(c: RawCircular, center: GeoPoint, logger: L
       validFrom: item.validFrom ?? c.validFrom,
       validTo: item.validTo ?? c.validTo,
       isFood: n.isFood,
+      everyday: item.everyday ?? false,
+      // An everyday price is not a deal, whatever it is below the typical price: it ranks with no deal score.
+      ...(item.everyday ? { dealScore: 0 } : {}),
     });
   }
   // Multi-row upsert keyed on (source, external_id, zip). Community votes/status are preserved.
@@ -264,12 +279,13 @@ export async function upsertCircular(c: RawCircular, center: GeoPoint, logger: L
         canonicalId: ex("canonical_id"), matchConfidence: ex("match_confidence"), category: ex("category"), dealType: ex("deal_type"), priceCents: ex("price_cents"),
         originalPriceCents: ex("original_price_cents"), historyRegularCents: ex("history_regular_cents"), qtyRequired: ex("qty_required"), packageQty: ex("package_qty"), packageUnit: ex("package_unit"),
         pricePerUnitMicros: ex("price_per_unit_micros"), discountPct: ex("discount_pct"), dealScore: ex("deal_score"), conditions: ex("conditions"),
-        validFrom: ex("valid_from"), validTo: ex("valid_to"), isFood: ex("is_food"),
+        validFrom: ex("valid_from"), validTo: ex("valid_to"), isFood: ex("is_food"), everyday: ex("everyday"),
       },
     });
   }
   // Keep every real price permanently: deals are purged two weeks after their ad ends, the history is not.
-  const observed = await recordObservations(rows.map((r) => ({
+  // Never Walmart's: its affiliate terms forbid price tracking on its products.
+  const observed = await recordObservations(rows.filter((r) => r.source !== "walmart").map((r) => ({
     source: r.source, externalId: r.externalId, zip: r.zip, chainSlug: r.chainSlug, chainName: r.chainName, rawName: r.rawName, rawPriceText: r.rawPriceText ?? null,
     canonicalId: r.canonicalId ?? null, matchConfidence: r.matchConfidence ?? 0, dealType: r.dealType ?? "regular", priceCents: r.priceCents ?? null,
     originalPriceCents: r.originalPriceCents ?? null, qtyRequired: r.qtyRequired ?? 1, packageQty: r.packageQty ?? null, packageUnit: r.packageUnit ?? null,

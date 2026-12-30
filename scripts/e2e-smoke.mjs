@@ -85,6 +85,8 @@ async function main() {
       await gpage.getByRole("button", { name: /continue/i }).click();
       await gpage.getByText("Diet and allergies").waitFor();
       await gpage.getByRole("button", { name: /continue/i }).click();
+      await gpage.getByText("Cooking preferences").waitFor();
+      await gpage.getByRole("button", { name: /continue/i }).click();
       await gpage.getByText("Macro targets").waitFor();
       await gpage.getByRole("button", { name: /continue/i }).click();
       await gpage.getByText("already in your pantry").waitFor();
@@ -179,6 +181,8 @@ async function main() {
       await page.getByText("Weekly grocery budget").waitFor();
       await page.getByRole("button", { name: /continue/i }).click();
       await page.getByText("Diet and allergies").waitFor();
+      await page.getByRole("button", { name: /continue/i }).click();
+      await page.getByText("Cooking preferences").waitFor();
       await page.getByRole("button", { name: /continue/i }).click();
       await page.getByText("Macro targets").waitFor();
       await page.getByRole("button", { name: /continue/i }).click();
