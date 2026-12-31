@@ -1197,7 +1197,7 @@ const RAW_RECIPES: RecipeSpec[] = [
   r("italian_sausage_pasta_salad", "Italian Sausage & Mozzarella Pasta Salad", "🍝", "Italian", "lunch", 10, 12,
     "Hearty chilled pasta salad with browned Italian sausage, diced tomatoes, mozzarella, and zesty Italian dressing.",
     ["quick", "meal_prep"],
-    [i("pasta", 12), i("sausage", 12), i("tomatoes", 12), i("mozzarella", 6), i("vinegar_dressing", 4, false, "Italian dressing"), i("spinach", 4)],
+    [i("pasta", 8), i("sausage", 8), i("tomatoes", 12), i("mozzarella", 4), i("vinegar_dressing", 3, false, "Italian dressing"), i("spinach", 4)],
     [
       "Boil the pasta until al dente and rinse cold while browning sliced Italian sausage in a skillet.",
       "Toss the cooled pasta and sausage with diced tomatoes, cubed mozzarella, baby spinach, and Italian dressing.",
