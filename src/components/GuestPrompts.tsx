@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { ArrowRight, Lock, MapPin, ShoppingCart, Sparkles, Ticket } from "lucide-react";
 import { api, ApiError } from "@/lib/client";
 import { PRO_TRIAL_DAYS } from "@/lib/auth/access";
+import { HERO_CTA } from "@/lib/site";
 import { Alert, Spinner, cn } from "./ui";
 
 /** Landing-page hero command bar: integrated 5-digit ZIP field + Harvest Gold primary CTA. */
@@ -38,11 +39,14 @@ export function HeroZipStart({ children }: { children?: React.ReactNode }) {
 
   return (
     <form onSubmit={submit} className="w-full max-w-lg">
-      <div className="flex flex-col gap-1.5 rounded-2xl border-2 border-line-strong/85 bg-surface p-1.5 shadow-[var(--shadow-card)] transition focus-within:border-leaf-600 focus-within:ring-4 focus-within:ring-leaf-100/80 sm:flex-row sm:items-center">
-        <label className="relative flex-1">
-          <span className="sr-only">5-digit ZIP code</span>
+      <label htmlFor="hero-zip" className="mb-1.5 block text-sm font-semibold text-ink">
+        Your ZIP code
+      </label>
+      <div className="flex flex-col gap-1.5 rounded-2xl border-2 border-leaf-600/55 bg-surface p-1.5 shadow-[var(--shadow-card)] transition focus-within:border-leaf-600 focus-within:ring-4 focus-within:ring-leaf-100/80 sm:flex-row sm:items-center">
+        <div className="relative flex-1">
           <MapPin className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-leaf-700" />
           <input
+            id="hero-zip"
             type="text"
             inputMode="numeric"
             autoComplete="postal-code"
@@ -52,11 +56,10 @@ export function HeroZipStart({ children }: { children?: React.ReactNode }) {
               setZip(e.target.value.replace(/\D/g, "").slice(0, 5));
               if (error) setError(null);
             }}
-            placeholder="ZIP code (optional)"
-            aria-label="5-digit US ZIP code"
-            className="min-h-[48px] w-full rounded-xl bg-transparent pl-10 pr-3 font-mono text-base font-bold tracking-[0.14em] tabular-nums text-ink outline-none placeholder:font-sans placeholder:text-sm placeholder:font-normal placeholder:tracking-normal placeholder:text-ink-soft/70"
+            placeholder="Enter ZIP"
+            className="min-h-[52px] w-full rounded-xl bg-transparent pl-10 pr-3 font-mono text-lg font-bold tracking-[0.14em] tabular-nums text-ink outline-none placeholder:font-sans placeholder:text-base placeholder:font-medium placeholder:tracking-normal placeholder:text-ink-soft"
           />
-        </label>
+        </div>
         <button
           type="submit"
           disabled={busy}
@@ -64,7 +67,7 @@ export function HeroZipStart({ children }: { children?: React.ReactNode }) {
           className="btn-accent btn-lg shrink-0 whitespace-nowrap"
         >
           {busy ? <Spinner /> : <ShoppingCart className="h-4 w-4 shrink-0" />}
-          <span>{children ?? "Try it free"}</span>
+          <span>{children ?? HERO_CTA}</span>
           {!busy && <ArrowRight className="h-4 w-4 shrink-0" />}
         </button>
       </div>
@@ -119,7 +122,7 @@ export function TryItButton({
     <div className="inline-flex flex-col items-start gap-2">
       <button type="button" onClick={go} disabled={busy} data-testid="try-it" className={cn(cls, className)}>
         {busy ? <Spinner /> : null}
-        {children ?? "Try it free"}
+        {children ?? HERO_CTA}
         {!busy && showArrow && <ArrowRight className="h-4 w-4" />}
       </button>
       {error && (

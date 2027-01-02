@@ -155,7 +155,7 @@ html { color-scheme: light; scroll-behavior: smooth; }
   @apply inline-flex min-h-[44px] cursor-pointer items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-sm font-semibold transition duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-leaf-600 disabled:cursor-not-allowed disabled:opacity-50;
 }
 @utility badge {
-  @apply inline-flex items-center gap-1 rounded-md border border-transparent px-2 py-0.5 font-mono text-[11px] font-bold uppercase tracking-wide;
+  @apply inline-flex items-center gap-1 rounded-md border border-transparent px-2 py-0.5 font-mono text-xs font-bold uppercase tracking-wide;
 }
 
 @layer components {
@@ -182,6 +182,14 @@ html { color-scheme: light; scroll-behavior: smooth; }
       linear-gradient(to right, color-mix(in srgb, var(--color-line) 42%, transparent) 1px, transparent 1px),
       linear-gradient(to bottom, color-mix(in srgb, var(--color-line) 42%, transparent) 1px, transparent 1px);
     background-size: 24px 24px;
+  }
+
+  /* Homepage hero: warm paper wash so the headline and ZIP form stay in front. */
+  .hero-wash {
+    background:
+      radial-gradient(90% 70% at 0% 0%, color-mix(in srgb, var(--color-citrus-100) 55%, transparent), transparent 62%),
+      radial-gradient(70% 50% at 100% 10%, color-mix(in srgb, var(--color-leaf-50) 70%, transparent), transparent 58%),
+      var(--color-paper);
   }
 
   /* Warm brass radial halo behind the prominent logo crest */
