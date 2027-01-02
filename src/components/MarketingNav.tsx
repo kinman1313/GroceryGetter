@@ -3,6 +3,7 @@
 import { useState } from "react";
 import Link from "next/link";
 import { ArrowRight, Menu, X } from "lucide-react";
+import { HERO_CTA } from "@/lib/site";
 import { ThemeToggle } from "./Theme";
 import { TryItButton } from "./GuestPrompts";
 
@@ -25,7 +26,7 @@ export function MarketingNav({ viewer }: { viewer: ViewerNav }) {
         ) : (
           <>
             <Link href="/login" className="btn-ghost whitespace-nowrap">Sign in</Link>
-            <TryItButton size="sm">Try it free</TryItButton>
+            <TryItButton size="sm">{HERO_CTA}</TryItButton>
           </>
         )}
       </nav>
@@ -35,7 +36,7 @@ export function MarketingNav({ viewer }: { viewer: ViewerNav }) {
         {viewer ? (
           <Link href={viewer.href} className="btn-primary btn-sm whitespace-nowrap">{viewer.label}</Link>
         ) : (
-          <TryItButton size="sm" showArrow={false} className="whitespace-nowrap px-2.5">Try it free</TryItButton>
+          <TryItButton size="sm" showArrow={false} className="whitespace-nowrap px-2.5">{HERO_CTA}</TryItButton>
         )}
         <button
           type="button"

@@ -10,6 +10,9 @@ export const COPYRIGHT_YEAR = new Date().getUTCFullYear();
 
 export const SETUP_TIME_CLAIM = "about two minutes";
 
+/** Outcome-focused guest CTA used on the homepage ZIP form and marketing header. */
+export const HERO_CTA = "Show deals near me";
+
 export const MEAL_CATEGORIES = [
   { slug: "breakfast", mealType: "breakfast" as const, label: "Breakfasts", title: "Budget Breakfast Recipes" },
   { slug: "lunch", mealType: "lunch" as const, label: "Lunches", title: "Budget Lunch Recipes" },

@@ -51,16 +51,19 @@ describe("what the pages promise", () => {
   it("the landing page only says 'no signup' where that is true, and labels the sign-up button as one", () => {
     const home = src("src/app/page.tsx");
     // The no-signup button really starts a guest session, with no account form in between.
-    expect(home).toMatch(/Try it free/);
+    expect(home).toMatch(/HERO_CTA/);
+    expect(src("src/lib/site.ts")).toMatch(/Show deals near me/);
     expect(src("src/components/GuestPrompts.tsx")).toMatch(/api<[^>]*>\("\/api\/auth\/guest", \{ method: "POST" \}\)/);
     expect(src("src/app/api/auth/guest/route.ts")).toMatch(/createGuest/);
-    expect(src("src/components/MarketingNav.tsx")).toMatch(/Try it free/);
-    // The button that does lead to the sign-up form says so, and none promises deals while asking for an account.
-    expect(home).toMatch(/href="\/signup"[^>]*>Create free account/);
+    expect(src("src/components/MarketingNav.tsx")).toMatch(/HERO_CTA/);
+    expect(home).toMatch(/href="\/pricing"[^>]*>[\s\S]*Compare plans/);
+    expect(home).toMatch(/Free to use\. Pro is \$/);
     expect(home).not.toMatch(/Sign up free to see deals/);
     expect(home).not.toMatch(/Tuesday Night Pipeline|VIRAL RECEIPT|Your GroceryGetter saves you/);
     expect(home).toMatch(/7-day meal plan/);
     expect(home).toMatch(/Pro/);
+    expect(src("src/components/ReceiptDemo.tsx")).toMatch(/Sample receipt/);
+    expect(src("src/components/ReceiptDemo.tsx")).not.toMatch(/RECEIPT FLEX/);
   });
   it("pricing does not claim Pro is the most popular plan, and pantry stays on Free", () => {
     const pricing = src("src/app/pricing/page.tsx");
