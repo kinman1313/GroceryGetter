@@ -451,6 +451,70 @@ export function solvePlan(rawInput: PlanInput): PlanResult {
         slots[bestTrial.i] = bestTrial.slot;
         current = bestTrial.res;
       }
+      // Still over after single-slot swaps: try evicting one expensive bottle/item at a time across all slots
+      // holding it (up to 4), so shared staples like honey or a second oil can actually leave the basket.
+      for (let guard = 0; guard < 6 && current.totalCents > c.budgetCents; guard++) {
+        const priceyLines = current.list
+          .filter((l) => !l.fromPantry && l.canonicalId && l.estPriceCents >= 150)
+          .slice()
+          .sort((a, b) => b.estPriceCents - a.estPriceCents)
+          .slice(0, 10);
+        let bestTrial: { slots: PlannedSlot[]; res: PlanResult } | null = null;
+        for (const line of priceyLines) {
+          const targetId = line.canonicalId;
+          if (!targetId) continue;
+          const holders: number[] = [];
+          for (let i = 0; i < slots.length; i++) {
+            if (slots[i].recipe.ingredients.some((ing) => !ing.optional && ing.canonicalId === targetId)) holders.push(i);
+          }
+          if (!holders.length || holders.length > 4 || holders.some((i) => pinned.has(`${slots[i].dayIndex}:${slots[i].mealType}`))) continue;
+          const holderSet = new Set(holders);
+          const trial = slots.slice();
+          const used = new Map<string, number>();
+          for (const s of trial) used.set(s.recipe.id, (used.get(s.recipe.id) ?? 0) + 1);
+          const usedIngs = new Set<string>();
+          for (let i = 0; i < trial.length; i++) {
+            if (holderSet.has(i)) continue;
+            for (const ing of trial[i].recipe.ingredients) if (!ing.optional) usedIngs.add(ing.canonicalId);
+          }
+          let possible = true;
+          for (const idx of holders) {
+            const cur = trial[idx];
+            used.set(cur.recipe.id, Math.max(0, (used.get(cur.recipe.id) ?? 1) - 1));
+            const portion = cur.servings / people;
+            let bestAlt: (typeof byMeal)[string][number] | null = null;
+            let bestScore = Infinity;
+            for (const alt of byMeal[cur.mealType]) {
+              if (alt.recipe.id === cur.recipe.id) continue;
+              if ((used.get(alt.recipe.id) ?? 0) >= limits[cur.mealType]) continue;
+              if (!fitsSlotTime(alt.recipe, c, cur.dayIndex, cur.mealType)) continue;
+              if (alt.recipe.ingredients.some((ing) => !ing.optional && ing.canonicalId === targetId)) continue;
+              let newPkgCents = 0;
+              for (const ing of alt.recipe.ingredients) {
+                if (ing.optional || usedIngs.has(ing.canonicalId)) continue;
+                const item = input.catalog[ing.canonicalId];
+                if (!item || !item.pantryStaple) continue;
+                if ((input.pantry[ing.canonicalId] ?? 0) >= ing.qty) continue;
+                const offer = prices[item.id];
+                const unit = offer ? (offer.pricePerUnitMicros / 1_000_000) * 100 : (item.baselinePricePerUnitMicros / 1_000_000) * 100;
+                newPkgCents += unit * item.typicalPackageQty;
+              }
+              const score = alt.costCentsPerServing * portion + newPkgCents;
+              if (score < bestScore) { bestScore = score; bestAlt = alt; }
+            }
+            if (!bestAlt) { possible = false; break; }
+            trial[idx] = slotFor(cur.dayIndex, cur.mealType, bestAlt, portion);
+            used.set(bestAlt.recipe.id, (used.get(bestAlt.recipe.id) ?? 0) + 1);
+            for (const ing of bestAlt.recipe.ingredients) if (!ing.optional) usedIngs.add(ing.canonicalId);
+          }
+          if (!possible) continue;
+          const res = assemble(trial, subset, prices, input, candidatesBySlot, ctx, recent);
+          if (res.totalCents < (bestTrial?.res.totalCents ?? current.totalCents)) bestTrial = { slots: trial, res };
+        }
+        if (!bestTrial) break;
+        for (let i = 0; i < slots.length; i++) slots[i] = bestTrial.slots[i];
+        current = bestTrial.res;
+      }
       // Still over: smaller plates, most expensive calories first.
       for (let guard = 0; guard < slots.length * 4 && current.totalCents > c.budgetCents; guard++) {
         let bestTrial: { i: number; slot: PlannedSlot; res: PlanResult } | null = null;
