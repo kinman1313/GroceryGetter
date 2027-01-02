@@ -66,9 +66,9 @@ export const FOOD_PHOTOS = {
     alt: "Stock photo of a chicken, broccoli, and rice bowl",
     width: W,
     height: H,
-    credit: "Roman Odintsov",
+    credit: "Piotr Arnoldes",
     license: "Pexels License",
-    sourceUrl: "https://www.pexels.com/photo/rice-toppings-and-french-fries-on-the-table-5836771/",
+    sourceUrl: "https://www.pexels.com/photo/rice-with-broccoli-and-meat-on-white-ceramic-plate-7111533/",
   },
   sausage_peppers_pasta: {
     src: "/food/sausage-pasta.webp",

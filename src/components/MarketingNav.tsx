@@ -32,11 +32,10 @@ export function MarketingNav({ viewer }: { viewer: ViewerNav }) {
       </nav>
 
       <div className="flex shrink-0 items-center gap-1 sm:hidden">
-        <ThemeToggle />
         {viewer ? (
           <Link href={viewer.href} className="btn-primary btn-sm whitespace-nowrap">{viewer.label}</Link>
         ) : (
-          <TryItButton size="sm" showArrow={false} className="whitespace-nowrap px-2.5">{HERO_CTA}</TryItButton>
+          <TryItButton size="sm" showArrow={false} className="whitespace-nowrap px-2">{HERO_CTA}</TryItButton>
         )}
         <button
           type="button"
@@ -63,6 +62,10 @@ export function MarketingNav({ viewer }: { viewer: ViewerNav }) {
             {!viewer && (
               <Link href="/login" className="rounded-lg px-3 py-2.5 font-semibold hover:bg-paper-2" onClick={() => setOpen(false)}>Sign in</Link>
             )}
+            <div className="mt-1 flex items-center justify-between rounded-lg px-3 py-2">
+              <span className="font-semibold">Theme</span>
+              <ThemeToggle />
+            </div>
           </nav>
         </div>
       )}
