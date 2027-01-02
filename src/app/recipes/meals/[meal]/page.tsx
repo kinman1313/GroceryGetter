@@ -3,7 +3,7 @@ import { notFound } from "next/navigation";
 import { RecipeCatalogClient } from "@/components/RecipeCatalogClient";
 import { SiteHeader } from "@/components/SiteHeader";
 import { SiteFooter } from "@/components/SiteFooter";
-import { CATALOG_RECIPES } from "@/lib/public-recipes";
+import { loadCatalogPage } from "@/lib/recipe-catalog-page";
 import { MEAL_CATEGORIES } from "@/lib/site";
 
 export const dynamic = "force-dynamic";
@@ -27,11 +27,17 @@ export async function generateMetadata({ params }: { params: Promise<{ meal: str
   };
 }
 
-export default async function MealCategoryPage({ params }: { params: Promise<{ meal: string }> }) {
+export default async function MealCategoryPage({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ meal: string }>;
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+}) {
   const { meal } = await params;
   const cat = category(meal);
   if (!cat) notFound();
-  const recipes = CATALOG_RECIPES.filter((r) => r.mealType === cat.mealType);
+  const catalog = loadCatalogPage(await searchParams, { meal: cat.mealType });
 
   return (
     <main className="min-h-dvh">
@@ -39,9 +45,9 @@ export default async function MealCategoryPage({ params }: { params: Promise<{ m
       <SiteHeader />
       <section className="mx-auto max-w-6xl px-4 py-10 sm:px-6">
         <h1 className="font-display text-4xl font-extrabold tracking-tight">{cat.title}</h1>
-        <p className="mt-2 text-sm text-ink-soft">{recipes.length} {cat.label.toLowerCase()} in the library.</p>
+        <p className="mt-2 text-sm text-ink-soft">{catalog.total} matching {cat.label.toLowerCase()} in the library.</p>
         <div className="mt-8">
-          <RecipeCatalogClient recipes={recipes} initialMeal={cat.mealType} />
+          <RecipeCatalogClient {...catalog} />
         </div>
       </section>
       <SiteFooter />

@@ -3,7 +3,11 @@ import { RECIPES, deriveRecipeTags, type RecipeSpec } from "@/data/recipes";
 import { recipeMacros, roundMacros, scaleMacros } from "@/lib/nutrition";
 import { recipeComplexity, recipeStyles, type CookingStyleId } from "@/lib/planner/cooking-prefs";
 import { fmtRecipeQty, recipeTimeLabel } from "@/lib/recipe-display";
+import type { CatalogRecipe } from "@/lib/recipe-catalog";
 import type { MacroTargets } from "@/db/schema";
+
+export type { CatalogRecipe };
+export { RECIPE_PAGE_SIZE } from "@/lib/recipe-catalog";
 
 export type PublicIngredient = {
   id: string;
@@ -103,13 +107,6 @@ export const PUBLIC_RECIPES_BY_ID: Record<string, PublicRecipe> = Object.fromEnt
   PUBLIC_RECIPES.map((r) => [r.id, r]),
 );
 
-/** Catalog cards omit ingredients and steps so the library page stays small. */
-export type CatalogRecipe = Omit<PublicRecipe, "ingredients" | "instructions" | "dietTags" | "styles"> & {
-  dietTags: string[];
-  styles: PublicRecipe["styles"];
-  ingredientNames: string[];
-};
-
 export function toCatalogRecipe(recipe: PublicRecipe): CatalogRecipe {
   const { ingredients, instructions, ...card } = recipe;
   void instructions;
@@ -117,8 +114,6 @@ export function toCatalogRecipe(recipe: PublicRecipe): CatalogRecipe {
 }
 
 export const CATALOG_RECIPES: CatalogRecipe[] = PUBLIC_RECIPES.map(toCatalogRecipe);
-
-export const RECIPE_PAGE_SIZE = 24;
 
 export function getPublicRecipe(id: string): PublicRecipe | null {
   return PUBLIC_RECIPES_BY_ID[id] ?? null;

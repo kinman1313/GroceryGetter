@@ -5,7 +5,8 @@ import { TryItButton } from "@/components/GuestPrompts";
 import { RecipeCatalogClient } from "@/components/RecipeCatalogClient";
 import { SiteHeader } from "@/components/SiteHeader";
 import { SiteFooter } from "@/components/SiteFooter";
-import { CATALOG_RECIPES, PUBLIC_RECIPES, safeJsonLd } from "@/lib/public-recipes";
+import { PUBLIC_RECIPES, safeJsonLd } from "@/lib/public-recipes";
+import { loadCatalogPage } from "@/lib/recipe-catalog-page";
 import { env } from "@/lib/env";
 
 export const metadata: Metadata = {
@@ -22,7 +23,12 @@ export const metadata: Metadata = {
 
 export const dynamic = "force-dynamic";
 
-export default function RecipesIndexPage() {
+export default async function RecipesIndexPage({
+  searchParams,
+}: {
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+}) {
+  const catalog = loadCatalogPage(await searchParams);
   const jsonLd = {
     "@context": "https://schema.org",
     "@type": "CollectionPage",
@@ -67,7 +73,7 @@ export default function RecipesIndexPage() {
       </section>
 
       <section className="mx-auto max-w-6xl px-4 py-10 sm:px-6">
-        <RecipeCatalogClient recipes={CATALOG_RECIPES} />
+        <RecipeCatalogClient {...catalog} />
       </section>
 
       <SiteFooter />
