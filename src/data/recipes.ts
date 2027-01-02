@@ -20,6 +20,9 @@ export type RecipeSpec = {
   tags: string[]; // editorial tags: kid_friendly, comfort, meal_prep, one_pan, slow_cooker, grill
   instructions: string[];
   ingredients: RecipeIngredientSpec[];
+  /** Hands-off wait that should not count against weeknight cook-time limits. */
+  restMinutes?: number;
+  restLabel?: string;
 };
 
 const r = (
@@ -31,9 +34,9 @@ const i = (id: string, qty: number, optional = false, note?: string): RecipeIngr
 
 const RAW_RECIPES: RecipeSpec[] = [
   /* ------------------------------- Breakfast ------------------------------ */
-  r("overnight_oats", "Berry Overnight Oats", "🫐", "American", "breakfast", 10, 0, "Oats soaked in yogurt and milk with fresh berries. Zero cooking, high fiber.", ["meal_prep", "kid_friendly"],
+  { ...r("overnight_oats", "Berry Overnight Oats", "🫐", "American", "breakfast", 10, 0, "Oats soaked in yogurt and milk with fresh berries. Zero cooking, high fiber.", ["meal_prep", "kid_friendly"],
     [i("oats", 8), i("greek_yogurt", 12), i("milk", 16), i("berries", 8), i("honey", 1.5), i("spices", 0.05, true, "cinnamon")],
-    ["Stir oats, yogurt, milk, honey and cinnamon in a container.", "Divide into one jar per serving, top with berries.", "Refrigerate overnight (or at least 4 hours)."]),
+    ["Stir oats, yogurt, milk, honey and cinnamon in a container.", "Divide into one jar per serving, top with berries.", "Refrigerate overnight (or at least 4 hours)."]), restMinutes: 480, restLabel: "overnight chill" },
   r("veggie_scramble", "Veggie Egg Scramble with Toast", "🍳", "American", "breakfast", 10, 10, "Fluffy eggs scrambled with peppers, spinach and cheese, served on whole-wheat toast.", ["quick"],
     [i("eggs", 8), i("bell_peppers", 1), i("spinach", 3), i("shredded_cheese", 3), i("bread", 5.3), i("butter", 1), i("spices", 0.05)],
     ["Dice pepper and sauté in butter 3 minutes.", "Add spinach until wilted, pour in beaten eggs, scramble gently.", "Fold in cheese, season, serve on toast."]),

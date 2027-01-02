@@ -4,6 +4,7 @@ import localFont from "next/font/local";
 import { Analytics } from "@vercel/analytics/next";
 import "./globals.css";
 import { env } from "@/lib/env";
+import { SITE_DESCRIPTION, SITE_TITLE } from "@/lib/site";
 
 const fraunces = Fraunces({
   subsets: ["latin"],
@@ -17,8 +18,8 @@ const jakarta = Plus_Jakarta_Sans({
 });
 const plexMono = localFont({
   src: [
-    { path: "../assets/fonts/IBMPlexMono-Regular.ttf", weight: "400", style: "normal" },
-    { path: "../assets/fonts/IBMPlexMono-Bold.ttf", weight: "700", style: "normal" },
+    { path: "../assets/fonts/IBMPlexMono-Regular.woff2", weight: "400", style: "normal" },
+    { path: "../assets/fonts/IBMPlexMono-Bold.woff2", weight: "700", style: "normal" },
   ],
   variable: "--font-plex-mono",
   display: "swap",
@@ -26,8 +27,8 @@ const plexMono = localFont({
 
 export const metadata: Metadata = {
   metadataBase: new URL(env.appUrl),
-  title: { default: "GroceryGetter · The Inflation Buster", template: "%s · GroceryGetter" },
-  description: "Tell us your macros, family size and budget. We scan every weekly circular within 5 miles, build a 7-day menu from the deepest discounts, and hand you the exact aisle-by-aisle list.",
+  title: { default: SITE_TITLE, template: "%s · GroceryGetter" },
+  description: SITE_DESCRIPTION,
   openGraph: { siteName: "GroceryGetter", type: "website" },
   twitter: { card: "summary_large_image" },
 };

@@ -64,7 +64,7 @@ export function HeroZipStart({ children }: { children?: React.ReactNode }) {
           className="btn-accent btn-lg shrink-0 whitespace-nowrap"
         >
           {busy ? <Spinner /> : <ShoppingCart className="h-4 w-4 shrink-0" />}
-          <span>{children ?? "Plan my week for free"}</span>
+          <span>{children ?? "Try it free"}</span>
           {!busy && <ArrowRight className="h-4 w-4 shrink-0" />}
         </button>
       </div>
@@ -82,10 +82,14 @@ export function TryItButton({
   className,
   children,
   variant = "primary",
+  size = "lg",
+  showArrow = true,
 }: {
   className?: string;
   children?: React.ReactNode;
   variant?: "primary" | "secondary" | "banner" | "accent";
+  size?: "sm" | "lg";
+  showArrow?: boolean;
 }) {
   const router = useRouter();
   const [busy, setBusy] = useState(false);
@@ -102,20 +106,21 @@ export function TryItButton({
       setBusy(false);
     }
   }
+  const sizeCls = size === "sm" ? "btn-sm" : "btn-lg";
   const cls =
     variant === "banner"
-      ? "btn-banner btn-lg"
+      ? `btn-banner ${sizeCls}`
       : variant === "accent"
-        ? "btn-accent btn-lg"
+        ? `btn-accent ${sizeCls}`
         : variant === "secondary"
-          ? "btn-secondary btn-lg"
-          : "btn-primary btn-lg";
+          ? `btn-secondary ${sizeCls}`
+          : `btn-primary ${sizeCls}`;
   return (
     <div className="inline-flex flex-col items-start gap-2">
       <button type="button" onClick={go} disabled={busy} data-testid="try-it" className={cn(cls, className)}>
         {busy ? <Spinner /> : null}
-        {children ?? "Try it free, no signup"}
-        {!busy && <ArrowRight className="h-4 w-4" />}
+        {children ?? "Try it free"}
+        {!busy && showArrow && <ArrowRight className="h-4 w-4" />}
       </button>
       {error && (
         <Alert tone="error" className="max-w-sm">

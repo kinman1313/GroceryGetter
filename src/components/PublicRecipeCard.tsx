@@ -2,7 +2,7 @@
 import { useState } from "react";
 import { Clock, Users, Flame, Check, RotateCcw, UtensilsCrossed, Minus, Plus } from "lucide-react";
 import type { PublicRecipe } from "@/lib/public-recipes";
-import { fmtQty } from "@/lib/normalize/units";
+import { fmtRecipeQty } from "@/lib/recipe-display";
 import { hapticTick } from "@/lib/haptics";
 import { BrandMark } from "./Brand";
 import { Stamp, cn } from "./ui";
@@ -96,7 +96,7 @@ export function PublicRecipeCard({ recipe }: { recipe: PublicRecipe }) {
               <div className="flex items-center gap-1 font-mono text-[10px] font-bold uppercase tracking-wider text-ink-soft">
                 <Clock className="h-3 w-3 text-leaf-700" />Total Time
               </div>
-              <div className="mt-0.5 font-mono text-base font-bold tabular-nums">{recipe.totalMinutes} min</div>
+              <div className="mt-0.5 font-mono text-base font-bold tabular-nums">{recipe.timeLabel}</div>
             </div>
             <div className="rounded-xl border border-line bg-surface-2 px-3.5 py-2.5">
               <div className="flex items-center gap-1 font-mono text-[10px] font-bold uppercase tracking-wider text-ink-soft">
@@ -222,7 +222,7 @@ export function PublicRecipeCard({ recipe }: { recipe: PublicRecipe }) {
                       </span>
                       <span className="ledger-leader mx-1 hidden flex-1 sm:block" aria-hidden />
                       <span className="ml-auto shrink-0 font-mono text-xs font-bold tabular-nums text-ink-soft">
-                        {fmtQty(Math.round(ing.qty * scale * 100) / 100, ing.baseUnit)}
+                        {fmtRecipeQty(Math.round(ing.qty * scale * 100) / 100, ing.baseUnit, ing.id)}
                       </span>
                     </button>
                   </li>

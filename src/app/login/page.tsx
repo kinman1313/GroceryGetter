@@ -17,7 +17,7 @@ export default function LoginPage() {
         <div className="card mt-7 overflow-hidden">
           <div className="wood-trim" aria-hidden />
           <div className="border-b border-dashed border-line bg-surface-2/75 px-6 py-5 text-center sm:px-7">
-            <span className="badge-green">Member Ledger</span>
+            <span className="badge-green">Sign in</span>
             <h1 className="mt-2 font-display text-3xl font-extrabold tracking-tight">Welcome back</h1>
             <p className="mt-1 text-sm text-ink-soft">This week&apos;s circulars are already scanned.</p>
           </div>
@@ -31,8 +31,8 @@ export default function LoginPage() {
 
         <div className="mt-5 flex flex-wrap items-center justify-center gap-x-5 gap-y-1.5 font-mono text-[11px] text-ink-soft">
           <span className="inline-flex items-center gap-1.5"><Tag className="h-3.5 w-3.5 text-leaf-700" />Live circulars</span>
-          <span className="inline-flex items-center gap-1.5"><CalendarDays className="h-3.5 w-3.5 text-leaf-700" />7-day solver</span>
-          <span className="inline-flex items-center gap-1.5"><Receipt className="h-3.5 w-3.5 text-leaf-700" />Receipt proof</span>
+          <span className="inline-flex items-center gap-1.5"><CalendarDays className="h-3.5 w-3.5 text-leaf-700" />Meal plans</span>
+          <span className="inline-flex items-center gap-1.5"><Receipt className="h-3.5 w-3.5 text-leaf-700" />Trip receipts</span>
         </div>
 
         <p className="mt-6 text-center text-sm text-ink-soft">

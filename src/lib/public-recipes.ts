@@ -2,8 +2,12 @@ import { CATALOG_BY_ID, type CatalogItem } from "@/data/catalog";
 import { RECIPES, deriveRecipeTags, type RecipeSpec } from "@/data/recipes";
 import { recipeMacros, roundMacros, scaleMacros } from "@/lib/nutrition";
 import { recipeComplexity, recipeStyles, type CookingStyleId } from "@/lib/planner/cooking-prefs";
-import { fmtQty } from "@/lib/normalize/units";
+import { fmtRecipeQty, recipeTimeLabel } from "@/lib/recipe-display";
+import type { CatalogRecipe } from "@/lib/recipe-catalog";
 import type { MacroTargets } from "@/db/schema";
+
+export type { CatalogRecipe };
+export { RECIPE_PAGE_SIZE } from "@/lib/recipe-catalog";
 
 export type PublicIngredient = {
   id: string;
@@ -25,7 +29,10 @@ export type PublicRecipe = {
   servings: number;
   prepMinutes: number;
   cookMinutes: number;
+  restMinutes: number;
+  restLabel: string | null;
   totalMinutes: number;
+  timeLabel: string;
   dietTags: string[];
   styles: CookingStyleId[];
   complexity: 1 | 2 | 3 | 4;
@@ -66,7 +73,7 @@ function hydrate(spec: RecipeSpec): PublicRecipe {
       name,
       qty: ing.qty,
       baseUnit,
-      formattedQty: fmtQty(Math.round(ing.qty * 100) / 100, baseUnit),
+      formattedQty: fmtRecipeQty(Math.round(ing.qty * 100) / 100, baseUnit, ing.id),
       optional: Boolean(ing.optional),
       note: ing.note ?? null,
     };
@@ -82,7 +89,10 @@ function hydrate(spec: RecipeSpec): PublicRecipe {
     servings: spec.servings,
     prepMinutes: spec.prepMinutes,
     cookMinutes: spec.cookMinutes,
+    restMinutes: spec.restMinutes ?? 0,
+    restLabel: spec.restLabel ?? null,
     totalMinutes: spec.prepMinutes + spec.cookMinutes,
+    timeLabel: recipeTimeLabel({ prepMinutes: spec.prepMinutes, cookMinutes: spec.cookMinutes, restLabel: spec.restLabel }),
     dietTags: dietTags.filter((t) => !HIDDEN_TAGS.has(t)),
     styles: recipeStyles(classifiable),
     complexity: recipeComplexity(classifiable),
@@ -96,6 +106,14 @@ export const PUBLIC_RECIPES: PublicRecipe[] = RECIPES.map(hydrate);
 export const PUBLIC_RECIPES_BY_ID: Record<string, PublicRecipe> = Object.fromEntries(
   PUBLIC_RECIPES.map((r) => [r.id, r]),
 );
+
+export function toCatalogRecipe(recipe: PublicRecipe): CatalogRecipe {
+  const { ingredients, instructions, ...card } = recipe;
+  void instructions;
+  return { ...card, ingredientNames: ingredients.map((i) => i.name) };
+}
+
+export const CATALOG_RECIPES: CatalogRecipe[] = PUBLIC_RECIPES.map(toCatalogRecipe);
 
 export function getPublicRecipe(id: string): PublicRecipe | null {
   return PUBLIC_RECIPES_BY_ID[id] ?? null;

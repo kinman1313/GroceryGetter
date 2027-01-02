@@ -51,12 +51,27 @@ describe("what the pages promise", () => {
   it("the landing page only says 'no signup' where that is true, and labels the sign-up button as one", () => {
     const home = src("src/app/page.tsx");
     // The no-signup button really starts a guest session, with no account form in between.
-    expect(home).toMatch(/Plan my week for free/);
+    expect(home).toMatch(/Try it free/);
     expect(src("src/components/GuestPrompts.tsx")).toMatch(/api<[^>]*>\("\/api\/auth\/guest", \{ method: "POST" \}\)/);
     expect(src("src/app/api/auth/guest/route.ts")).toMatch(/createGuest/);
+    expect(src("src/components/MarketingNav.tsx")).toMatch(/Try it free/);
     // The button that does lead to the sign-up form says so, and none promises deals while asking for an account.
     expect(home).toMatch(/href="\/signup"[^>]*>Create free account/);
     expect(home).not.toMatch(/Sign up free to see deals/);
+    expect(home).not.toMatch(/Tuesday Night Pipeline|VIRAL RECEIPT|Your GroceryGetter saves you/);
+    expect(home).toMatch(/7-day meal plan/);
+    expect(home).toMatch(/Pro/);
+  });
+  it("pricing does not claim Pro is the most popular plan, and pantry stays on Free", () => {
+    const pricing = src("src/app/pricing/page.tsx");
+    expect(pricing).not.toMatch(/Most popular/);
+    expect(pricing).toMatch(/Pantry memory/);
+    expect(src("src/lib/services/billing.ts")).not.toMatch(/"Pantry memory and smart regeneration"/);
+  });
+  it("about and contact pages exist and do not invent a founder", () => {
+    expect(src("src/app/about/page.tsx")).toMatch(/TODO\(owner\)/);
+    expect(src("src/app/contact/page.tsx")).toMatch(/SUPPORT_EMAIL/);
+    expect(src("src/app/about/page.tsx")).not.toMatch(/founded by|our founder/i);
   });
   it("the sign-up page tells a guest their pantry, plan and list come with them", () => {
     expect(src("src/app/signup/page.tsx")).toMatch(/pantry, meal plan and shopping list come with you/);

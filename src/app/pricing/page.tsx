@@ -1,14 +1,16 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Check, Sparkles } from "lucide-react";
-import { Brand } from "@/components/Brand";
-import { ThemeToggle } from "@/components/Theme";
 import { UpgradeButton } from "@/components/UpgradeButton";
+import { SiteHeader } from "@/components/SiteHeader";
+import { SiteFooter } from "@/components/SiteFooter";
 import { getViewer } from "@/lib/auth";
 import { PRO_FEATURES, billingMode, yearlyAvailable } from "@/lib/services/billing";
 import { PRO_PRICE_CENTS, PRO_YEARLY_LABEL as yearlyPrice, PRO_YEARLY_SAVINGS_DOLLARS } from "@/lib/pricing";
-import { SPONSORSHIP_POLICY } from "@/lib/legal";
+import { SPONSORSHIP_POLICY, SUPPORT_EMAIL } from "@/lib/legal";
 import { safeJsonLd } from "@/lib/public-recipes";
+import { GUEST_RETENTION_DAYS } from "@/lib/services/guests";
+import { PRO_TRIAL_DAYS } from "@/lib/auth/access";
 
 const fmtPrice = `$${PRO_PRICE_CENTS / 100}`;
 
@@ -20,6 +22,54 @@ export const metadata: Metadata = {
 };
 
 export const dynamic = "force-dynamic";
+
+const FAQS: { q: string; a: string }[] = [
+  {
+    q: "Where do the prices come from?",
+    a: "From the retailers' own published weekly circulars (the same ads you'd see in the app or mailer), read every Tuesday night so Wednesday's new week is ready in the morning. Live retailer APIs are used where they exist. Prices can differ in store; the community flags dead deals.",
+  },
+  {
+    q: "What counts as a deal?",
+    a: "We compute the effective price per ounce or per count for each item, including BOGO and 'N for $X' math, and compare it against the store's own regular price: the one printed in the ad, or one we've learned from that store's past prices. When we have neither yet, we use the product's typical U.S. price and mark the saving with ~. 20% or more below regular is a deal; the planner only cooks with those.",
+  },
+  {
+    q: "Where does GroceryGetter work?",
+    a: "The service is for shoppers in the United States. You enter a 5-digit US ZIP code. The default scan looks about 5 miles around that ZIP; you can change the radius in Settings.",
+  },
+  {
+    q: "Which stores do you cover?",
+    a: "We look for grocery stores near your ZIP and read the weekly ads those stores publish, plus Kroger-family shelf prices when that connection is configured. A store appears only when we can find it and its current ad or prices. We cannot promise every chain in every town.",
+  },
+  {
+    q: "Can I filter for allergies?",
+    a: "Yes. You can mark dairy, eggs, peanuts or tree nuts, soy, fish or shellfish, and gluten. Plans and swaps try to keep those foods off the menu, including other household members' allergies. Matching can still fail, products change, and ads do not list every ingredient. Always read labels. This is not medical advice.",
+  },
+  {
+    q: "Can I shop at only one store?",
+    a: "Yes. In Settings, set max stores per trip to 1. You can also exclude stores you do not want to use.",
+  },
+  {
+    q: "Can I swap a meal?",
+    a: "Yes, on Pro. Open the meal plan and swap a slot for another recipe that still fits the week's deals and your settings.",
+  },
+  {
+    q: "Does Pro cover everyone in my household?",
+    a: "Household members share the list, pantry, and plans. Pro is tied to each person's own account. Generating or swapping the 7-day meal plan requires Pro or a trial on the account that is signed in.",
+  },
+  {
+    q: "What does a guest keep?",
+    a: `You can try GroceryGetter without an account. What you enter stays in that guest session. If you do not come back for ${GUEST_RETENTION_DAYS} days, we delete the session and everything in it. Create an account to keep the pantry, plan, and list.`,
+  },
+  {
+    q: "Can I get a refund?",
+    a: `Payments are non-refundable, and we do not give credits for partial periods, except where the law requires it or when you switch between monthly and yearly plans. If something went wrong, email ${SUPPORT_EMAIL}.`,
+  },
+  {
+    q: "How long is the free trial?",
+    a: `New accounts get Pro free for ${PRO_TRIAL_DAYS} days, with no card needed. After that you stay on the free plan unless you subscribe.`,
+  },
+  { q: "Do you sell my data?", a: SPONSORSHIP_POLICY.pricingFaq },
+];
 
 const FREE = [
   "Every grocery deal within your radius, refreshed weekly",
@@ -39,32 +89,11 @@ export default async function Pricing() {
   const faqJsonLd = {
     "@context": "https://schema.org",
     "@type": "FAQPage",
-    mainEntity: [
-      {
-        "@type": "Question",
-        name: "Where do the prices come from?",
-        acceptedAnswer: {
-          "@type": "Answer",
-          text: "From the retailers' own published weekly circulars (the same ads you'd see in the app or mailer), read every Tuesday night so Wednesday's new week is ready in the morning. Live retailer APIs are used where they exist. Prices can differ in store; the community flags dead deals.",
-        },
-      },
-      {
-        "@type": "Question",
-        name: "What counts as a deal?",
-        acceptedAnswer: {
-          "@type": "Answer",
-          text: "We compute the effective price per ounce or per count for each item, including BOGO and 'N for $X' math, and compare it against the store's own regular price: the one printed in the ad, or one we've learned from that store's past prices. 20% or more below regular is a deal; the planner only cooks with those.",
-        },
-      },
-      {
-        "@type": "Question",
-        name: "Do you sell my data?",
-        acceptedAnswer: {
-          "@type": "Answer",
-          text: SPONSORSHIP_POLICY.pricingFaq,
-        },
-      },
-    ],
+    mainEntity: FAQS.map((item) => ({
+      "@type": "Question",
+      name: item.q,
+      acceptedAnswer: { "@type": "Answer", text: item.a },
+    })),
   };
 
   const buy = (monthlyLabel: string) => (
@@ -85,18 +114,7 @@ export default async function Pricing() {
     <main className="min-h-dvh">
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: safeJsonLd(faqJsonLd) }} />
       <div className="wood-trim" aria-hidden />
-      <header className="border-b border-line bg-surface/85 backdrop-blur">
-        <div className="mx-auto flex max-w-5xl items-center justify-between px-4 py-3.5 sm:px-6">
-          <Brand tagline />
-          <div className="flex items-center gap-2">
-            <ThemeToggle />
-            <Link href="/recipes" className="btn-ghost btn-sm hidden sm:inline-flex">Recipes</Link>
-            <Link href={v ? "/app" : "/login"} className="btn-secondary btn-sm">
-              {v ? "Open app" : "Sign in"}
-            </Link>
-          </div>
-        </div>
-      </header>
+      <SiteHeader maxWidth="max-w-5xl" />
 
       <div className="mx-auto max-w-5xl px-4 py-12 sm:px-6">
         <div className="mx-auto max-w-2xl text-center">
@@ -142,7 +160,7 @@ export default async function Pricing() {
                 <div className="inline-flex items-center gap-1.5 font-mono text-xs font-bold uppercase tracking-widest text-leaf-700">
                   <Sparkles className="h-3.5 w-3.5 text-citrus-600" />Pro Planner
                 </div>
-                <span className="price-tag">Most popular</span>
+                <span className="badge-green">4 weeks free</span>
               </div>
               <div className="mt-3 flex items-baseline gap-1.5">
                 <span className="font-mono text-4xl font-bold tabular-nums">$5</span>
@@ -218,15 +236,9 @@ export default async function Pricing() {
             <span className="font-mono text-[11px] font-bold uppercase tracking-wider text-ink-soft">Straight Answers</span>
           </div>
           <div className="space-y-4 text-sm">
-            <Faq
-              q="Where do the prices come from?"
-              a="From the retailers' own published weekly circulars (the same ads you'd see in the app or mailer), read every Tuesday night so Wednesday's new week is ready in the morning. Live retailer APIs are used where they exist. Prices can differ in store; the community flags dead deals."
-            />
-            <Faq
-              q="What counts as a deal?"
-              a="We compute the effective price per ounce or per count for each item, including BOGO and 'N for $X' math, and compare it against the store's own regular price: the one printed in the ad, or one we've learned from that store's past prices. When we have neither yet, we use the product's typical U.S. price and mark the saving with ~. 20% or more below regular is a deal; the planner only cooks with those."
-            />
-            <Faq q="Do you sell my data?" a={SPONSORSHIP_POLICY.pricingFaq} />
+            {FAQS.map((item) => (
+              <Faq key={item.q} q={item.q} a={item.a} />
+            ))}
           </div>
         </div>
 
@@ -236,6 +248,7 @@ export default async function Pricing() {
           <Link href="/privacy" className="underline underline-offset-2">Privacy Policy</Link>.
         </p>
       </div>
+      <SiteFooter />
     </main>
   );
 }

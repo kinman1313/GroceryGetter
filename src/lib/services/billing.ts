@@ -13,7 +13,7 @@ export const PRO_FEATURES = [
   "AI 7-day meal plan built from this week's discounts",
   "Macro tracking against your targets",
   "Aisle-by-aisle list, grouped per store",
-  "Pantry memory and smart regeneration",
+  "Meal-plan regeneration that uses your pantry",
   "One-tap cart handoff to Instacart, Walmart and Kroger",
 ];
 

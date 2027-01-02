@@ -37,14 +37,14 @@ export function Brand({
     <Link
       href={href}
       aria-label="GroceryGetter home"
-      className={`group inline-flex items-center gap-3 tracking-tight ${light ? "text-on-banner" : "text-ink"} ${className}`}
+      className={`group inline-flex min-w-0 items-center gap-2 tracking-tight sm:gap-3 ${light ? "text-on-banner" : "text-ink"} ${className}`}
     >
       <BrandMark size={size} priority className="transition duration-200 group-hover:scale-[1.04] group-hover:-rotate-2" />
       <span className="flex flex-col leading-none">
-        <span className="font-display text-[19px] font-extrabold tracking-tight">GroceryGetter</span>
+        <span className="truncate font-display text-[17px] font-extrabold tracking-tight sm:text-[19px]">GroceryGetter</span>
         {tagline && (
           <span
-            className={`mt-1 font-mono text-[9.5px] font-bold uppercase tracking-[0.15em] ${
+            className={`mt-1 hidden whitespace-nowrap font-mono text-[9.5px] font-bold uppercase tracking-[0.15em] sm:block ${
               light ? "text-on-banner/80" : "text-citrus-600"
             }`}
           >
