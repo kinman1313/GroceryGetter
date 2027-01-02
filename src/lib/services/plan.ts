@@ -7,6 +7,7 @@ import { generateMealPlan, loadCatalog, loadRecipes, loadActiveDeals, loadPantry
 import { bestDealsByChain, buildPriceIndex } from "@/lib/planner/pricing";
 import { evaluateRecipe, recipeAllowed, recipeSafeFor, safeDeals, mealTypesFor, proteinFamily, idealPortion, mealCalorieGoals, portionLabel, planMacrosPerPersonDay } from "@/lib/planner/solver";
 import { mergeAllergens } from "@/data/allergens";
+import { RECIPES } from "@/data/recipes";
 import { roundMacros } from "@/lib/nutrition";
 import type { PlanCatalog, PlanRecipe, PlannedSlot } from "@/lib/planner/types";
 import { UserError } from "./users";
@@ -238,5 +239,6 @@ export async function recipeDetail(recipeId: string) {
   const [recipe] = await db.select().from(schema.recipes).where(eq(schema.recipes.id, recipeId));
   if (!recipe) throw new UserError(404, "Recipe not found");
   const ingredients = await db.select({ ing: schema.recipeIngredients, product: schema.canonicalProducts }).from(schema.recipeIngredients).innerJoin(schema.canonicalProducts, eq(schema.canonicalProducts.id, schema.recipeIngredients.canonicalId)).where(eq(schema.recipeIngredients.recipeId, recipeId));
-  return { recipe, ingredients: ingredients.map((r) => ({ ...r.ing, product: r.product })) };
+  const lib = RECIPES.find((r) => r.id === recipeId);
+  return { recipe: { ...recipe, restLabel: lib?.restLabel ?? null, restMinutes: lib?.restMinutes ?? 0 }, ingredients: ingredients.map((r) => ({ ...r.ing, product: r.product })) };
 }

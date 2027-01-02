@@ -2,12 +2,15 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ArrowLeft, ArrowRight, Clock } from "lucide-react";
-import { Brand } from "@/components/Brand";
-import { ThemeToggle } from "@/components/Theme";
 import { TryItButton } from "@/components/GuestPrompts";
 import { PublicRecipeCard } from "@/components/PublicRecipeCard";
+import { SiteHeader } from "@/components/SiteHeader";
+import { SiteFooter } from "@/components/SiteFooter";
 import { PUBLIC_RECIPES, getPublicRecipe, getRelatedRecipes, safeJsonLd } from "@/lib/public-recipes";
+import { recipeTotalIso } from "@/lib/recipe-display";
 import { env } from "@/lib/env";
+
+export const dynamic = "force-dynamic";
 
 export function generateStaticParams() {
   return PUBLIC_RECIPES.map((r) => ({ id: r.id }));
@@ -18,8 +21,8 @@ export async function generateMetadata({ params }: { params: Promise<{ id: strin
   const recipe = getPublicRecipe(id);
   if (!recipe) return { title: "Recipe Not Found" };
 
-  const title = `${recipe.name} (${recipe.totalMinutes} Min ${recipe.cuisine} Recipe)`;
-  const description = `${recipe.description} Ready in ${recipe.totalMinutes} minutes · ${recipe.macrosPerServing.calories} kcal, ${recipe.macrosPerServing.proteinG}g protein per serving. See which stores near you have the ingredients on sale this week.`;
+  const title = `${recipe.name} (${recipe.timeLabel} ${recipe.cuisine} Recipe)`;
+  const description = `${recipe.description} ${recipe.timeLabel} · ${recipe.macrosPerServing.calories} kcal, ${recipe.macrosPerServing.proteinG}g protein per serving. See which stores near you have the ingredients on sale this week.`;
 
   return {
     title,
@@ -51,7 +54,7 @@ export default async function PublicRecipePage({ params }: { params: Promise<{ i
     author: { "@type": "Organization", name: "GroceryGetter", url: env.appUrl },
     prepTime: `PT${recipe.prepMinutes}M`,
     cookTime: `PT${recipe.cookMinutes}M`,
-    totalTime: `PT${recipe.totalMinutes}M`,
+    totalTime: recipeTotalIso({ prepMinutes: recipe.prepMinutes, cookMinutes: recipe.cookMinutes, restMinutes: recipe.restMinutes }),
     recipeYield: `${recipe.servings} servings`,
     recipeCategory: recipe.mealType.charAt(0).toUpperCase() + recipe.mealType.slice(1),
     recipeCuisine: recipe.cuisine,
@@ -90,17 +93,7 @@ export default async function PublicRecipePage({ params }: { params: Promise<{ i
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: safeJsonLd(breadcrumbJsonLd) }} />
 
       <div className="wood-trim" aria-hidden />
-      <header className="border-b border-line bg-surface/85 backdrop-blur">
-        <div className="mx-auto flex max-w-5xl items-center justify-between px-4 py-3.5 sm:px-6">
-          <Brand tagline />
-          <nav className="flex items-center gap-2 text-sm">
-            <ThemeToggle />
-            <Link href="/recipes" className="btn-ghost hidden sm:inline-flex">All recipes</Link>
-            <Link href="/pricing" className="btn-ghost hidden sm:inline-flex">Pricing</Link>
-            <Link href="/signup" className="btn-primary whitespace-nowrap">Start free</Link>
-          </nav>
-        </div>
-      </header>
+      <SiteHeader maxWidth="max-w-5xl" />
 
       <div className="mx-auto max-w-5xl px-4 py-8 sm:px-6 sm:py-10">
         <nav aria-label="Breadcrumb" className="mb-5 flex items-center gap-2 font-mono text-xs text-ink-soft">
@@ -131,7 +124,7 @@ export default async function PublicRecipePage({ params }: { params: Promise<{ i
               </p>
             </div>
             <div className="shrink-0">
-              <TryItButton variant="banner">Try it free, no signup</TryItButton>
+              <TryItButton variant="banner">Try it free</TryItButton>
             </div>
           </div>
         </section>
@@ -156,7 +149,7 @@ export default async function PublicRecipePage({ params }: { params: Promise<{ i
                 <p className="mt-1 line-clamp-2 flex-1 text-xs text-ink-soft">{r.description}</p>
                 <div className="mt-3 flex items-center justify-between border-t border-dashed border-line pt-2.5 font-mono text-[11px] font-bold tabular-nums text-ink-soft">
                   <span className="inline-flex items-center gap-1">
-                    <Clock className="h-3 w-3 text-leaf-700" />{r.totalMinutes} min
+                    <Clock className="h-3 w-3 text-leaf-700" />{r.timeLabel}
                   </span>
                   <span>{r.macrosPerServing.calories} kcal · {r.macrosPerServing.proteinG}g P</span>
                 </div>
@@ -166,14 +159,7 @@ export default async function PublicRecipePage({ params }: { params: Promise<{ i
         </section>
       </div>
 
-      <footer className="mt-10 border-t border-dashed border-line bg-surface-2/60 py-8 text-center font-mono text-xs text-ink-soft">
-        © {new Date().getFullYear()} GroceryGetter ·{" "}
-        <Link href="/" className="underline underline-offset-2 hover:text-ink">Home</Link> ·{" "}
-        <Link href="/recipes" className="underline underline-offset-2 hover:text-ink">Recipes</Link> ·{" "}
-        <Link href="/pricing" className="underline underline-offset-2 hover:text-ink">Pricing</Link> ·{" "}
-        <Link href="/privacy" className="underline underline-offset-2 hover:text-ink">Privacy</Link> ·{" "}
-        <Link href="/terms" className="underline underline-offset-2 hover:text-ink">Terms</Link>
-      </footer>
+      <SiteFooter />
     </main>
   );
 }

@@ -24,7 +24,7 @@ export default async function SignupPage({
     <main className="ledger-grid relative flex min-h-dvh flex-col items-center justify-center px-4 py-10 sm:px-6">
       <div className="fade-up w-full max-w-[470px]">
         <div className="flex justify-center">
-          <BrandCrest subtitle={guest ? "Save Your Weekly Plan & Pantry" : "The Inflation Buster · Est. Your Kitchen"} />
+          <BrandCrest subtitle={guest ? "Save Your Weekly Plan & Pantry" : "Weekly ads, meal plans, and lists"} />
         </div>
 
         <div className="card mt-7 overflow-hidden">

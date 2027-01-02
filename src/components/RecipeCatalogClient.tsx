@@ -2,8 +2,10 @@
 import { useMemo, useState } from "react";
 import Link from "next/link";
 import { Search, Clock, Sparkles, X } from "lucide-react";
-import type { PublicRecipe } from "@/lib/public-recipes";
+import type { CatalogRecipe } from "@/lib/public-recipes";
+import { RECIPE_PAGE_SIZE } from "@/lib/public-recipes";
 import { COOKING_STYLE_OPTIONS, type CookingStyleId } from "@/lib/planner/cooking-prefs";
+import { DIET_CATEGORIES, MEAL_CATEGORIES } from "@/lib/site";
 import { cn } from "./ui";
 
 const MEALS = [
@@ -23,12 +25,21 @@ const DIET_FILTERS = [
   { id: "dairy_free", label: "Dairy-Free" },
 ] as const;
 
-export function RecipeCatalogClient({ recipes }: { recipes: PublicRecipe[] }) {
+export function RecipeCatalogClient({
+  recipes,
+  initialMeal = "all",
+  initialDiet = null,
+}: {
+  recipes: CatalogRecipe[];
+  initialMeal?: (typeof MEALS)[number]["id"];
+  initialDiet?: string | null;
+}) {
   const [query, setQuery] = useState("");
-  const [meal, setMeal] = useState<(typeof MEALS)[number]["id"]>("all");
+  const [meal, setMeal] = useState<(typeof MEALS)[number]["id"]>(initialMeal);
   const [style, setStyle] = useState<CookingStyleId | "all">("all");
-  const [diet, setDiet] = useState<string | null>(null);
+  const [diet, setDiet] = useState<string | null>(initialDiet);
   const [foolproofOnly, setFoolproofOnly] = useState(false);
+  const [page, setPage] = useState(1);
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -38,12 +49,16 @@ export function RecipeCatalogClient({ recipes }: { recipes: PublicRecipe[] }) {
       if (diet && !r.dietTags.includes(diet)) return false;
       if (foolproofOnly && r.complexity > 1) return false;
       if (q) {
-        const hay = `${r.name} ${r.description} ${r.cuisine} ${r.ingredients.map((i) => i.name).join(" ")}`.toLowerCase();
+        const hay = `${r.name} ${r.description} ${r.cuisine} ${r.ingredientNames.join(" ")}`.toLowerCase();
         if (!hay.includes(q)) return false;
       }
       return true;
     });
   }, [recipes, query, meal, style, diet, foolproofOnly]);
+
+  const pageCount = Math.max(1, Math.ceil(filtered.length / RECIPE_PAGE_SIZE));
+  const safePage = Math.min(page, pageCount);
+  const visible = filtered.slice((safePage - 1) * RECIPE_PAGE_SIZE, safePage * RECIPE_PAGE_SIZE);
 
   const hasFilters = query.trim() !== "" || meal !== "all" || style !== "all" || diet !== null || foolproofOnly;
 
@@ -53,11 +68,29 @@ export function RecipeCatalogClient({ recipes }: { recipes: PublicRecipe[] }) {
     setStyle("all");
     setDiet(null);
     setFoolproofOnly(false);
+    setPage(1);
+  };
+
+  const changeMeal = (id: (typeof MEALS)[number]["id"]) => {
+    setMeal(id);
+    setPage(1);
   };
 
   return (
     <div className="space-y-6">
-      {/* Filter Console */}
+      <div className="flex flex-wrap gap-2">
+        {MEAL_CATEGORIES.map((c) => (
+          <Link key={c.slug} href={`/recipes/meals/${c.slug}`} className="chip text-[11px]">
+            {c.label}
+          </Link>
+        ))}
+        {DIET_CATEGORIES.map((c) => (
+          <Link key={c.slug} href={`/recipes/diets/${c.slug}`} className="chip text-[11px]">
+            {c.label}
+          </Link>
+        ))}
+      </div>
+
       <div className="card overflow-hidden">
         <div className="wood-trim" aria-hidden />
         <div className="space-y-4 p-4 sm:p-6">
@@ -67,7 +100,10 @@ export function RecipeCatalogClient({ recipes }: { recipes: PublicRecipe[] }) {
               <input
                 type="search"
                 value={query}
-                onChange={(e) => setQuery(e.target.value)}
+                onChange={(e) => {
+                  setQuery(e.target.value);
+                  setPage(1);
+                }}
                 placeholder="Search recipes, cuisines, or sale ingredients (e.g. chicken thighs, lentils, salmon)…"
                 aria-label="Search recipes"
                 className="input pl-10"
@@ -75,7 +111,10 @@ export function RecipeCatalogClient({ recipes }: { recipes: PublicRecipe[] }) {
             </div>
             <button
               type="button"
-              onClick={() => setFoolproofOnly((v) => !v)}
+              onClick={() => {
+                setFoolproofOnly((v) => !v);
+                setPage(1);
+              }}
               aria-pressed={foolproofOnly}
               className={cn("chip shrink-0 gap-1.5 px-4 py-2", foolproofOnly && "chip-on")}
             >
@@ -89,7 +128,7 @@ export function RecipeCatalogClient({ recipes }: { recipes: PublicRecipe[] }) {
               <button
                 key={m.id}
                 type="button"
-                onClick={() => setMeal(m.id)}
+                onClick={() => changeMeal(m.id)}
                 className={cn("chip font-mono text-[11px] uppercase tracking-wider", meal === m.id && "chip-on")}
               >
                 {m.label}
@@ -100,7 +139,10 @@ export function RecipeCatalogClient({ recipes }: { recipes: PublicRecipe[] }) {
           <div className="flex flex-wrap gap-1.5 border-t border-dashed border-line pt-3.5">
             <button
               type="button"
-              onClick={() => setStyle("all")}
+              onClick={() => {
+                setStyle("all");
+                setPage(1);
+              }}
               className={cn("chip", style === "all" && "chip-on")}
             >
               All Styles
@@ -109,7 +151,10 @@ export function RecipeCatalogClient({ recipes }: { recipes: PublicRecipe[] }) {
               <button
                 key={opt.id}
                 type="button"
-                onClick={() => setStyle(style === opt.id ? "all" : opt.id)}
+                onClick={() => {
+                  setStyle(style === opt.id ? "all" : opt.id);
+                  setPage(1);
+                }}
                 className={cn("chip", style === opt.id && "chip-on")}
               >
                 {opt.label}
@@ -123,7 +168,10 @@ export function RecipeCatalogClient({ recipes }: { recipes: PublicRecipe[] }) {
                 <button
                   key={d.id}
                   type="button"
-                  onClick={() => setDiet(diet === d.id ? null : d.id)}
+                  onClick={() => {
+                    setDiet(diet === d.id ? null : d.id);
+                    setPage(1);
+                  }}
                   className={cn("chip text-[11px]", diet === d.id && "chip-on")}
                 >
                   {d.label}
@@ -131,7 +179,7 @@ export function RecipeCatalogClient({ recipes }: { recipes: PublicRecipe[] }) {
               ))}
             </div>
             <div className="flex items-center gap-2 font-mono text-xs font-bold tabular-nums text-ink-soft">
-              <span>Showing {filtered.length} of {recipes.length}</span>
+              <span>Showing {visible.length} of {filtered.length}</span>
               {hasFilters && (
                 <button
                   type="button"
@@ -146,7 +194,6 @@ export function RecipeCatalogClient({ recipes }: { recipes: PublicRecipe[] }) {
         </div>
       </div>
 
-      {/* Recipe Index Grid */}
       {filtered.length === 0 ? (
         <div className="ticket-edge p-10 text-center">
           <p className="font-display text-lg font-bold">No recipes match those filters</p>
@@ -156,38 +203,53 @@ export function RecipeCatalogClient({ recipes }: { recipes: PublicRecipe[] }) {
           </button>
         </div>
       ) : (
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          {filtered.map((r) => (
-            <Link
-              key={r.id}
-              href={`/recipes/${r.id}`}
-              className="card-ledger card-interactive flex flex-col p-5"
-            >
-              <div className="flex items-start justify-between gap-2">
-                <span className="grid h-11 w-11 shrink-0 place-items-center rounded-xl border border-line bg-surface-2 text-2xl">
-                  {r.emoji}
-                </span>
-                <div className="flex flex-wrap justify-end gap-1">
-                  <span className="badge-gray">{r.cuisine}</span>
-                  {r.complexity === 1 && <span className="badge-amber">Foolproof</span>}
+        <>
+          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+            {visible.map((r) => (
+              <Link
+                key={r.id}
+                href={`/recipes/${r.id}`}
+                className="card-ledger card-interactive flex flex-col p-5"
+              >
+                <div className="flex items-start justify-between gap-2">
+                  <span className="grid h-11 w-11 shrink-0 place-items-center rounded-xl border border-line bg-surface-2 text-2xl">
+                    {r.emoji}
+                  </span>
+                  <div className="flex flex-wrap justify-end gap-1">
+                    <span className="badge-gray">{r.cuisine}</span>
+                    {r.complexity === 1 && <span className="badge-amber">Foolproof</span>}
+                  </div>
                 </div>
-              </div>
 
-              <h2 className="mt-3 font-display text-lg font-bold leading-snug text-ink">{r.name}</h2>
-              <p className="mt-1.5 line-clamp-2 flex-1 text-xs leading-relaxed text-ink-soft">{r.description}</p>
+                <h2 className="mt-3 font-display text-lg font-bold leading-snug text-ink">{r.name}</h2>
+                <p className="mt-1.5 line-clamp-2 flex-1 text-xs leading-relaxed text-ink-soft">{r.description}</p>
 
-              <div className="ledger-rule my-3.5" />
+                <div className="ledger-rule my-3.5" />
 
-              <div className="flex items-center justify-between font-mono text-[11px] font-bold tabular-nums text-ink-soft">
-                <span className="inline-flex items-center gap-1">
-                  <Clock className="h-3.5 w-3.5 text-leaf-700" />
-                  {r.totalMinutes} min
-                </span>
-                <span>{r.macrosPerServing.calories} kcal · {r.macrosPerServing.proteinG}g P</span>
-              </div>
-            </Link>
-          ))}
-        </div>
+                <div className="flex items-center justify-between font-mono text-[11px] font-bold tabular-nums text-ink-soft">
+                  <span className="inline-flex items-center gap-1">
+                    <Clock className="h-3.5 w-3.5 text-leaf-700" />
+                    {r.timeLabel}
+                  </span>
+                  <span>{r.macrosPerServing.calories} kcal · {r.macrosPerServing.proteinG}g P</span>
+                </div>
+              </Link>
+            ))}
+          </div>
+          {pageCount > 1 && (
+            <div className="flex items-center justify-center gap-3">
+              <button type="button" className="btn-secondary btn-sm" disabled={safePage <= 1} onClick={() => setPage((p) => Math.max(1, p - 1))}>
+                Previous
+              </button>
+              <span className="font-mono text-xs font-bold tabular-nums text-ink-soft">
+                Page {safePage} of {pageCount}
+              </span>
+              <button type="button" className="btn-secondary btn-sm" disabled={safePage >= pageCount} onClick={() => setPage((p) => Math.min(pageCount, p + 1))}>
+                Next
+              </button>
+            </div>
+          )}
+        </>
       )}
     </div>
   );

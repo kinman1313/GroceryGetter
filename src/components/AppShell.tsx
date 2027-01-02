@@ -236,7 +236,7 @@ export function AppShell({
             <div className="mb-2 inline-flex items-center gap-2 text-ink">
               <BrandMark size={20} className="p-[1px] ring-1" />
               <span className="font-display text-xs font-bold">GroceryGetter</span>
-              <span className="text-ink-soft">· The Inflation Buster</span>
+              <span className="text-ink-soft">· Local grocery sales</span>
             </div>
             <div>
               <Link href="/privacy" className="underline underline-offset-2 hover:text-ink">Privacy Policy</Link>

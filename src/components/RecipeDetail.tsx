@@ -6,9 +6,9 @@ import { api, fmtServings } from "@/lib/client";
 import { hapticTick } from "@/lib/haptics";
 import { Spinner, Alert, Stamp, cn } from "./ui";
 import { BrandMark } from "./Brand";
-import { fmtQty } from "@/lib/normalize/units";
+import { fmtRecipeQty, recipeTimeLabel } from "@/lib/recipe-display";
 
-type Data = { recipe: Recipe; ingredients: (RecipeIngredient & { product: CanonicalProduct })[] };
+type Data = { recipe: Recipe & { restLabel?: string | null; restMinutes?: number }; ingredients: (RecipeIngredient & { product: CanonicalProduct })[] };
 
 const HIDDEN_TAGS = new Set(["poultry", "beef", "pork", "fish", "red_meat", "dairy", "egg", "nuts", "soy", "gluten"]);
 
@@ -48,7 +48,7 @@ export function RecipeDetail({ id, servings }: { id: string; servings?: number }
   const defaultServings = servings ?? recipe.servings;
   const activeServings = customServings?.id === id ? customServings.value : defaultServings;
   const scale = activeServings / Math.max(1, recipe.servings);
-  const totalMin = recipe.prepMinutes + recipe.cookMinutes;
+  const totalMin = recipeTimeLabel({ prepMinutes: recipe.prepMinutes, cookMinutes: recipe.cookMinutes, restLabel: recipe.restLabel });
 
   const ingKey = (ingId: string) => `${id}:${ingId}`;
   const stepKey = (idx: number) => `${id}:step:${idx}`;
@@ -129,7 +129,7 @@ export function RecipeDetail({ id, servings }: { id: string; servings?: number }
               <div className="flex items-center gap-1 font-mono text-[10px] font-bold uppercase tracking-wider text-ink-soft">
                 <Clock className="h-3 w-3 text-leaf-700" />Total
               </div>
-              <div className="mt-0.5 font-mono text-base font-bold tabular-nums">{totalMin} min</div>
+              <div className="mt-0.5 font-mono text-base font-bold tabular-nums">{totalMin}</div>
             </div>
             <div className="rounded-xl border border-line bg-surface-2 px-3 py-2.5">
               <div className="flex items-center gap-1 font-mono text-[10px] font-bold uppercase tracking-wider text-ink-soft">
@@ -237,7 +237,7 @@ export function RecipeDetail({ id, servings }: { id: string; servings?: number }
                       </span>
                       <span className="ledger-leader mx-1 hidden flex-1 sm:block" aria-hidden />
                       <span className="ml-auto shrink-0 font-mono text-xs font-bold tabular-nums text-ink-soft">
-                        {fmtQty(Math.round(ing.qty * scale * 100) / 100, ing.product.baseUnit)}
+                        {fmtRecipeQty(Math.round(ing.qty * scale * 100) / 100, ing.product.baseUnit, ing.canonicalId)}
                       </span>
                     </button>
                   </li>

@@ -24,7 +24,7 @@ export function LegalPage({ title, intro, sections }: { title: string; intro: Re
         ))}
       </article>
       <footer className="mt-16 border-t border-line pt-6 text-center text-xs text-ink-soft">
-        <Link href="/privacy" className="underline">Privacy Policy</Link> · <Link href="/terms" className="underline">Terms of Service</Link> · <Link href="/pricing" className="underline">Pricing</Link>
+        <Link href="/about" className="underline">About</Link> · <Link href="/contact" className="underline">Contact</Link> · <Link href="/privacy" className="underline">Privacy Policy</Link> · <Link href="/terms" className="underline">Terms of Service</Link> · <Link href="/pricing" className="underline">Pricing</Link>
       </footer>
     </main>
   );
